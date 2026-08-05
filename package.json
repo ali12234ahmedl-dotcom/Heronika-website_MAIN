@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "NexCore-MC"
+  ],
   "scripts": {
     "build": "cd NexCore-MC && npm run build",
     "preview": "wrangler pages dev NexCore-MC/dist",
