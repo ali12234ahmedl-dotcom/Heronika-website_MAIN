@@ -153,7 +153,7 @@ export function Navbar() {
               <img
                 src={`${import.meta.env.BASE_URL}images/nexcore-logo.webp`}
                 alt="Server Logo"
-                className="h-12 w-12 object-contain drop-shadow-[0_0_8px_rgba(220,38,38,0.6)] group-hover:drop-shadow-[0_0_15px_rgba(220,38,38,0.9)] transition-all duration-300 group-hover:scale-105"
+                className="h-12 w-12 object-contain drop-shadow-[0_0_8px_hsl(var(--primary)_/_0.6)] group-hover:drop-shadow-[0_0_15px_hsl(var(--primary)_/_0.9)] transition-all duration-300 group-hover:scale-105"
               />
               <span className="font-pixel text-sm text-white tracking-wider hidden lg:block mt-1 group-hover:text-primary transition-colors">
                 {serverName}<span className="text-primary">.</span>
@@ -183,7 +183,7 @@ export function Navbar() {
                     {active && (
                       <motion.div
                         layoutId="nav-active-dot"
-                        className="absolute -bottom-[5px] left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-primary shadow-[0_0_8px_rgba(220,38,38,0.8)]"
+                        className="absolute -bottom-[5px] left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-primary shadow-[0_0_8px_hsl(var(--primary)_/_0.8)]"
                         transition={{ type: "spring", stiffness: 300, damping: 30 }}
                       />
                     )}
@@ -279,8 +279,8 @@ export function Navbar() {
               href="/store"
               className="hidden md:flex absolute top-2 right-4 w-16 h-16 rounded-full flex-col items-center justify-center
                 bg-gradient-to-br from-primary to-accent text-white
-                shadow-[0_0_20px_rgba(220,38,38,0.6)]
-                hover:shadow-[0_0_35px_rgba(249,115,22,0.8)]
+                shadow-[0_0_20px_hsl(var(--primary)_/_0.6)]
+                hover:shadow-[0_0_35px_hsl(var(--secondary)_/_0.8)]
                 hover:scale-110 transition-all duration-300 overflow-hidden group z-50"
             >
               <div className="absolute inset-0 bg-white/20 scale-0 group-hover:scale-100 rounded-full transition-transform duration-300" />
@@ -401,7 +401,7 @@ export function Navbar() {
                     href="/store"
                     onClick={() => setMobileMenuOpen(false)}
                     className="px-6 py-4 rounded-xl font-display font-bold uppercase tracking-wider text-sm
-                      bg-gradient-to-r from-primary to-accent text-white w-full text-center block shadow-[0_0_20px_rgba(220,38,38,0.3)]"
+                      bg-gradient-to-r from-primary to-accent text-white w-full text-center block shadow-[0_0_20px_hsl(var(--primary)_/_0.3)]"
                   >
                     Play Now
                   </Link>

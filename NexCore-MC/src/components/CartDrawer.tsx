@@ -118,7 +118,7 @@ export function CartDrawer() {
                 </p>
                 <button
                   onClick={handleCheckout}
-                  className="w-full flex items-center justify-center gap-2.5 py-3.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all shadow-[0_0_20px_rgba(220,38,38,0.3)]"
+                  className="w-full flex items-center justify-center gap-2.5 py-3.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all shadow-[0_0_20px_hsl(var(--primary)_/_0.3)]"
                 >
                   <MessageCircle className="w-4 h-4" />
                   Purchase on Discord

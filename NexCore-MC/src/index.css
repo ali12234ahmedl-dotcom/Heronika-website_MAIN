@@ -53,7 +53,7 @@
   
   --border: 0 0% 12%;
   --input: 0 0% 12%;
-  --ring: 0 84% 60%;
+  --ring: 265 84% 58%;
   
   --card: 0 0% 6%;
   --card-foreground: 0 0% 98%;
@@ -63,16 +63,16 @@
   --popover-foreground: 0 0% 98%;
   --popover-border: 0 0% 12%;
 
-  --primary: 0 84% 60%; /* Red */
+  --primary: 265 84% 58%; /* Purple */
   --primary-foreground: 0 0% 100%;
   
-  --secondary: 25 95% 53%; /* Orange */
+  --secondary: 45 97% 54%; /* Gold */
   --secondary-foreground: 0 0% 100%;
 
   --muted: 0 0% 15%;
   --muted-foreground: 0 0% 65%;
 
-  --accent: 25 95% 53%;
+  --accent: 45 97% 54%;
   --accent-foreground: 0 0% 100%;
 
   --destructive: 0 84% 60%;
@@ -189,8 +189,8 @@
 }
 
 @keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 15px rgba(220, 38, 38, 0.3); }
-  50% { box-shadow: 0 0 30px rgba(220, 38, 38, 0.6); }
+  0%, 100% { box-shadow: 0 0 15px hsl(var(--primary) / 0.3); }
+  50% { box-shadow: 0 0 30px hsl(var(--primary) / 0.6); }
 }
 
 .animate-pulse-glow {
@@ -244,7 +244,7 @@
 
 /* Neon border glow */
 .neon-border-red {
-  box-shadow: 0 0 5px rgba(220,38,38,0.5), 0 0 20px rgba(220,38,38,0.3), 0 0 40px rgba(220,38,38,0.1), inset 0 0 20px rgba(220,38,38,0.05);
+  box-shadow: 0 0 5px hsl(var(--primary) / 0.5), 0 0 20px hsl(var(--primary) / 0.3), 0 0 40px hsl(var(--primary) / 0.1), inset 0 0 20px hsl(var(--primary) / 0.05);
 }
 
 /* Animated glow line */
@@ -263,8 +263,8 @@
     -45deg,
     transparent,
     transparent 10px,
-    rgba(220,38,38,0.03) 10px,
-    rgba(220,38,38,0.03) 20px
+    hsl(var(--primary) / 0.03) 10px,
+    hsl(var(--primary) / 0.03) 20px
   );
 }
 

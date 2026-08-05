@@ -46,11 +46,11 @@ export function Hero() {
 
       {/* Single focused top-center brand glow */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[700px] h-[350px] rounded-full blur-[120px] z-0"
-        style={{ background: "radial-gradient(ellipse, rgba(220,38,38,0.18) 0%, transparent 70%)" }} />
+        style={{ background: "radial-gradient(ellipse, hsl(var(--primary) / 0.18) 0%, transparent 70%)" }} />
 
       {/* Subtle bottom-left accent */}
       <div className="absolute bottom-0 left-0 w-[400px] h-[300px] rounded-full blur-[100px] z-0"
-        style={{ background: "radial-gradient(ellipse, rgba(234,88,12,0.10) 0%, transparent 70%)" }} />
+        style={{ background: "radial-gradient(ellipse, hsl(var(--secondary) / 0.10) 0%, transparent 70%)" }} />
 
       {/* Bottom fade to blend with next section */}
       <div className="absolute bottom-0 left-0 right-0 h-48 bg-gradient-to-t from-background to-transparent z-0" />
@@ -77,9 +77,9 @@ export function Hero() {
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.8, ease: "easeOut" }}
-          className="mb-6 inline-flex items-center gap-2 px-4 py-2 rounded-full border border-primary/30 bg-primary/10 backdrop-blur-sm shadow-[0_0_15px_rgba(220,38,38,0.2)]"
+          className="mb-6 inline-flex items-center gap-2 px-4 py-2 rounded-full border border-primary/30 bg-primary/10 backdrop-blur-sm shadow-[0_0_15px_hsl(var(--primary)_/_0.2)]"
         >
-          <span className="w-2 h-2 rounded-full bg-primary animate-pulse shadow-[0_0_8px_rgba(220,38,38,0.8)]" />
+          <span className="w-2 h-2 rounded-full bg-primary animate-pulse shadow-[0_0_8px_hsl(var(--primary)_/_0.8)]" />
           <span className="text-primary font-heading font-semibold uppercase tracking-wider text-sm">
             {tickerItems[0] || "LifeSteal Season 1 is Live Now"}
           </span>
@@ -93,8 +93,8 @@ export function Hero() {
         >
           WELCOME TO <br className="hidden md:block" />
           <span 
-            className="text-transparent bg-clip-text bg-gradient-to-r from-red-600 via-orange-500 to-yellow-500 block mt-2"
-            style={{ textShadow: "0 0 80px rgba(220,38,38,0.8)" }}
+            className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-secondary to-accent block mt-2"
+            style={{ textShadow: "0 0 80px hsl(var(--primary) / 0.8)" }}
           >
             {serverName}
           </span>
@@ -125,7 +125,7 @@ export function Hero() {
         >
           <button
             onClick={handleCopy}
-            className="group flex items-center gap-3 px-6 py-3.5 rounded-2xl bg-card border border-border/60 hover:border-primary/40 transition-all duration-300 hover:shadow-[0_0_20px_rgba(220,38,38,0.15)]"
+            className="group flex items-center gap-3 px-6 py-3.5 rounded-2xl bg-card border border-border/60 hover:border-primary/40 transition-all duration-300 hover:shadow-[0_0_20px_hsl(var(--primary)_/_0.15)]"
           >
             <span className="font-mono text-white font-semibold tracking-wider">{serverIP}</span>
             <span className="w-px h-4 bg-border/60" />
@@ -136,7 +136,7 @@ export function Hero() {
 
           <a
             href="/store"
-            className="flex items-center gap-2 px-7 py-3.5 rounded-2xl font-display font-bold uppercase tracking-wider text-sm text-white bg-gradient-to-r from-primary to-secondary hover:opacity-90 transition-all duration-300 shadow-[0_0_25px_rgba(220,38,38,0.4)] hover:shadow-[0_0_35px_rgba(220,38,38,0.6)]"
+            className="flex items-center gap-2 px-7 py-3.5 rounded-2xl font-display font-bold uppercase tracking-wider text-sm text-white bg-gradient-to-r from-primary to-secondary hover:opacity-90 transition-all duration-300 shadow-[0_0_25px_hsl(var(--primary)_/_0.4)] hover:shadow-[0_0_35px_hsl(var(--primary)_/_0.6)]"
           >
             Shop Ranks <ChevronRight className="w-4 h-4" />
           </a>

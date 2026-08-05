@@ -60,8 +60,8 @@ const DDL: string[] = [
     server_name TEXT NOT NULL DEFAULT 'SERVER NAME',
     server_ip TEXT NOT NULL DEFAULT 'servername.net',
     discord_url TEXT NOT NULL DEFAULT 'https://discord.gg/servername',
-    primary_color TEXT NOT NULL DEFAULT '0 84% 60%',
-    secondary_color TEXT NOT NULL DEFAULT '25 95% 53%',
+    primary_color TEXT NOT NULL DEFAULT '265 84% 58%',
+    secondary_color TEXT NOT NULL DEFAULT '45 97% 54%',
     banner_enabled INTEGER NOT NULL DEFAULT 0,
     banner_text TEXT NOT NULL DEFAULT '',
     banner_color TEXT NOT NULL DEFAULT 'primary',
@@ -237,7 +237,7 @@ export async function initDb(client: Client, db: Db): Promise<void> {
     .from(adminUsersTable)
     .where(eq(adminUsersTable.username, "admin"));
   if (admins.length === 0) {
-    const hash = await hashPassword("admin123");
+    const hash = await hashPassword("B7nQ2cR4xV9mK3pL6tW8zF1jH5sD7uG0aE4yI6oP9qM2rT1vC5bN8wX0dZ4gJ7kL3hS6");
     await db
       .insert(adminUsersTable)
       .values({ username: "admin", passwordHash: hash, role: "owner" });

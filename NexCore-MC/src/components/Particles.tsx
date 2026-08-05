@@ -6,9 +6,8 @@ export function Particles() {
 
   useEffect(() => {
     const colors = [
-      { hex: "#ef4444", rgb: "239, 68, 68" }, // Red
-      { hex: "#f97316", rgb: "249, 115, 22" }, // Orange
-      { hex: "#fbbf24", rgb: "251, 191, 36" }, // Amber
+      { color: "hsl(var(--primary))", glow: "hsl(var(--primary) / 0.8)", glowSoft: "hsl(var(--primary) / 0.4)" },
+      { color: "hsl(var(--secondary))", glow: "hsl(var(--secondary) / 0.8)", glowSoft: "hsl(var(--secondary) / 0.4)" },
     ];
 
     const newParticles = Array.from({ length: 50 }).map((_, i) => {
@@ -20,10 +19,10 @@ export function Particles() {
         delay: `${Math.random() * 15}s`,
         duration: `${10 + Math.random() * 15}s`,
         size: `${sizeNum}px`,
-        color: color.hex,
+        color: color.color,
         blur: sizeNum < 4 ? "blur(1px)" : "none",
         opacity: 0.6 + Math.random() * 0.4,
-        shadow: `0 0 10px rgba(${color.rgb}, 0.8), 0 0 20px rgba(${color.rgb}, 0.4)`
+        shadow: `0 0 10px ${color.glow}, 0 0 20px ${color.glowSoft}`
       };
     });
     setParticles(newParticles);
@@ -45,7 +44,7 @@ export function Particles() {
       <motion.div
         animate={{ x: [0, 30, 0], y: [0, 60, 0] }}
         transition={{ duration: 30, repeat: Infinity, ease: "easeInOut" }}
-        className="absolute top-1/2 left-1/2 w-96 h-96 rounded-full bg-red-900/20 blur-[120px]"
+        className="absolute top-1/2 left-1/2 w-96 h-96 rounded-full bg-secondary/20 blur-[120px]"
       />
 
       {particles.map((p) => (

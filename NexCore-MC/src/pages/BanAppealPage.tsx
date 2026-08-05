@@ -315,7 +315,7 @@ export default function BanAppealPage() {
                         )}
 
                         <button type="submit" disabled={loading}
-                          className="w-full flex items-center justify-center gap-2 py-4 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60 shadow-[0_0_20px_rgba(220,38,38,0.3)]">
+                          className="w-full flex items-center justify-center gap-2 py-4 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60 shadow-[0_0_20px_hsl(var(--primary)_/_0.3)]">
                           {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                           {loading ? "Submitting..." : "Submit Appeal"}
                         </button>

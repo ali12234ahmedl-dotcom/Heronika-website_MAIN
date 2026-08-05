@@ -91,7 +91,7 @@ export default function PartnersPage() {
             backgroundSize: "28px 28px",
           }} />
           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] rounded-full blur-[100px] z-0"
-            style={{ background: "radial-gradient(ellipse, rgba(220,38,38,0.15) 0%, transparent 70%)" }} />
+            style={{ background: "radial-gradient(ellipse, hsl(var(--primary) / 0.15) 0%, transparent 70%)" }} />
           <div className="relative z-10 max-w-4xl mx-auto px-4 text-center">
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-primary/30 bg-primary/10 mb-6">
@@ -100,7 +100,7 @@ export default function PartnersPage() {
               </div>
               <h1 className="text-5xl md:text-6xl font-display font-black text-white mb-4 tracking-tight">
                 PARTNERS &<br />
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-red-500 via-orange-400 to-yellow-400">YOUTUBERS</span>
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-secondary to-accent">YOUTUBERS</span>
               </h1>
               <p className="text-muted-foreground font-sans text-lg max-w-xl mx-auto">
                 Meet our official content creators and community partners. They create amazing content for our community.

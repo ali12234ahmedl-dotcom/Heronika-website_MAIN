@@ -60,7 +60,7 @@ export default function Home() {
                 viewport={{ once: true }}
                 className="text-5xl md:text-6xl font-display font-black text-white mb-6 uppercase tracking-tight"
               >
-                Our <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-accent" style={{ textShadow: "0 0 30px rgba(220,38,38,0.4)" }}>Gamemodes</span>
+                Our <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-accent" style={{ textShadow: "0 0 30px hsl(var(--primary) / 0.4)" }}>Gamemodes</span>
               </motion.h2>
               <motion.div
                 initial={{ opacity: 0, scaleX: 0 }}
@@ -84,7 +84,7 @@ export default function Home() {
                   whileHover={{ scale: 1.02, y: -10 }}
                   className={`group relative rounded-3xl min-h-[340px] p-10 transition-all duration-300 overflow-hidden flex flex-col justify-between
                     ${mode.active
-                      ? "bg-white/5 border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.5)] hover:shadow-[0_30px_60px_rgba(220,38,38,0.2)] hover:border-primary/50"
+                      ? "bg-white/5 border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.5)] hover:shadow-[0_30px_60px_hsl(var(--primary)_/_0.2)] hover:border-primary/50"
                       : "bg-white/5 border border-white/5 opacity-80 hover:opacity-100 hover:border-white/20"
                     }`}
                 >
@@ -103,14 +103,14 @@ export default function Home() {
                     {/* Status Badge */}
                     <div className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-heading font-bold uppercase tracking-widest mb-8 border relative z-10
                       ${mode.active
-                        ? "bg-red-500/10 text-red-400 border-red-500/30 shadow-[0_0_15px_rgba(220,38,38,0.2)]"
+                        ? "bg-secondary/10 text-secondary border-secondary/30 shadow-[0_0_15px_hsl(var(--secondary)_/_0.2)]"
                         : "bg-white/5 text-gray-400 border-white/10"
                       }`}>
                       {mode.active ? (
                         <>
                           <span className="relative flex h-2 w-2">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-secondary/75 opacity-75"></span>
+                            <span className="relative inline-flex rounded-full h-2 w-2 bg-secondary"></span>
                           </span>
                         </>
                       ) : (
@@ -136,7 +136,7 @@ export default function Home() {
             <div className="text-center">
               <Link
                 href="/gamemodes"
-                className="inline-flex items-center gap-3 px-10 py-5 rounded-2xl font-display font-bold uppercase tracking-wider text-sm border-2 border-primary/50 text-white bg-primary/10 hover:bg-primary transition-all duration-300 shadow-[0_0_30px_rgba(220,38,38,0.2)] hover:shadow-[0_0_50px_rgba(220,38,38,0.4)] group"
+                className="inline-flex items-center gap-3 px-10 py-5 rounded-2xl font-display font-bold uppercase tracking-wider text-sm border-2 border-primary/50 text-white bg-primary/10 hover:bg-primary transition-all duration-300 shadow-[0_0_30px_hsl(var(--primary)_/_0.2)] hover:shadow-[0_0_50px_hsl(var(--primary)_/_0.4)] group"
               >
                 View All Gamemodes 
                 <ArrowRight className="w-5 h-5 group-hover:translate-x-2 transition-transform" />

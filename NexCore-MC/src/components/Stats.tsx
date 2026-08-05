@@ -4,10 +4,10 @@ import { Users, MessageCircle, Gamepad2, Shield } from "lucide-react";
 import { useServerStatus } from "@/hooks/useServerStatus";
 
 const colorMap: Record<string, { icon: string; number: string; bar: string; glow: string }> = {
-  red:     { icon: "text-red-500",     number: "text-red-400",     bar: "bg-red-500",     glow: "rgba(239,68,68,0.15)" },
-  orange:  { icon: "text-orange-400",  number: "text-orange-400",  bar: "bg-orange-500",  glow: "rgba(249,115,22,0.15)" },
-  blue:    { icon: "text-blue-400",    number: "text-blue-400",    bar: "bg-blue-500",    glow: "rgba(59,130,246,0.15)" },
-  emerald: { icon: "text-emerald-400", number: "text-emerald-400", bar: "bg-emerald-500", glow: "rgba(16,185,129,0.15)" },
+  red:     { icon: "text-primary",    number: "text-primary",    bar: "bg-primary",    glow: "hsl(var(--primary) / 0.15)" },
+  orange:  { icon: "text-secondary",  number: "text-secondary",  bar: "bg-secondary",  glow: "hsl(var(--secondary) / 0.15)" },
+  blue:    { icon: "text-primary",    number: "text-primary",    bar: "bg-primary",    glow: "hsl(var(--primary) / 0.15)" },
+  emerald: { icon: "text-secondary",  number: "text-secondary",  bar: "bg-secondary",  glow: "hsl(var(--secondary) / 0.15)" },
 };
 
 export function Stats() {

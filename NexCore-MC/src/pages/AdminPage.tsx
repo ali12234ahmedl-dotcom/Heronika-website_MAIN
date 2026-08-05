@@ -273,7 +273,7 @@ export default function AdminPage() {
 
   /* Site Settings */
   const [siteForm, setSiteForm] = useState({
-    serverName: "", serverIp: "", discordUrl: "", primaryColor: "0 84% 60%", secondaryColor: "25 95% 53%",
+    serverName: "", serverIp: "", discordUrl: "", primaryColor: "265 84% 58%", secondaryColor: "45 97% 54%",
     bannerEnabled: false, bannerText: "", bannerColor: "primary", bannerLink: "",
     maintenanceMode: false, maintenanceMessage: "We are performing scheduled maintenance.", maintenanceSubtitle: "We'll be back shortly. Follow our Discord for live updates.",
     faviconUrl: "", logoUrl: "", tickerText: "",
@@ -800,8 +800,8 @@ export default function AdminPage() {
           serverName: d.serverName ?? "",
           serverIp: d.serverIp ?? "",
           discordUrl: d.discordUrl ?? "",
-          primaryColor: d.primaryColor ?? "0 84% 60%",
-          secondaryColor: d.secondaryColor ?? "25 95% 53%",
+          primaryColor: d.primaryColor ?? "265 84% 58%",
+          secondaryColor: d.secondaryColor ?? "45 97% 54%",
           bannerEnabled: d.bannerEnabled ?? false,
           bannerText: d.bannerText ?? "",
           bannerColor: d.bannerColor ?? "primary",
@@ -1548,7 +1548,7 @@ export default function AdminPage() {
                 </div>
                 {isOwner && (
                   <button onClick={openCreate}
-                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white shadow-[0_0_15px_rgba(220,38,38,0.3)] hover:scale-105 transition-all">
+className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white shadow-[0_0_15px_hsl(var(--primary)_/_0.3)] hover:scale-105 transition-all">
                     <Plus className="w-4 h-4" /> New
                   </button>
                 )}
@@ -2203,7 +2203,7 @@ export default function AdminPage() {
                   <p className="text-muted-foreground text-sm font-sans">{staffList.length} staff members</p>
                 </div>
                 <button onClick={() => setShowAddStaff(v => !v)}
-                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white shadow-[0_0_15px_rgba(220,38,38,0.3)] hover:scale-105 transition-all">
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white shadow-[0_0_15px_hsl(var(--primary)_/_0.3)] hover:scale-105 transition-all">
                   <Plus className="w-4 h-4" /> Add Staff
                 </button>
               </div>

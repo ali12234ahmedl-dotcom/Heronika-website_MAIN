@@ -8,8 +8,8 @@ import { useServerSettings } from "@/contexts/ServerSettingsContext";
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 const GM_COLOR_THEMES: Record<string, { color: string; borderColor: string; glowColor: string }> = {
-  red:    { color: "from-primary to-red-900",       borderColor: "border-primary/60",     glowColor: "rgba(220,38,38,0.2)" },
-  orange: { color: "from-orange-500 to-amber-700",  borderColor: "border-orange-500/60",  glowColor: "rgba(249,115,22,0.2)" },
+  red:    { color: "from-primary to-red-900",       borderColor: "border-primary/60",     glowColor: "hsl(var(--primary) / 0.2)" },
+  orange: { color: "from-orange-500 to-amber-700",  borderColor: "border-orange-500/60",  glowColor: "hsl(var(--secondary) / 0.2)" },
   blue:   { color: "from-blue-500 to-cyan-600",     borderColor: "border-blue-500/30",    glowColor: "rgba(59,130,246,0.1)" },
   green:  { color: "from-green-500 to-emerald-700", borderColor: "border-green-500/50",   glowColor: "rgba(34,197,94,0.2)" },
   purple: { color: "from-purple-500 to-violet-800", borderColor: "border-purple-500/40",  glowColor: "rgba(168,85,247,0.2)" },
@@ -24,7 +24,7 @@ const FALLBACK_GAMEMODES = [
     icon: "❤️",
     color: "from-primary to-red-900",
     borderColor: "border-primary/60",
-    glowColor: "rgba(220,38,38,0.2)",
+    glowColor: "hsl(var(--primary) / 0.2)",
     active: true,
     label: "LIVE NOW",
     players: "Open",
@@ -178,7 +178,7 @@ export default function GamemodesPage() {
 
                   {mode.active && (
                     <div className="mt-8">
-                      <div className="inline-flex items-center gap-3 px-6 py-3 rounded-xl bg-gradient-to-r from-primary to-accent text-white font-display font-bold uppercase tracking-wider text-sm shadow-[0_0_20px_rgba(220,38,38,0.4)] cursor-default select-none">
+                      <div className="inline-flex items-center gap-3 px-6 py-3 rounded-xl bg-gradient-to-r from-primary to-accent text-white font-display font-bold uppercase tracking-wider text-sm shadow-[0_0_20px_hsl(var(--primary)_/_0.4)] cursor-default select-none">
                         <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
                         Server is LIVE — Join {serverIp}
                       </div>

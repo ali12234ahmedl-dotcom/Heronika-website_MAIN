@@ -338,7 +338,7 @@ export default function StaffApplyPage() {
                             <p className="text-red-400 text-sm font-sans bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">{error}</p>
                           )}
                           <button type="submit" disabled={loading}
-                            className="w-full flex items-center justify-center gap-2 py-4 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60 shadow-[0_0_20px_rgba(220,38,38,0.3)]">
+                            className="w-full flex items-center justify-center gap-2 py-4 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60 shadow-[0_0_20px_hsl(var(--primary)_/_0.3)]">
                             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                             {loading ? "Submitting..." : "Submit Application"}
                           </button>

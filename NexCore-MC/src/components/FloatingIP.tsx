@@ -40,7 +40,7 @@ export function FloatingIP() {
         >
           <div 
             onClick={handleCopy}
-            className="flex items-center gap-3 bg-gradient-to-r from-primary to-accent p-2 pl-4 pr-3 rounded-full cursor-pointer shadow-[0_10px_30px_rgba(220,38,38,0.4)] hover:scale-105 hover:shadow-[0_10px_40px_rgba(220,38,38,0.6)] transition-all border border-white/20 backdrop-blur-md"
+            className="flex items-center gap-3 bg-gradient-to-r from-primary to-accent p-2 pl-4 pr-3 rounded-full cursor-pointer shadow-[0_10px_30px_hsl(var(--primary)_/_0.4)] hover:scale-105 hover:shadow-[0_10px_40px_hsl(var(--primary)_/_0.6)] transition-all border border-white/20 backdrop-blur-md"
           >
             <Server className="w-5 h-5 text-white" />
             <div className="flex flex-col">

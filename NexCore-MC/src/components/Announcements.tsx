@@ -9,17 +9,17 @@ export function Announcements() {
       title: "🎮 LifeSteal Season 1 Launch!",
       desc: `We are thrilled to announce the launch of LifeSteal Season 1! Steal hearts, build alliances, and dominate. Join now at ${serverIp}`,
       date: "March 2025",
-      color: "from-red-600 to-red-400",
-      bgTint: "bg-red-950/5",
-      badgeColor: "bg-red-500/20 text-red-400 border-red-500/30"
+      color: "from-primary to-secondary",
+      bgTint: "bg-primary/5",
+      badgeColor: "bg-primary/20 text-primary border-primary/30"
     },
     {
       title: "🛏️ BedWars is Now LIVE!",
       desc: "BedWars has officially launched on our server! Jump into solo or team matches, protect your bed, and dominate the leaderboard. New ranks available in the store!",
       date: "March 2026",
-      color: "from-orange-600 to-orange-400",
-      bgTint: "bg-orange-950/5",
-      badgeColor: "bg-orange-500/20 text-orange-400 border-orange-500/30"
+      color: "from-secondary to-accent",
+      bgTint: "bg-secondary/5",
+      badgeColor: "bg-secondary/20 text-secondary border-secondary/30"
     },
     {
       title: "⚔️ Duels Arena In Development",

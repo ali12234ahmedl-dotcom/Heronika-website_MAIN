@@ -105,7 +105,7 @@ export default function AnnouncementsPage() {
               onClick={() => setFilter(f)}
               className={`px-4 py-2 rounded-full font-heading font-bold uppercase tracking-wider text-sm transition-all duration-200 border
                 ${filter === f
-                  ? "bg-gradient-to-r from-primary to-accent text-white border-transparent shadow-[0_0_15px_rgba(220,38,38,0.3)]"
+                  ? "bg-gradient-to-r from-primary to-accent text-white border-transparent shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]"
                   : "border-border/50 text-muted-foreground hover:text-white hover:border-white/20 bg-card/50"
                 }`}
             >
@@ -182,7 +182,7 @@ function AnnouncementCard({ announcement: a, index }: { announcement: ReturnType
       exit={{ opacity: 0, y: -10 }}
       transition={{ duration: 0.3, delay: index * 0.05 }}
       className={`group relative bg-card border border-border/50 rounded-2xl overflow-hidden transition-all duration-300 hover:border-white/10 hover:shadow-[0_0_30px_rgba(0,0,0,0.3)]
-        ${a.pinned ? "border-primary/30 shadow-[0_0_20px_rgba(220,38,38,0.08)]" : ""}`}
+        ${a.pinned ? "border-primary/30 shadow-[0_0_20px_hsl(var(--primary)_/_0.08)]" : ""}`}
     >
       {/* Color-matched top bar */}
       <div className={`h-1 w-full bg-gradient-to-r ${

@@ -8,7 +8,7 @@ export function Footer() {
   return (
     <footer className="bg-card border-t border-border pt-16 pb-8 relative">
       {/* Top Gradient Glow Line */}
-      <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-primary to-transparent opacity-60 shadow-[0_0_20px_rgba(220,38,38,0.8)]" />
+      <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-primary to-transparent opacity-60 shadow-[0_0_20px_hsl(var(--primary)_/_0.8)]" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-12 mb-12">
@@ -18,7 +18,7 @@ export function Footer() {
               <img
                 src={`${import.meta.env.BASE_URL}images/nexcore-logo.webp`}
                 alt="Server Logo"
-                className="h-16 w-16 object-contain drop-shadow-[0_0_12px_rgba(220,38,38,0.6)] hover:scale-105 transition-transform"
+                className="h-16 w-16 object-contain drop-shadow-[0_0_12px_hsl(var(--primary)_/_0.6)] hover:scale-105 transition-transform"
               />
               <div className="flex flex-col">
                 <span className="font-pixel text-xl text-white tracking-wider">
@@ -30,7 +30,7 @@ export function Footer() {
                   ) : server.online ? (
                     <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse shadow-[0_0_5px_rgba(34,197,94,0.8)]" />
                   ) : (
-                    <span className="w-2 h-2 rounded-full bg-red-400" />
+                    <span className="w-2 h-2 rounded-full bg-secondary" />
                   )}
                   <span className="text-xs font-heading tracking-widest text-muted-foreground uppercase">
                     {server.loading ? "CHECKING..." : server.online

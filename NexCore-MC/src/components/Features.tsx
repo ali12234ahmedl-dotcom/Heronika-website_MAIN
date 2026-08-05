@@ -5,8 +5,8 @@ import { useServerSettings } from "@/contexts/ServerSettingsContext";
 export function Features() {
   const { serverName } = useServerSettings();
   const features = [
-    { icon: <Zap className="w-8 h-8" />, title: "Lag-Free Experience", desc: "Premium dedicated hardware ensures zero tick lag during peak hours.", color: "text-red-500", border: "border-red-500", from: "from-red-500" },
-    { icon: <ShieldAlert className="w-8 h-8" />, title: "Advanced Anti-Cheat", desc: "Custom anticheat algorithms detect and ban hackers instantly.", color: "text-orange-500", border: "border-orange-500", from: "from-orange-500" },
+    { icon: <Zap className="w-8 h-8" />, title: "Lag-Free Experience", desc: "Premium dedicated hardware ensures zero tick lag during peak hours.", color: "text-primary", border: "border-primary", from: "from-primary" },
+    { icon: <ShieldAlert className="w-8 h-8" />, title: "Advanced Anti-Cheat", desc: "Custom anticheat algorithms detect and ban hackers instantly.", color: "text-secondary", border: "border-secondary", from: "from-secondary" },
     { icon: <HeartHandshake className="w-8 h-8" />, title: "Active Community", desc: "Join our friendly, non-toxic community of passionate players.", color: "text-blue-500", border: "border-blue-500", from: "from-blue-500" },
     { icon: <Rocket className="w-8 h-8" />, title: "Regular Updates", desc: "Weekly content drops, seasonal events, and constant bug fixes.", color: "text-purple-500", border: "border-purple-500", from: "from-purple-500" },
     { icon: <Sparkles className="w-8 h-8" />, title: "Custom Plugins", desc: "Unique gameplay mechanics coded exclusively for this server.", color: "text-cyan-500", border: "border-cyan-500", from: "from-cyan-500" },
@@ -37,7 +37,7 @@ export function Features() {
 
             <h2 className="text-5xl md:text-6xl font-display font-black text-white uppercase leading-tight tracking-tight">
               Why Choose <br />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-accent drop-shadow-[0_0_30px_rgba(220,38,38,0.5)]">{serverName}?</span>
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-accent drop-shadow-[0_0_30px_hsl(var(--primary)_/_0.5)]">{serverName}?</span>
             </h2>
 
             <p className="text-lg text-muted-foreground font-sans leading-relaxed">
@@ -59,7 +59,7 @@ export function Features() {
             </div>
 
             <div className="pt-6">
-              <button className="px-8 py-4 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-white/5 border border-primary/50 text-white hover:bg-primary hover:text-white transition-all duration-300 shadow-[0_0_20px_rgba(220,38,38,0.1)] hover:shadow-[0_0_30px_rgba(220,38,38,0.4)] group">
+              <button className="px-8 py-4 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-white/5 border border-primary/50 text-white hover:bg-primary hover:text-white transition-all duration-300 shadow-[0_0_20px_hsl(var(--primary)_/_0.1)] hover:shadow-[0_0_30px_hsl(var(--primary)_/_0.4)] group">
                 Read Server Rules
                 <span className="ml-2 group-hover:translate-x-1 inline-block transition-transform">→</span>
               </button>

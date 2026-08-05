@@ -12,7 +12,7 @@ import { useCart } from "@/contexts/CartContext";
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 const COLOR_THEMES: Record<string, { gradient: string; textColor: string; glowColor: string; borderColor: string }> = {
-  red:     { gradient: "from-primary to-accent",      textColor: "text-primary",    glowColor: "rgba(220,38,38,0.4)",   borderColor: "border-primary/60" },
+  red:     { gradient: "from-primary to-accent",      textColor: "text-primary",    glowColor: "hsl(var(--primary) / 0.4)",   borderColor: "border-primary/60" },
   cyan:    { gradient: "from-cyan-500 to-blue-500",   textColor: "text-cyan-400",   glowColor: "rgba(6,182,212,0.35)",  borderColor: "border-cyan-500/40" },
   amber:   { gradient: "from-amber-400 to-yellow-500",textColor: "text-amber-400",  glowColor: "rgba(251,191,36,0.35)", borderColor: "border-amber-400/40" },
   green:   { gradient: "from-green-500 to-emerald-500",textColor: "text-green-400", glowColor: "rgba(34,197,94,0.25)",  borderColor: "border-green-500/40" },
@@ -59,7 +59,7 @@ const lifeStealRanks = [
     price: "1,000",
     gradient: "from-primary to-accent",
     textColor: "text-primary",
-    glowColor: "rgba(220,38,38,0.4)",
+    glowColor: "hsl(var(--primary) / 0.4)",
     borderColor: "border-primary/60",
     icon: "💎",
     tier: 2,
@@ -129,7 +129,7 @@ const bedwarsRanks = [
     price: "800",
     gradient: "from-primary to-accent",
     textColor: "text-primary",
-    glowColor: "rgba(220,38,38,0.4)",
+    glowColor: "hsl(var(--primary) / 0.4)",
     borderColor: "border-primary/60",
     icon: "💎",
     tier: 3,
@@ -276,7 +276,7 @@ const bwCoinPacks = [
     gradient: "from-primary to-accent",
     textColor: "text-primary",
     borderColor: "border-primary/60",
-    glowColor: "rgba(220,38,38,0.3)",
+    glowColor: "hsl(var(--primary) / 0.3)",
     featured: true,
     badge: "Best Deal",
     perCoin: "0.08",
@@ -481,7 +481,7 @@ export function Store() {
                 onClick={() => { setActiveTab(tab.id); setShowComparison(false); }}
                 className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-heading font-bold uppercase tracking-wider text-sm transition-all duration-300 ${
                   activeTab === tab.id
-                    ? `bg-gradient-to-r ${tab.color} text-white shadow-[0_0_18px_rgba(220,38,38,0.35)]`
+                    ? `bg-gradient-to-r ${tab.color} text-white shadow-[0_0_18px_hsl(var(--primary)_/_0.35)]`
                     : "text-muted-foreground hover:text-white"
                 }`}
               >
