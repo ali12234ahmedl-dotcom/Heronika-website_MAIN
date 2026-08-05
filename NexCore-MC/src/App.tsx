@@ -2,7 +2,7 @@ import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import NotFound from "@/pages/not-found";
 import Home from "@/pages/Home";
 import GamemodesPage from "@/pages/GamemodesPage";
@@ -36,33 +36,30 @@ function AnimatedRoutes() {
   return (
     <>
       <BannerBar />
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={location}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -10 }}
-          transition={{ duration: 0.25 }}
-          className="min-h-screen flex flex-col"
-        >
-          <Switch location={location}>
-            <Route path="/" component={Home} />
-            <Route path="/gamemodes" component={GamemodesPage} />
-            <Route path="/store" component={StorePage} />
-            <Route path="/staff" component={StaffPage} />
-            <Route path="/vote" component={VotePage} />
-            <Route path="/announcements" component={AnnouncementsPage} />
-            <Route path="/faq" component={FaqPage} />
-            <Route path="/rules" component={RulesPage} />
-            <Route path="/staff-apply" component={StaffApplyPage} />
-            <Route path="/ban-appeal" component={BanAppealPage} />
-            <Route path="/partners" component={PartnersPage} />
-            <Route path="/admin" component={AdminPage} />
-            <Route component={NotFound} />
-          </Switch>
-          <CartDrawer />
-        </motion.div>
-      </AnimatePresence>
+      <motion.div
+        key={location}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.18 }}
+        className="min-h-screen flex flex-col"
+      >
+        <Switch location={location}>
+          <Route path="/" component={Home} />
+          <Route path="/gamemodes" component={GamemodesPage} />
+          <Route path="/store" component={StorePage} />
+          <Route path="/staff" component={StaffPage} />
+          <Route path="/vote" component={VotePage} />
+          <Route path="/announcements" component={AnnouncementsPage} />
+          <Route path="/faq" component={FaqPage} />
+          <Route path="/rules" component={RulesPage} />
+          <Route path="/staff-apply" component={StaffApplyPage} />
+          <Route path="/ban-appeal" component={BanAppealPage} />
+          <Route path="/partners" component={PartnersPage} />
+          <Route path="/admin" component={AdminPage} />
+          <Route component={NotFound} />
+        </Switch>
+        <CartDrawer />
+      </motion.div>
     </>
   );
 }

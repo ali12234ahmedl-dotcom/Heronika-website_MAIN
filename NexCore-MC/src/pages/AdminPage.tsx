@@ -148,6 +148,7 @@ const COLOR_PRESETS = [
   { name: "Blue / Cyan",     primary: "213 90% 55%",  secondary: "190 90% 50%", preview: ["#3b82f6", "#06b6d4"] },
   { name: "Green / Emerald", primary: "142 72% 45%",  secondary: "160 84% 40%", preview: ["#22c55e", "#10b981"] },
   { name: "Purple / Violet", primary: "262 83% 65%",  secondary: "285 85% 60%", preview: ["#a855f7", "#c026d3"] },
+  { name: "Purple / Gold",   primary: "265 84% 58%",  secondary: "45 97% 54%",  preview: ["#a855f7", "#ffc300"] },
   { name: "Gold / Amber",    primary: "38 92% 50%",   secondary: "25 95% 55%",  preview: ["#f59e0b", "#f97316"] },
   { name: "Pink / Rose",     primary: "330 85% 62%",  secondary: "340 90% 55%", preview: ["#ec4899", "#f43f5e"] },
   { name: "Teal / Sky",      primary: "180 85% 42%",  secondary: "200 90% 50%", preview: ["#14b8a6", "#38bdf8"] },
