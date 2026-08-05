@@ -8,7 +8,7 @@ import {
   Loader2, AlertTriangle, RefreshCw, Eye, EyeOff, KeyRound, ChevronRight,
   TrendingUp, Package, Megaphone, UserCheck, Edit2, Ban, KeySquare, Save, ChevronLeft, ImageIcon,
   Swords, Store, ExternalLink, Palette, Globe, HelpCircle, Ticket, Tag, Wrench,
-  ToggleLeft, ToggleRight, Star, ClipboardList, BookOpen, Send, FileText,
+  ToggleLeft, ToggleRight, Star, ClipboardList, BookOpen, Send, FileText, Trophy, Upload, ImageOff,
 } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -27,7 +27,7 @@ interface Stats {
   recentOrders: Order[]; recentPlayers: PlayerAccount[];
 }
 
-type TabId = "dashboard" | "announcements" | "orders" | "players" | "store" | "gamemodes" | "vote-sites" | "faq" | "coupons" | "staff" | "settings" | "staff-apps" | "rules" | "ban-appeals" | "partners" | "partner-apps";
+type TabId = "dashboard" | "announcements" | "orders" | "players" | "store" | "gamemodes" | "vote-sites" | "faq" | "coupons" | "staff" | "settings" | "staff-apps" | "rules" | "ban-appeals" | "partners" | "partner-apps" | "tier-tests";
 
 interface Partner {
   id: number; name: string; platform: string; channel_url: string;
@@ -110,6 +110,7 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode; ownerOnly?: boole
   { id: "ban-appeals",   label: "Ban Appeals",    icon: <Ban className="w-4 h-4" />, ownerOnly: true },
   { id: "partners",      label: "Partners",       icon: <Star className="w-4 h-4" />, ownerOnly: true },
   { id: "partner-apps",  label: "Partner Apps",   icon: <Send className="w-4 h-4" />, ownerOnly: true },
+  { id: "tier-tests",    label: "Tier Tests",     icon: <Trophy className="w-4 h-4" />, ownerOnly: true },
   { id: "settings",      label: "Settings",       icon: <Settings className="w-4 h-4" /> },
 ];
 
@@ -202,6 +203,186 @@ function StatCard({ label, value, icon, color, sub }: {
 }
 
 /* ── Main Component ─────────────────────────────────────────── */
+interface TierTestAdmin {
+  id: number; ign: string; tester: string; tier: string; photo: string | null; createdAt: number;
+}
+const TIER_CHOICES = ["S+", "S", "A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "F"];
+const TIER_RANK: Record<string, number> = Object.fromEntries(TIER_CHOICES.map((t, i) => [t, i]));
+
+function tierTestSrc(photo: string | null) {
+  if (!photo) return null;
+  return photo.startsWith("data:") ? photo : `${BASE}/tier-test/${photo}`;
+}
+
+function TierTestsSection({ token }: { token: string }) {
+  const [rows, setRows] = useState<TierTestAdmin[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [ign, setIgn] = useState("");
+  const [tester, setTester] = useState("");
+  const [tier, setTier] = useState("B");
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [photoName, setPhotoName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState("");
+  const [deleteId, setDeleteId] = useState<number | null>(null);
+
+  const load = useCallback(() => {
+    fetch(`${BASE}/api/tier-tests`)
+      .then(r => r.ok ? r.json() : [])
+      .then(d => setRows(Array.isArray(d) ? d : []))
+      .catch(() => setRows([]))
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(load, [load]);
+
+  const sorted = [...rows].sort((a, b) => (TIER_RANK[a.tier] ?? 99) - (TIER_RANK[b.tier] ?? 99) || (a.createdAt || 0) - (b.createdAt || 0));
+
+  const onPickFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const ext = (f.name.split(".").pop() || "").toLowerCase();
+    if (ext !== "png" && ext !== "jpg" && ext !== "jpeg") { setErr("Photo must be a .png or .jpg image"); return; }
+    if (f.size > 800 * 1024) { setErr("Photo too large — keep it under ~800 KB"); return; }
+    const reader = new FileReader();
+    reader.onload = () => { setPhoto(String(reader.result)); setPhotoName(f.name); setErr(""); };
+    reader.readAsDataURL(f);
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr("");
+    if (!ign.trim()) { setErr("In Game Name is required"); return; }
+    setSaving(true);
+    try {
+      const r = await fetch(`${BASE}/api/admin/tier-tests`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ ign: ign.trim(), tester: tester.trim(), tier, photo }),
+      });
+      const d = await r.json();
+      if (!r.ok) { setErr(d.error || "Save failed"); return; }
+      setIgn(""); setTester(""); setPhoto(null); setPhotoName("");
+      load();
+    } catch { setErr("Network error"); }
+    finally { setSaving(false); }
+  };
+
+  const remove = async (id: number) => {
+    await fetch(`${BASE}/api/admin/tier-tests/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setDeleteId(null);
+    load();
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="font-display font-black text-white text-2xl uppercase">Tier Tests</h1>
+          <p className="text-muted-foreground text-sm font-sans">Ranks shown on the Tier Tests leaderboard — auto-sorted by tier</p>
+        </div>
+      </div>
+
+      <form onSubmit={submit} className="bg-card border border-border/40 rounded-2xl p-5 space-y-4">
+        <h2 className="font-display font-bold text-white uppercase text-sm tracking-wider flex items-center gap-2"><Plus className="w-4 h-4 text-primary" /> Add Result</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">In Game Name</label>
+            <input value={ign} onChange={e => setIgn(e.target.value)} placeholder="e.g. Telshi"
+              className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+          </div>
+          <div>
+            <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Tester (optional)</label>
+            <input value={tester} onChange={e => setTester(e.target.value)} placeholder="e.g. oth"
+              className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+          </div>
+          <div>
+            <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Tier</label>
+            <select value={tier} onChange={e => setTier(e.target.value)}
+              className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+              {TIER_CHOICES.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </div>
+        </div>
+        <div className="flex items-center gap-4 flex-wrap">
+          <label className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border/50 text-sm font-sans text-muted-foreground hover:text-white cursor-pointer transition-colors bg-background">
+            <Upload className="w-4 h-4 text-primary" />
+            {photoName || "Face photo (.png)"}
+            <input type="file" accept=".png,.jpg,.jpeg" className="hidden" onChange={onPickFile} />
+          </label>
+          {photo && (
+            <>
+              <img src={photo} alt="preview" className="w-10 h-10 rounded-full object-cover border-2 border-primary" />
+              <button type="button" onClick={() => { setPhoto(null); setPhotoName(""); }} className="text-xs font-sans text-red-400 hover:text-red-300 flex items-center gap-1"><ImageOff className="w-3.5 h-3.5" /> Remove photo</button>
+            </>
+          )}
+          <button type="submit" disabled={saving}
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all disabled:opacity-60 ml-auto">
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} Add
+          </button>
+        </div>
+        {err && <p className="text-sm text-red-400 font-sans">{err}</p>}
+      </form>
+
+      {loading ? (
+        <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+      ) : sorted.length === 0 ? (
+        <div className="bg-card border border-border/40 rounded-2xl p-12 text-center text-muted-foreground font-sans">No tier test results yet</div>
+      ) : (
+        <div className="bg-card border border-border/40 rounded-2xl overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-border/50 bg-background/60 text-xs font-heading text-muted-foreground uppercase tracking-wider">
+                <th className="p-4">Rank</th>
+                <th className="p-4">Player</th>
+                <th className="p-4">Tester</th>
+                <th className="p-4">Tier</th>
+                <th className="p-4 text-right">Actions</th>
+              </tr>
+              </thead>
+              <tbody>
+                {sorted.map((p, i) => {
+                  const src = tierTestSrc(p.photo);
+                  return (
+                    <tr key={p.id} className="border-b border-border/30 hover:bg-white/[0.02]">
+                      <td className="p-4 font-display font-black text-white">#{i + 1}</td>
+                      <td className="p-4">
+                        <div className="flex items-center gap-3">
+                          {src
+                            ? <img src={src} alt={p.ign} className="w-9 h-9 rounded-full object-cover border border-primary/40" />
+                            : <span className="w-9 h-9 rounded-full flex items-center justify-center font-black text-white text-sm" style={{ background: "linear-gradient(135deg, hsl(var(--primary) / .6), hsl(var(--secondary) / .6))" }}>{(p.ign || "?").charAt(0).toUpperCase()}</span>}
+                          <span className="font-sans font-semibold text-white">{p.ign}</span>
+                        </div>
+                      </td>
+                      <td className="p-4 text-sm text-muted-foreground font-sans">{p.tester || "—"}</td>
+                      <td className="p-4">
+                        <span className="px-2.5 py-1 rounded-lg text-xs font-heading font-bold uppercase tracking-wider text-white" style={{ background: "linear-gradient(135deg, hsl(var(--primary) / .7), hsl(var(--secondary) / .7))" }}>
+                          TIER {p.tier}
+                        </span>
+                      </td>
+                      <td className="p-4 text-right">
+                        {deleteId === p.id ? (
+                          <div className="flex items-center gap-1 justify-end">
+                            <button onClick={() => remove(p.id)} className="p-1.5 rounded-lg text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-colors"><Check className="w-3.5 h-3.5" /></button>
+                            <button onClick={() => setDeleteId(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-3.5 h-3.5" /></button>
+                          </div>
+                        ) : (
+                          <button onClick={() => setDeleteId(p.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function AdminPage() {
   const [token, setToken] = useState<string | null>(() => {
     const params = new URLSearchParams(window.location.search);
@@ -273,10 +454,10 @@ export default function AdminPage() {
 
   /* Site Settings */
   const [siteForm, setSiteForm] = useState({
-    serverName: "", serverIp: "", discordUrl: "", primaryColor: "265 84% 58%", secondaryColor: "45 97% 54%",
+    serverName: "HERONIKA NETWORK", serverIp: "Play.heronika.com", discordUrl: "https://discord.gg/heronika", primaryColor: "265 84% 58%", secondaryColor: "45 97% 54%",
     bannerEnabled: false, bannerText: "", bannerColor: "primary", bannerLink: "",
     maintenanceMode: false, maintenanceMessage: "We are performing scheduled maintenance.", maintenanceSubtitle: "We'll be back shortly. Follow our Discord for live updates.",
-    faviconUrl: "", logoUrl: "", tickerText: "",
+    faviconUrl: "/images/heronika-icon.png", logoUrl: "/images/heronika-logo.png", tickerText: "",
   });
 
   /* Partners */
@@ -2385,7 +2566,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   </p>
                   <form onSubmit={saveSiteSettings} className="space-y-3">
                     {[
-                      { key: "serverName", label: "Server Name", placeholder: "e.g. NexCore Network" },
+                      { key: "serverName", label: "Server Name", placeholder: "e.g. HERONIKA NETWORK" },
                       { key: "serverIp", label: "Server IP", placeholder: "e.g. mc.nexcore.net" },
                       { key: "discordUrl", label: "Discord URL", placeholder: "https://discord.gg/..." },
                     ].map(({ key, label, placeholder }) => (
@@ -3299,6 +3480,10 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 </div>
               )}
             </div>
+          )}
+
+        {activeTab === "tier-tests" && isOwner && token && (
+            <TierTestsSection token={token} />
           )}
 
         </div>

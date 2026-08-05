@@ -22,9 +22,9 @@ export interface ServerSettings {
 }
 
 const defaults: ServerSettings = {
-  serverName: "SERVER NAME",
-  serverIp: "servername.net",
-  discordUrl: "https://discord.gg/servername",
+  serverName: "HERONIKA NETWORK",
+  serverIp: "Play.heronika.com",
+  discordUrl: "https://discord.gg/heronika",
   primaryColor: "265 84% 58%",
   secondaryColor: "45 97% 54%",
   bannerEnabled: false,
@@ -34,8 +34,8 @@ const defaults: ServerSettings = {
   maintenanceMode: false,
   maintenanceMessage: "We are performing scheduled maintenance.",
   maintenanceSubtitle: "We'll be back shortly. Follow our Discord for live updates.",
-  faviconUrl: "",
-  logoUrl: "",
+  faviconUrl: "/images/heronika-icon.png",
+  logoUrl: "/images/heronika-logo.png",
   tickerText: "",
   partnerAppsOpen: false,
 };
@@ -95,6 +95,9 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
           setSettings(next);
           applyColors(next.primaryColor, next.secondaryColor);
           if (next.faviconUrl) applyFavicon(next.faviconUrl);
+          document.title = next.serverName;
+          const icon = document.querySelector("link[rel='icon']");
+          if (icon) icon.setAttribute("data-name", next.serverName);
         }
       })
       .catch(() => {});

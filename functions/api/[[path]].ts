@@ -1,5 +1,5 @@
 import type { Client } from "@libsql/client/web";
-import { eq, desc, asc, count, sql } from "drizzle-orm";
+import { eq, desc, asc, count, sql, and, gt } from "drizzle-orm";
 import * as schema from "../../api-server/lib/db/src/schema";
 import { createDb, type Db } from "../lib/db";
 import { initDb } from "../lib/init";
@@ -10,6 +10,9 @@ interface Env {
   TURSO_DATABASE_URL?: string;
   TURSO_AUTH_TOKEN?: string;
   JWT_SECRET?: string;
+  BREVO_API_KEY?: string;
+  BREVO_SENDER_EMAIL?: string;
+  BREVO_SENDER_NAME?: string;
 }
 
 interface HandlerCtx {
@@ -75,6 +78,49 @@ function randomHex(bytes = 32): string {
   const arr = new Uint8Array(bytes);
   crypto.getRandomValues(arr);
   return Array.from(arr).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function sendVerificationEmail(email: string, code: string, env: Env): Promise<{ ok: true } | { ok: false; message: string }> {
+  const apiKey = env.BREVO_API_KEY;
+  const senderEmail = env.BREVO_SENDER_EMAIL;
+  if (!apiKey || !senderEmail) {
+    return { ok: false, message: "Email service is not configured yet. Please contact an admin." };
+  }
+  const senderName = env.BREVO_SENDER_NAME || "HERONIKA Network";
+  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "api-key": apiKey,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({
+      sender: { name: senderName, email: senderEmail },
+      to: [{ email, name: email }],
+      subject: "Your HERONIKA verification code",
+      htmlContent: `
+        <div style="background:#0a0a0a;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;">
+          <div style="max-width:480px;margin:0 auto;background:#111;border:1px solid #2a2a2a;border-radius:16px;overflow:hidden;">
+            <div style="background:linear-gradient(90deg,#7c3aed,#a855f7,#f5c518);height:6px;"></div>
+            <div style="padding:32px;">
+              <div style="text-align:center;font-size:22px;font-weight:bold;letter-spacing:2px;color:#fff;">HERONIKA <span style="color:#a855f7;">NETWORK</span></div>
+              <p style="color:#a1a1a1;font-size:14px;line-height:1.6;margin:20px 0 24px;text-align:center;">
+                Welcome! Use the code below to verify your email and finish creating your account.
+              </p>
+              <div style="text-align:center;background:#161616;border:1px dashed #7c3aed;border-radius:12px;padding:18px;letter-spacing:10px;font-size:30px;font-weight:bold;color:#f5c518;">
+                ${code}
+              </div>
+              <p style="color:#6b6b6b;font-size:12px;text-align:center;margin-top:20px;">This code expires in 15 minutes. If you didn't request this, you can ignore this email.</p>
+            </div>
+          </div>
+        </div>`,
+    }),
+  });
+  if (res.status === 201 || res.ok) return { ok: true };
+  const text = await res.text().catch(() => "");
+  return { ok: false, message: "Failed to send the verification email. Please try again in a moment." };
 }
 
 function match(segments: string[], pattern: string[]): Record<string, string> | null {
@@ -262,28 +308,76 @@ route("POST", ["admin", "change-password"], async (ctx) => {
 });
 
 // ── players ───────────────────────────────────────────────────────────────
-route("POST", ["players", "register"], async (ctx) => {
-  const { username, password, minecraftUsername, email } = ctx.body as any || {};
-  if (!username || !password || !minecraftUsername) {
-    return error("username, password and minecraftUsername are required", 400);
+route("POST", ["players", "send-code"], async (ctx) => {
+  const { email } = ctx.body as any || {};
+  const em = String(email || "").trim().toLowerCase();
+  if (!em) return error("Email is required", 400);
+  if (!EMAIL_RE.test(em)) return error("Please enter a valid email address", 400);
+
+  const recent = await ctx.db
+    .select({ id: schema.emailCodesTable.id, createdAt: schema.emailCodesTable.createdAt })
+    .from(schema.emailCodesTable)
+    .where(and(sql`lower(email) = ${em}`, gt(schema.emailCodesTable.createdAt, Date.now() - 45000)))
+    .orderBy(desc(schema.emailCodesTable.createdAt))
+    .limit(1);
+  if (recent.length > 0) {
+    return error("Please wait a moment before requesting a new code.", 429);
   }
+
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const sent = await sendVerificationEmail(em, code, ctx.env);
+  if (!sent.ok) return error(sent.message, 502);
+
+  await ctx.db.insert(schema.emailCodesTable).values({
+    email: em,
+    code,
+    createdAt: Date.now(),
+    expiresAt: Date.now() + 15 * 60 * 1000,
+    used: false,
+  });
+  return json({ ok: true });
+});
+
+route("POST", ["players", "register"], async (ctx) => {
+  const { username, password, minecraftUsername, email, code } = ctx.body as any || {};
+  if (!username || !password || !minecraftUsername || !email) {
+    return error("username, password, minecraftUsername and email are required", 400);
+  }
+  if (!code) return error("Verification code is required. Check your email.", 400);
+  const em = String(email).trim().toLowerCase();
+  if (!EMAIL_RE.test(em)) return error("Please enter a valid email address", 400);
   if (String(username).length < 3 || String(username).length > 50) {
     return error("Username must be 3–50 characters", 400);
   }
   if (String(password).length < 6) {
     return error("Password must be at least 6 characters", 400);
   }
+
+  const [verification] = await ctx.db
+    .select()
+    .from(schema.emailCodesTable)
+    .where(and(sql`lower(email) = ${em}`, eq(schema.emailCodesTable.used, false)))
+    .orderBy(desc(schema.emailCodesTable.createdAt))
+    .limit(1);
+  if (!verification) return error("No verification code found for this email. Request a new one first.", 400);
+  if (verification.expiresAt < Date.now()) return error("Verification code expired. Request a new one.", 400);
+  if (verification.code !== String(code).trim()) return error("Invalid verification code.", 400);
+
   const hash = await hashPassword(String(password));
   try {
     const [created] = await ctx.db
       .insert(schema.playersTable)
-      .values({ username: String(username), passwordHash: hash, minecraftUsername: String(minecraftUsername), email: email || null })
+      .values({ username: String(username), passwordHash: hash, minecraftUsername: String(minecraftUsername), email: em })
       .returning({
         id: schema.playersTable.id,
         username: schema.playersTable.username,
         minecraftUsername: schema.playersTable.minecraftUsername,
         role: schema.playersTable.role,
       });
+    await ctx.db
+      .update(schema.emailCodesTable)
+      .set({ used: true })
+      .where(eq(schema.emailCodesTable.id, verification.id));
     const token = await signToken(
       { id: created.id, username: created.username, minecraftUsername: created.minecraftUsername, role: created.role ?? "player", type: "player" },
       getSecret(ctx.env),
@@ -1368,6 +1462,39 @@ route("POST", ["partners", "applications", "toggle"], async (ctx) => {
   const { open } = ctx.body as any || {};
   await ctx.db.update(schema.siteSettingsTable).set({ partnerAppsOpen: !!open });
   return json({ open: !!open });
+});
+
+// ── tier tests ───────────────────────────────────────────────────────────
+route("GET", ["tier-tests"], async (ctx) => {
+  const rows = await ctx.db.select().from(schema.tierTestsTable).orderBy(asc(schema.tierTestsTable.id));
+  return json(rows);
+});
+
+route("POST", ["admin", "tier-tests"], async (ctx) => {
+  const adminRes = await requireAdmin(ctx);
+  if (adminRes instanceof Response) return adminRes;
+  const { ign, tester, tier, photo } = ctx.body as any || {};
+  if (!ign || !tier) return error("ign and tier are required", 400);
+  const [row] = await ctx.db
+    .insert(schema.tierTestsTable)
+    .values({
+      ign: String(ign).trim(),
+      tester: String(tester || "").trim(),
+      tier: String(tier).trim(),
+      photo: photo ? String(photo) : null,
+      createdAt: Date.now(),
+    })
+    .returning();
+  return json(row, 201);
+});
+
+route("DELETE", ["admin", "tier-tests", ":id"], async (ctx) => {
+  const adminRes = await requireAdmin(ctx);
+  if (adminRes instanceof Response) return adminRes;
+  const id = Number(ctx.pathParams.id);
+  const [row] = await ctx.db.delete(schema.tierTestsTable).where(eq(schema.tierTestsTable.id, id)).returning({ id: schema.tierTestsTable.id });
+  if (!row) return error("Not found", 404);
+  return json({ success: true });
 });
 
 // ── dispatcher ────────────────────────────────────────────────────────────

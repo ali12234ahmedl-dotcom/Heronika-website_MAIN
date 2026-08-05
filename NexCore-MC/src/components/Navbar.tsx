@@ -123,6 +123,7 @@ export function Navbar() {
     { name: "Apply", href: "/staff-apply" },
     { name: "Appeal", href: "/ban-appeal" },
     { name: "Partners", href: "/partners" },
+    { name: "Tier Tests", href: "/tier-test" },
   ];
 
   const isActive = (href: string) => {

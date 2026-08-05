@@ -17,6 +17,7 @@ import StaffApplyPage from "@/pages/StaffApplyPage";
 import RulesPage from "@/pages/RulesPage";
 import BanAppealPage from "@/pages/BanAppealPage";
 import PartnersPage from "@/pages/PartnersPage";
+import TierTestPage from "@/pages/TierTestPage";
 import { PlayerAuthProvider } from "@/contexts/PlayerAuthContext";
 import { ServerSettingsProvider, useServerSettings } from "@/contexts/ServerSettingsContext";
 import { CartProvider } from "@/contexts/CartContext";
@@ -55,6 +56,7 @@ function AnimatedRoutes() {
           <Route path="/staff-apply" component={StaffApplyPage} />
           <Route path="/ban-appeal" component={BanAppealPage} />
           <Route path="/partners" component={PartnersPage} />
+          <Route path="/tier-test" component={TierTestPage} />
           <Route path="/admin" component={AdminPage} />
           <Route component={NotFound} />
         </Switch>

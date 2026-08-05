@@ -11,7 +11,8 @@ interface PlayerUser {
 interface PlayerAuthContextType {
   player: PlayerUser | null;
   login: (username: string, password: string) => Promise<void>;
-  register: (username: string, password: string, minecraftUsername: string, email?: string) => Promise<void>;
+  register: (username: string, password: string, minecraftUsername: string, email: string, code: string) => Promise<void>;
+  sendRegisterCode: (email: string) => Promise<void>;
   logout: () => void;
   isLoading: boolean;
 }
@@ -70,13 +71,13 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const register = useCallback(async (username: string, password: string, minecraftUsername: string, email?: string) => {
+  const register = useCallback(async (username: string, password: string, minecraftUsername: string, email: string, code: string) => {
     setIsLoading(true);
     try {
       const res = await fetch(`${BASE}/api/players/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password, minecraftUsername, email }),
+        body: JSON.stringify({ username, password, minecraftUsername, email, code }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Registration failed");
@@ -94,6 +95,21 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const sendRegisterCode = useCallback(async (email: string) => {
+    setIsLoading(true);
+    try {
+      const res = await fetch(`${BASE}/api/players/send-code`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to send the code");
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
   const logout = useCallback(() => {
     setPlayer(null);
     localStorage.removeItem("server_player");
@@ -102,7 +118,7 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <PlayerAuthContext.Provider value={{ player, login, register, logout, isLoading }}>
+    <PlayerAuthContext.Provider value={{ player, login, register, sendRegisterCode, logout, isLoading }}>
       {children}
     </PlayerAuthContext.Provider>
   );

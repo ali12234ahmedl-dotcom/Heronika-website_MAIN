@@ -6,6 +6,7 @@ import {
   faqItemsTable,
   storeItemsTable,
   gamemodesTable,
+  tierTestsTable,
 } from "../../api-server/lib/db/src/schema";
 import type { Db } from "./db";
 import { hashPassword } from "./password";
@@ -57,9 +58,9 @@ const DDL: string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS site_settings (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    server_name TEXT NOT NULL DEFAULT 'SERVER NAME',
-    server_ip TEXT NOT NULL DEFAULT 'servername.net',
-    discord_url TEXT NOT NULL DEFAULT 'https://discord.gg/servername',
+    server_name TEXT NOT NULL DEFAULT 'HERONIKA NETWORK',
+    server_ip TEXT NOT NULL DEFAULT 'Play.heronika.com',
+    discord_url TEXT NOT NULL DEFAULT 'https://discord.gg/heronika',
     primary_color TEXT NOT NULL DEFAULT '265 84% 58%',
     secondary_color TEXT NOT NULL DEFAULT '45 97% 54%',
     banner_enabled INTEGER NOT NULL DEFAULT 0,
@@ -69,8 +70,8 @@ const DDL: string[] = [
     maintenance_mode INTEGER NOT NULL DEFAULT 0,
     maintenance_message TEXT NOT NULL DEFAULT 'We are performing scheduled maintenance.',
     maintenance_subtitle TEXT NOT NULL DEFAULT 'We''ll be back shortly. Follow our Discord for live updates.',
-    favicon_url TEXT NOT NULL DEFAULT '',
-    logo_url TEXT NOT NULL DEFAULT '',
+    favicon_url TEXT NOT NULL DEFAULT '/images/heronika-icon.png',
+    logo_url TEXT NOT NULL DEFAULT '/images/heronika-logo.png',
     ticker_text TEXT NOT NULL DEFAULT '',
     partner_apps_open INTEGER NOT NULL DEFAULT 0,
     staff_apps_open INTEGER NOT NULL DEFAULT 0,
@@ -127,6 +128,23 @@ const DDL: string[] = [
     uses_count INTEGER NOT NULL DEFAULT 0,
     expires_at INTEGER,
     active INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS email_codes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL,
+    code TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE INDEX IF NOT EXISTS email_codes_email_idx ON email_codes (email)`,
+  `CREATE TABLE IF NOT EXISTS tier_tests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ign TEXT NOT NULL,
+    tester TEXT NOT NULL DEFAULT '',
+    tier TEXT NOT NULL,
+    photo TEXT,
     created_at INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS votes (
@@ -260,6 +278,47 @@ export async function initDb(client: Client, db: Db): Promise<void> {
   const gmCount = await db.select({ value: count() }).from(gamemodesTable);
   if ((gmCount[0]?.value ?? 0) === 0) {
     await seedGamemodes(db);
+  }
+
+  const ttCount = await db.select({ value: count() }).from(tierTestsTable);
+  if ((ttCount[0]?.value ?? 0) === 0) {
+    await seedTierTests(db);
+  }
+}
+
+async function seedTierTests(db: Db) {
+  const entries: (typeof tierTestsTable.$inferInsert)[] = [
+    { ign: "Telshi", tester: "oth", tier: "A+", photo: "skins/telshi.png", createdAt: Date.now() },
+    { ign: "UkOnly", tester: "432_", tier: "A", photo: "skins/oo.png", createdAt: Date.now() },
+    { ign: "Swmkf", tester: "432", tier: "A", photo: "skins/swmm.png", createdAt: Date.now() },
+    { ign: "xalexk3ng_", tester: "432_", tier: "A", createdAt: Date.now() },
+    { ign: "Cllass", tester: "oth", tier: "A", createdAt: Date.now() },
+    { ign: "ZerotTick", tester: "432_", tier: "A", createdAt: Date.now() },
+    { ign: "raifxq", tester: "oth0098", tier: "A-", createdAt: Date.now() },
+    { ign: "Disheet", tester: "432", tier: "A-", createdAt: Date.now() },
+    { ign: "Sgnatures_", tester: "432", tier: "A-", createdAt: Date.now() },
+    { ign: "MinoTotoro", tester: "oth0098", tier: "A-", createdAt: Date.now() },
+    { ign: "KitsuneKraze", tester: "432", tier: "A-", createdAt: Date.now() },
+    { ign: "abdullah_613", tester: "Imishu311", tier: "B+", createdAt: Date.now() },
+    { ign: "_ZestTapxD", tester: "432", tier: "B", createdAt: Date.now() },
+    { ign: "RingWraith66", tester: "HelexMC", tier: "B", createdAt: Date.now() },
+    { ign: "Userplay5", tester: "Imishu311", tier: "B-", createdAt: Date.now() },
+    { ign: "Zhadow3", tester: "432", tier: "B-", createdAt: Date.now() },
+    { ign: "AhmedX8888", tester: "432", tier: "B-", createdAt: Date.now() },
+    { ign: "oxc", tester: "snoshii", tier: "B-", createdAt: Date.now() },
+    { ign: "Knearly_", tester: "snoshii", tier: "B-", createdAt: Date.now() },
+    { ign: "h2mzh", tester: "oth0098", tier: "B-", createdAt: Date.now() },
+    { ign: "SG_AMOGH_1", tester: "HelexMC", tier: "C", createdAt: Date.now() },
+    { ign: "Fredy_9", tester: "HelexMC", tier: "C", createdAt: Date.now() },
+    { ign: "ItzEagles", tester: "HelexMC", tier: "C", createdAt: Date.now() },
+    { ign: "Zonqie", tester: "432", tier: "C", createdAt: Date.now() },
+    { ign: "Aliggg", tester: "HelexMC", tier: "C-", createdAt: Date.now() },
+    { ign: "dimonking", tester: "432_", tier: "D", createdAt: Date.now() },
+    { ign: "gb2144_", tester: "432_", tier: "D-", createdAt: Date.now() },
+    { ign: "ash2012_", tester: "432_", tier: "D-", createdAt: Date.now() },
+  ];
+  for (const it of entries) {
+    await db.insert(tierTestsTable).values(it);
   }
 }
 

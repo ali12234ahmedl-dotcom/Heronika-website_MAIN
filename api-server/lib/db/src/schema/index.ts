@@ -14,3 +14,5 @@ export * from "./banAppeals";
 export * from "./partners";
 export * from "./partnerApplications";
 export * from "./rules";
+export * from "./emailCodes";
+export * from "./tierTests";
