@@ -3,8 +3,5 @@
   "name": "heronika-website",
   "compatibility_date": "2026-08-01",
   "compatibility_flags": ["nodejs_compat"],
-  "pages_build_output_dir": "NexCore-MC/dist",
-  "vars": {
-    "JWT_SECRET": "change-me-to-a-random-secret"
-  }
+  "pages_build_output_dir": "NexCore-MC/dist"
 }
