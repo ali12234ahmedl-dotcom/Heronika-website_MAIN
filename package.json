@@ -1,0 +1,22 @@
+{
+  "name": "heronika-website",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "cd NexCore-MC && npm run build",
+    "preview": "wrangler pages dev NexCore-MC/dist",
+    "deploy": "npm run build && wrangler pages deploy NexCore-MC/dist --project-name heronika-website",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.14.0",
+    "drizzle-orm": "^0.41.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250401.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.5.0",
+    "wrangler": "^3.114.0"
+  }
+}

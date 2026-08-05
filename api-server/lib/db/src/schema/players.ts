@@ -1,20 +1,14 @@
-import { pgTable, serial, varchar, timestamp, boolean } from "drizzle-orm/pg-core";
-import { createInsertSchema } from "drizzle-zod";
-import { z } from "zod/v4";
+import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 
-export const playersTable = pgTable("players", {
-  id: serial("id").primaryKey(),
-  username: varchar("username", { length: 50 }).notNull().unique(),
-  email: varchar("email", { length: 255 }),
-  passwordHash: varchar("password_hash", { length: 255 }).notNull(),
-  minecraftUsername: varchar("minecraft_username", { length: 50 }).notNull(),
-  suspended: boolean("suspended").default(false),
-  role: varchar("role", { length: 20 }).notNull().default("player"),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+export const playersTable = sqliteTable("players", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  username: text("username").notNull().unique(),
+  email: text("email"),
+  passwordHash: text("password_hash").notNull(),
+  minecraftUsername: text("minecraft_username").notNull(),
+  suspended: integer("suspended", { mode: "boolean" }).default(false),
+  role: text("role").notNull().default("player"),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 
-export const insertPlayerSchema = createInsertSchema(playersTable).omit({
-  id: true, createdAt: true,
-});
-export type InsertPlayer = z.infer<typeof insertPlayerSchema>;
 export type Player = typeof playersTable.$inferSelect;

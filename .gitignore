@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.wrangler/
+.nexcore-config.json
+.env
+.dev.vars
+api-server/public/
+*.log

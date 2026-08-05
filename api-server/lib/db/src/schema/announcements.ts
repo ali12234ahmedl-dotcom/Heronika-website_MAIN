@@ -1,22 +1,16 @@
-import { pgTable, serial, varchar, text, boolean, integer, timestamp } from "drizzle-orm/pg-core";
-import { createInsertSchema } from "drizzle-zod";
-import { z } from "zod/v4";
+import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 
-export const announcementsTable = pgTable("announcements", {
-  id: serial("id").primaryKey(),
-  title: varchar("title", { length: 200 }).notNull(),
+export const announcementsTable = sqliteTable("announcements", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  title: text("title").notNull(),
   body: text("body").notNull(),
-  type: varchar("type", { length: 30 }).notNull().default("update"),
+  type: text("type").notNull().default("update"),
   authorId: integer("author_id"),
-  authorName: varchar("author_name", { length: 50 }).notNull(),
-  authorRole: varchar("author_role", { length: 20 }).notNull(),
-  pinned: boolean("pinned").default(false),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+  authorName: text("author_name").notNull(),
+  authorRole: text("author_role").notNull(),
+  pinned: integer("pinned", { mode: "boolean" }).default(false),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 
-export const insertAnnouncementSchema = createInsertSchema(announcementsTable).omit({
-  id: true, createdAt: true, updatedAt: true,
-});
-export type InsertAnnouncement = z.infer<typeof insertAnnouncementSchema>;
 export type Announcement = typeof announcementsTable.$inferSelect;

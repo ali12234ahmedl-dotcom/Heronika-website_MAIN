@@ -1,13 +1,13 @@
-import { pgTable, serial, varchar, text, integer, boolean, timestamp } from "drizzle-orm/pg-core";
+import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 
-export const faqItemsTable = pgTable("faq_items", {
-  id: serial("id").primaryKey(),
-  question: varchar("question", { length: 400 }).notNull(),
+export const faqItemsTable = sqliteTable("faq_items", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  question: text("question").notNull(),
   answer: text("answer").notNull(),
-  category: varchar("category", { length: 100 }).default("General"),
+  category: text("category").default("General"),
   displayOrder: integer("display_order").default(0),
-  active: boolean("active").default(true),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  active: integer("active", { mode: "boolean" }).default(true),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 
 export type FaqItem = typeof faqItemsTable.$inferSelect;

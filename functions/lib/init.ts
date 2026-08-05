@@ -1,0 +1,286 @@
+import type { Client } from "@libsql/client/web";
+import { eq, count } from "drizzle-orm";
+import {
+  siteSettingsTable,
+  adminUsersTable,
+  faqItemsTable,
+  storeItemsTable,
+  gamemodesTable,
+} from "../../api-server/lib/db/src/schema";
+import type { Db } from "./db";
+import { hashPassword } from "./password";
+
+const DDL: string[] = [
+  `CREATE TABLE IF NOT EXISTS admin_users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'staff',
+    avatar_url TEXT,
+    created_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS announcements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'update',
+    author_id INTEGER,
+    author_name TEXT NOT NULL,
+    author_role TEXT NOT NULL,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER,
+    updated_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS players (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE,
+    email TEXT,
+    password_hash TEXT NOT NULL,
+    minecraft_username TEXT NOT NULL,
+    suspended INTEGER NOT NULL DEFAULT 0,
+    role TEXT NOT NULL DEFAULT 'player',
+    created_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    player_id INTEGER NOT NULL,
+    player_username TEXT NOT NULL,
+    minecraft_username TEXT NOT NULL,
+    item_name TEXT NOT NULL,
+    item_type TEXT NOT NULL,
+    gamemode TEXT NOT NULL,
+    price TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    notes TEXT,
+    created_at INTEGER,
+    updated_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS site_settings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    server_name TEXT NOT NULL DEFAULT 'SERVER NAME',
+    server_ip TEXT NOT NULL DEFAULT 'servername.net',
+    discord_url TEXT NOT NULL DEFAULT 'https://discord.gg/servername',
+    primary_color TEXT NOT NULL DEFAULT '0 84% 60%',
+    secondary_color TEXT NOT NULL DEFAULT '25 95% 53%',
+    banner_enabled INTEGER NOT NULL DEFAULT 0,
+    banner_text TEXT NOT NULL DEFAULT '',
+    banner_color TEXT NOT NULL DEFAULT 'primary',
+    banner_link TEXT NOT NULL DEFAULT '',
+    maintenance_mode INTEGER NOT NULL DEFAULT 0,
+    maintenance_message TEXT NOT NULL DEFAULT 'We are performing scheduled maintenance.',
+    maintenance_subtitle TEXT NOT NULL DEFAULT 'We''ll be back shortly. Follow our Discord for live updates.',
+    favicon_url TEXT NOT NULL DEFAULT '',
+    logo_url TEXT NOT NULL DEFAULT '',
+    ticker_text TEXT NOT NULL DEFAULT '',
+    partner_apps_open INTEGER NOT NULL DEFAULT 0,
+    staff_apps_open INTEGER NOT NULL DEFAULT 0,
+    staff_form_config TEXT,
+    ban_appeals_open INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS store_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    category TEXT NOT NULL,
+    name TEXT NOT NULL,
+    price TEXT NOT NULL,
+    sale_price TEXT,
+    icon TEXT NOT NULL DEFAULT '⭐',
+    badge TEXT,
+    featured INTEGER NOT NULL DEFAULT 0,
+    featured_label TEXT NOT NULL DEFAULT 'Featured',
+    features TEXT NOT NULL DEFAULT '[]',
+    color_theme TEXT NOT NULL DEFAULT 'red',
+    meta TEXT NOT NULL DEFAULT '{}',
+    display_order INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS gamemodes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    icon TEXT NOT NULL DEFAULT '⚔️',
+    status TEXT NOT NULL DEFAULT 'active',
+    players TEXT NOT NULL DEFAULT 'Open',
+    description TEXT,
+    features TEXT NOT NULL DEFAULT '[]',
+    color_theme TEXT NOT NULL DEFAULT 'red',
+    display_order INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS faq_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    question TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'General',
+    display_order INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS coupons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT NOT NULL UNIQUE,
+    type TEXT NOT NULL DEFAULT 'percent',
+    value INTEGER NOT NULL DEFAULT 10,
+    min_order INTEGER NOT NULL DEFAULT 0,
+    max_uses INTEGER NOT NULL DEFAULT 0,
+    uses_count INTEGER NOT NULL DEFAULT 0,
+    expires_at INTEGER,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS votes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site_id INTEGER NOT NULL,
+    site_name TEXT NOT NULL,
+    player_username TEXT NOT NULL,
+    voted_at INTEGER
+  )`,
+  `CREATE INDEX IF NOT EXISTS votes_player_idx ON votes (player_username)`,
+  `CREATE INDEX IF NOT EXISTS votes_site_idx ON votes (site_id)`,
+  `CREATE TABLE IF NOT EXISTS vote_sites (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    icon TEXT NOT NULL DEFAULT '🗳️',
+    description TEXT NOT NULL DEFAULT '',
+    reward TEXT NOT NULL DEFAULT '',
+    cooldown TEXT NOT NULL DEFAULT 'Every 24 hours',
+    color_gradient TEXT NOT NULL DEFAULT 'from-primary to-accent',
+    display_order INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    callback_token TEXT,
+    created_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS staff_applications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    minecraft_username TEXT NOT NULL,
+    discord_username TEXT NOT NULL,
+    age TEXT NOT NULL DEFAULT '',
+    timezone TEXT NOT NULL DEFAULT '',
+    why_apply TEXT NOT NULL DEFAULT '',
+    experience TEXT NOT NULL DEFAULT '',
+    hours_per_week TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    admin_notes TEXT NOT NULL DEFAULT '',
+    custom_answers TEXT NOT NULL DEFAULT '{}',
+    submitted_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS ban_appeals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    minecraft_username TEXT NOT NULL,
+    discord_username TEXT NOT NULL,
+    ban_reason TEXT NOT NULL DEFAULT '',
+    appeal_reason TEXT NOT NULL DEFAULT '',
+    additional_info TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    admin_notes TEXT NOT NULL DEFAULT '',
+    submitted_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS partners (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    platform TEXT NOT NULL DEFAULT 'YouTube',
+    channel_url TEXT NOT NULL DEFAULT '',
+    subscriber_count TEXT NOT NULL DEFAULT '',
+    avatar_url TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    display_order INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS partner_applications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    discord TEXT NOT NULL DEFAULT '',
+    channel_url TEXT NOT NULL,
+    platform TEXT NOT NULL DEFAULT 'YouTube',
+    subscriber_count TEXT NOT NULL DEFAULT '',
+    content_type TEXT NOT NULL DEFAULT '',
+    why_partner TEXT NOT NULL DEFAULT '',
+    additional_info TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    admin_notes TEXT NOT NULL DEFAULT '',
+    submitted_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS rules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    category TEXT NOT NULL DEFAULT 'General',
+    rule TEXT NOT NULL,
+    display_order INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER
+  )`,
+];
+
+const DEFAULT_FAQS = [
+  { q: "How do I receive my rank after purchasing?", a: "Your rank is applied automatically within a few minutes of payment confirmation. Join the server and it will be active. If you don't receive it within 10 minutes, contact our support on Discord.", cat: "Purchases", order: 1 },
+  { q: "Are ranks permanent?", a: "Yes! All ranks are a one-time purchase and last forever. They won't disappear between seasons unless stated otherwise.", cat: "Purchases", order: 2 },
+  { q: "What currency are prices in?", a: "All prices are in USD ($). Payment methods include card and PayPal.", cat: "Purchases", order: 3 },
+  { q: "Can I upgrade my rank later?", a: "Yes, upgrades are available at a discounted price. Contact a staff member on our Discord server for upgrade pricing.", cat: "Purchases", order: 4 },
+  { q: "Do coins carry over between seasons?", a: "Coins are tied to your account and persist across seasons unless a full economy reset is announced with advance notice.", cat: "General", order: 5 },
+  { q: "How do I report a bug or player?", a: "Please open a ticket on our Discord server or use the /report command in-game. Our staff team reviews all reports within 24 hours.", cat: "General", order: 6 },
+];
+
+export async function initDb(client: Client, db: Db): Promise<void> {
+  for (const ddl of DDL) {
+    await client.execute(ddl);
+  }
+
+  const settings = await db.select().from(siteSettingsTable).limit(1);
+  if (settings.length === 0) {
+    await db.insert(siteSettingsTable).values({});
+  }
+
+  const admins = await db
+    .select()
+    .from(adminUsersTable)
+    .where(eq(adminUsersTable.username, "admin"));
+  if (admins.length === 0) {
+    const hash = await hashPassword("admin123");
+    await db
+      .insert(adminUsersTable)
+      .values({ username: "admin", passwordHash: hash, role: "owner" });
+  }
+
+  const faqCount = await db.select({ value: count() }).from(faqItemsTable);
+  if ((faqCount[0]?.value ?? 0) === 0) {
+    for (const f of DEFAULT_FAQS) {
+      await db
+        .insert(faqItemsTable)
+        .values({ question: f.q, answer: f.a, category: f.cat, displayOrder: f.order });
+    }
+  }
+
+  const storeCount = await db.select({ value: count() }).from(storeItemsTable);
+  if ((storeCount[0]?.value ?? 0) === 0) {
+    await seedStoreItems(db);
+  }
+
+  const gmCount = await db.select({ value: count() }).from(gamemodesTable);
+  if ((gmCount[0]?.value ?? 0) === 0) {
+    await seedGamemodes(db);
+  }
+}
+
+async function seedStoreItems(db: Db) {
+  const items: (typeof storeItemsTable.$inferInsert)[] = [
+    { category: "lifesteal", name: "VIP", price: "500", icon: "⭐", colorTheme: "cyan", displayOrder: 0, features: ["Cyan Chat Color", "/nick command", "1.5x Coin Multiplier", "Join Full Server", "VIP Tag in Chat"] },
+    { category: "lifesteal", name: "MVP", price: "1,000", icon: "💎", badge: "Most Popular", colorTheme: "red", displayOrder: 1, features: ["Red Chat Color", "2x Coin Multiplier", "Priority Queue", "Custom Join Message", "MVP Tag in Chat"] },
+    { category: "lifesteal", name: "LEGEND", price: "2,000", icon: "👑", badge: "Best Value", colorTheme: "amber", displayOrder: 2, features: ["Gold Chat Color", "3x Coin Multiplier", "Highest Priority", "Exclusive Pets & Tags", "LEGEND Tag in Chat"] },
+  ];
+  for (const it of items) {
+    await db.insert(storeItemsTable).values(it);
+  }
+}
+
+async function seedGamemodes(db: Db) {
+  const modes: (typeof gamemodesTable.$inferInsert)[] = [
+    { title: "LifeSteal SMP", icon: "❤️", colorTheme: "red", displayOrder: 0, description: "The ultimate hardcore survival experience. Steal hearts on kill.", features: ["Steal hearts on kill", "Permanent heart loss on death", "Alliance system", "Seasonal resets"] },
+    { title: "BedWars", icon: "🛏️", colorTheme: "orange", displayOrder: 1, description: "Protect your bed while destroying enemy beds.", features: ["Solo & Team modes", "Custom maps", "Ranked ladder", "Cosmetic unlocks"] },
+    { title: "Duels", icon: "⚔️", colorTheme: "blue", displayOrder: 2, status: "coming-soon", players: "Coming Soon", description: "1v1 battles in custom arenas.", features: ["1v1 custom arenas", "Ranked ELO system", "Spectator mode"] },
+  ];
+  for (const it of modes) {
+    await db.insert(gamemodesTable).values(it);
+  }
+}

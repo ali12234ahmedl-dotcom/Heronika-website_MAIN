@@ -1,18 +1,18 @@
-import { pgTable, serial, varchar, text, integer, boolean, timestamp } from "drizzle-orm/pg-core";
+import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 
-export const voteSitesTable = pgTable("vote_sites", {
-  id: serial("id").primaryKey(),
-  name: varchar("name", { length: 100 }).notNull(),
-  url: varchar("url", { length: 300 }).notNull(),
-  icon: varchar("icon", { length: 20 }).notNull().default("🗳️"),
+export const voteSitesTable = sqliteTable("vote_sites", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  url: text("url").notNull(),
+  icon: text("icon").notNull().default("🗳️"),
   description: text("description").notNull().default(""),
-  reward: varchar("reward", { length: 200 }).notNull().default(""),
-  cooldown: varchar("cooldown", { length: 100 }).notNull().default("Every 24 hours"),
-  colorGradient: varchar("color_gradient", { length: 200 }).notNull().default("from-primary to-accent"),
+  reward: text("reward").notNull().default(""),
+  cooldown: text("cooldown").notNull().default("Every 24 hours"),
+  colorGradient: text("color_gradient").notNull().default("from-primary to-accent"),
   displayOrder: integer("display_order").notNull().default(0),
-  active: boolean("active").default(true),
-  callbackToken: varchar("callback_token", { length: 64 }),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  active: integer("active", { mode: "boolean" }).default(true),
+  callbackToken: text("callback_token"),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 
 export type VoteSite = typeof voteSitesTable.$inferSelect;

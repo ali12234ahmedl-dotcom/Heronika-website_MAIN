@@ -1,11 +1,11 @@
-import { pgTable, serial, varchar, integer, timestamp } from "drizzle-orm/pg-core";
+import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 
-export const votesTable = pgTable("votes", {
-  id: serial("id").primaryKey(),
+export const votesTable = sqliteTable("votes", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
   siteId: integer("site_id").notNull(),
-  siteName: varchar("site_name", { length: 100 }).notNull(),
-  playerUsername: varchar("player_username", { length: 50 }).notNull(),
-  votedAt: timestamp("voted_at", { withTimezone: true }).defaultNow(),
+  siteName: text("site_name").notNull(),
+  playerUsername: text("player_username").notNull(),
+  votedAt: integer("voted_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 
 export type Vote = typeof votesTable.$inferSelect;
