@@ -10,9 +10,9 @@ interface PlayerUser {
 
 interface PlayerAuthContextType {
   player: PlayerUser | null;
-  login: (username: string, password: string) => Promise<void>;
+  login: (usernameOrEmail: string, password: string, turnstile?: string) => Promise<void>;
   register: (username: string, password: string, minecraftUsername: string, email: string, code: string) => Promise<void>;
-  sendRegisterCode: (email: string) => Promise<void>;
+  sendRegisterCode: (email: string, username?: string, turnstile?: string) => Promise<void>;
   logout: () => void;
   isLoading: boolean;
 }
@@ -47,13 +47,13 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
   });
   const [isLoading, setIsLoading] = useState(false);
 
-  const login = useCallback(async (username: string, password: string) => {
+  const login = useCallback(async (usernameOrEmail: string, password: string, turnstile?: string) => {
     setIsLoading(true);
     try {
       const res = await fetch(`${BASE}/api/players/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username: usernameOrEmail, password, turnstile }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Login failed");
@@ -95,13 +95,13 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const sendRegisterCode = useCallback(async (email: string) => {
+  const sendRegisterCode = useCallback(async (email: string, username?: string, turnstile?: string) => {
     setIsLoading(true);
     try {
       const res = await fetch(`${BASE}/api/players/send-code`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, username, turnstile }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to send the code");

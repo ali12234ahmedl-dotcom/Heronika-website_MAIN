@@ -26,7 +26,7 @@ const COLOR_THEMES: Record<string, { gradient: string; textColor: string; glowCo
   zinc:    { gradient: "from-zinc-500 to-zinc-600",   textColor: "text-zinc-300",   glowColor: "rgba(161,161,170,0.2)", borderColor: "border-zinc-500/40" },
 };
 
-type BuyItem = { name: string; price: string; type: string; gamemode: string };
+type BuyItem = { name: string; price: string; type: string; gamemode: string; icon: string };
 
 type TabId = "lifesteal" | "bedwars" | "ls-money" | "bw-coins";
 
@@ -394,7 +394,7 @@ export function Store() {
 
   const { addItem, openCart } = useCart();
   const handleAddToCart = (item: BuyItem) => {
-    addItem({ name: item.name, price: item.price, type: item.type, gamemode: item.gamemode });
+    addItem({ name: item.name, price: item.price, type: item.type, gamemode: item.gamemode, icon: item.icon });
     openCart();
   };
 
@@ -487,7 +487,7 @@ export function Store() {
               >
                 {tab.icon}
                 <span className="hidden sm:inline">{tab.label}</span>
-                <span className="sm:hidden">{tab.id === "coins" ? "Coins" : tab.id === "lifesteal" ? "LifeSteal" : "BedWars"}</span>
+                <span className="sm:hidden">{tab.id === "lifesteal" || tab.id === "bedwars" ? (tab.id === "lifesteal" ? "LifeSteal" : "BedWars") : "Coins"}</span>
               </button>
             ))}
           </div>
@@ -577,7 +577,7 @@ export function Store() {
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-5xl mx-auto mb-12">
                 {lsMoney.map((pack, i) => (
-                  <CoinCard key={pack.name} pack={pack} index={i} onBuy={handleBuy} />
+                  <CoinCard key={pack.name} pack={pack} index={i} onBuy={handleBuy} onAddToCart={handleAddToCart} />
                 ))}
               </div>
               <motion.div
@@ -827,7 +827,7 @@ function RankCard({ rank, index, onBuy, onAddToCart, gamemode, compact }: {
 
         {/* Add to Cart Button */}
         <button
-          onClick={() => onAddToCart({ name: `${rank.name} Rank`, price: rank.salePrice || rank.price, type: "rank", gamemode })}
+          onClick={() => onAddToCart({ name: `${rank.name} Rank`, price: rank.salePrice || rank.price, type: "rank", gamemode, icon: rank.icon })}
           className={`w-full py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm transition-all duration-300 flex items-center justify-center gap-2
             ${rank.featured
               ? `bg-gradient-to-r ${rank.gradient} text-white hover:scale-105 hover:shadow-lg`
@@ -950,6 +950,7 @@ function CoinCard({ pack, index, onBuy, onAddToCart }: {
             price: pack.salePrice || pack.price,
             type: pack.unit === "Money" ? "money" : "coins",
             gamemode: pack.unit === "Money" ? "LifeSteal" : "BedWars",
+            icon: pack.icon,
           })}
           className={`w-full py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm transition-all duration-300 flex items-center justify-center gap-2
             ${pack.featured

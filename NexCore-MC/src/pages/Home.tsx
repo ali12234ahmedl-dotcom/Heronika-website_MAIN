@@ -8,7 +8,10 @@ import { Footer } from "@/components/Footer";
 import { FloatingIP } from "@/components/FloatingIP";
 import { motion } from "framer-motion";
 import { Link } from "wouter";
-import { ArrowRight, Clock } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, Clock, Copy, Check } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { useServerSettings } from "@/contexts/ServerSettingsContext";
 
 const gamemodePreview = [
   {
@@ -41,6 +44,20 @@ const gamemodePreview = [
 ];
 
 export default function Home() {
+  const { serverIp } = useServerSettings();
+  const { toast } = useToast();
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+
+  const handlePlay = (i: number) => {
+    navigator.clipboard.writeText(serverIp);
+    setCopiedId(i);
+    toast({
+      title: "IP Copied!",
+      description: `Ready to join ${serverIp}`,
+    });
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <Navbar />
@@ -125,9 +142,19 @@ export default function Home() {
                   </div>
 
                   <div className="mt-8 pt-6 border-t border-white/10 relative z-10">
-                    <Link href={mode.active ? "/store" : "#"} className={`inline-flex items-center gap-2 font-display font-bold uppercase tracking-wider text-sm transition-colors ${mode.active ? "text-white group-hover:text-primary" : "text-gray-500"}`}>
-                      {mode.active ? "Play Now" : "Coming Soon"} <ArrowRight className={`w-4 h-4 ${mode.active ? "group-hover:translate-x-2 transition-transform" : ""}`} />
-                    </Link>
+                    {mode.active ? (
+                      <button
+                        onClick={() => handlePlay(i)}
+                        className="inline-flex items-center gap-2 font-display font-bold uppercase tracking-wider text-sm text-white group-hover:text-primary transition-colors cursor-pointer text-left"
+                      >
+                        {copiedId === i ? "IP Copied!" : "Play Now"}
+                        {copiedId === i ? <Check className="w-4 h-4" /> : <ArrowRight className={`w-4 h-4 group-hover:translate-x-2 transition-transform`} />}
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-2 font-display font-bold uppercase tracking-wider text-sm text-gray-500">
+                        Coming Soon <ArrowRight className="w-4 h-4" />
+                      </span>
+                    )}
                   </div>
                 </motion.div>
               ))}

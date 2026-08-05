@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
+import { Link } from "wouter";
 import { useServerSettings } from "@/contexts/ServerSettingsContext";
 
 export function Announcements() {
@@ -77,9 +78,9 @@ export function Announcements() {
                 </p>
 
                 <div className="mt-8 pt-6 border-t border-white/5">
-                  <a href="#" className="inline-flex items-center gap-2 font-display font-bold text-sm text-white opacity-0 group-hover:opacity-100 group-hover:text-primary transition-all transform translate-y-2 group-hover:translate-y-0 uppercase tracking-widest">
+                  <Link href="/announcements" className="inline-flex items-center gap-2 font-display font-bold text-sm text-white opacity-0 group-hover:opacity-100 group-hover:text-primary transition-all transform translate-y-2 group-hover:translate-y-0 uppercase tracking-widest cursor-pointer">
                     Read More <ArrowRight className="w-4 h-4" />
-                  </a>
+                  </Link>
                 </div>
               </div>
             </motion.div>

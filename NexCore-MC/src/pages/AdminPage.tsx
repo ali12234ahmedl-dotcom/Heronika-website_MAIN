@@ -2573,7 +2573,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       <div key={key}>
                         <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">{label}</label>
                         <input
-                          type="text" required value={(siteForm as Record<string, string>)[key]}
+                          type="text" required value={(siteForm as unknown as Record<string, string>)[key]}
                           onChange={e => setSiteForm(f => ({ ...f, [key]: e.target.value }))}
                           placeholder={placeholder}
                           className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"

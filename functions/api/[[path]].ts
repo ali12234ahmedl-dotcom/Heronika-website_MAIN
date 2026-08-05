@@ -10,6 +10,7 @@ interface Env {
   TURSO_DATABASE_URL?: string;
   TURSO_AUTH_TOKEN?: string;
   JWT_SECRET?: string;
+  TURNSTILE_SECRET_KEY?: string;
   BREVO_API_KEY?: string;
   BREVO_SENDER_EMAIL?: string;
   BREVO_SENDER_NAME?: string;
@@ -81,6 +82,24 @@ function randomHex(bytes = 32): string {
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function verifyTurnstile(token: unknown, env: Env): Promise<boolean> {
+  const secret = env.TURNSTILE_SECRET_KEY;
+  if (!secret) return true;
+  if (!token || typeof token !== "string" || token.length < 4) return false;
+  try {
+    const body = new URLSearchParams({ secret, response: token });
+    const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+    });
+    const data = (await res.json()) as { success?: boolean };
+    return data.success === true;
+  } catch {
+    return false;
+  }
+}
 
 async function sendVerificationEmail(email: string, code: string, env: Env): Promise<{ ok: true } | { ok: false; message: string }> {
   const apiKey = env.BREVO_API_KEY;
@@ -309,10 +328,31 @@ route("POST", ["admin", "change-password"], async (ctx) => {
 
 // ── players ───────────────────────────────────────────────────────────────
 route("POST", ["players", "send-code"], async (ctx) => {
-  const { email } = ctx.body as any || {};
+  const { email, username, turnstile } = ctx.body as any || {};
   const em = String(email || "").trim().toLowerCase();
   if (!em) return error("Email is required", 400);
   if (!EMAIL_RE.test(em)) return error("Please enter a valid email address", 400);
+
+  const ok = await verifyTurnstile(turnstile, ctx.env);
+  if (!ok) return error("Bot verification failed. Please try again.", 403);
+
+  const uname = String(username || "").trim();
+  if (uname) {
+    if (uname.length < 3 || uname.length > 50) return error("Username must be 3–50 characters", 400);
+    const [taken] = await ctx.db
+      .select({ id: schema.playersTable.id })
+      .from(schema.playersTable)
+      .where(sql`lower(username) = ${uname.toLowerCase()}`)
+      .limit(1);
+    if (taken) return error("This username is already taken. Try another one.", 409);
+  }
+
+  const [existingEmail] = await ctx.db
+    .select({ id: schema.playersTable.id })
+    .from(schema.playersTable)
+    .where(sql`lower(email) = ${em}`)
+    .limit(1);
+  if (existingEmail) return error("An account with this email already exists. Sign in instead.", 409);
 
   const recent = await ctx.db
     .select({ id: schema.emailCodesTable.id, createdAt: schema.emailCodesTable.createdAt })
@@ -392,13 +432,15 @@ route("POST", ["players", "register"], async (ctx) => {
 });
 
 route("POST", ["players", "login"], async (ctx) => {
-  const { username, password } = ctx.body as any || {};
-  if (!username || !password) return error("username and password required", 400);
-  const [player] = await ctx.db
-    .select()
-    .from(schema.playersTable)
-    .where(eq(schema.playersTable.username, String(username)))
-    .limit(1);
+  const { username, password, turnstile } = ctx.body as any || {};
+  const identifier = String(username || "").trim();
+  if (!identifier || !password) return error("Username or email and password are required", 400);
+  const ok = await verifyTurnstile(turnstile, ctx.env);
+  if (!ok) return error("Bot verification failed. Please try again.", 403);
+  const isEmail = EMAIL_RE.test(identifier);
+  const [player] = isEmail
+    ? await ctx.db.select().from(schema.playersTable).where(sql`lower(email) = ${identifier.toLowerCase()}`).limit(1)
+    : await ctx.db.select().from(schema.playersTable).where(eq(schema.playersTable.username, identifier)).limit(1);
   if (!player) return error("Invalid credentials", 401);
   if (player.suspended) return error("Your account has been suspended. Contact an admin.", 403);
   const valid = await verifyPassword(String(password), player.passwordHash);

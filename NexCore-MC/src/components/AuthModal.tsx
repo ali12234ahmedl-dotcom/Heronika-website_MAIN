@@ -2,6 +2,9 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, LogIn, UserPlus, Eye, EyeOff, Loader2, User, Shield, MailCheck, ArrowLeft, RotateCcw } from "lucide-react";
 import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
+import { Turnstile } from "./Turnstile";
+
+const TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string) || "";
 
 interface AuthModalProps {
   onClose: () => void;
@@ -79,7 +82,7 @@ function AccountFields({ form, set, tab, showPw, setShowPw }: {
     <>
       <div>
         <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">
-          Username
+          {tab === "login" ? "Username or Email" : "Username"}
         </label>
         <div className="relative">
           <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -88,7 +91,7 @@ function AccountFields({ form, set, tab, showPw, setShowPw }: {
             value={form.username}
             onChange={set("username")}
             required
-            placeholder="YourUsername"
+            placeholder={tab === "login" ? "YourUsername or email" : "YourUsername"}
             className="w-full bg-black/40 border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-white text-sm font-sans placeholder:text-muted-foreground/50 focus:outline-none focus:border-primary/60 transition-colors"
           />
         </div>
@@ -167,6 +170,8 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileTick, setTurnstileTick] = useState(0);
   const { login, register, sendRegisterCode, isLoading } = usePlayerAuth();
 
   const [form, setForm] = useState({
@@ -188,15 +193,19 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
     setError("");
     try {
       if (tab === "login") {
-        await login(form.username, form.password);
+        if (TURNSTILE_SITE_KEY && !turnstileToken) throw new Error("Please complete the security check.");
+        await login(form.username, form.password, turnstileToken ?? undefined);
         onClose();
       } else {
         if (!form.email.trim()) throw new Error("Email is required to register.");
-        await sendRegisterCode(form.email.trim());
+        if (TURNSTILE_SITE_KEY && !turnstileToken) throw new Error("Please complete the security check.");
+        await sendRegisterCode(form.email.trim(), form.username, turnstileToken ?? undefined);
         setStep("code");
         setError("");
       }
     } catch (err: unknown) {
+      setTurnstileToken(null);
+      setTurnstileTick(t => t + 1);
       setError(err instanceof Error ? err.message : "Something went wrong");
     }
   };
@@ -305,13 +314,18 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
                   isLoading={isLoading}
                 />
               ) : (
-                <AccountFields
-                  form={form}
-                  set={set}
-                  tab={tab}
-                  showPw={showPw}
-                  setShowPw={setShowPw}
-                />
+                <>
+                  <AccountFields
+                    form={form}
+                    set={set}
+                    tab={tab}
+                    showPw={showPw}
+                    setShowPw={setShowPw}
+                  />
+                  {TURNSTILE_SITE_KEY && (
+                    <Turnstile key={turnstileTick} siteKey={TURNSTILE_SITE_KEY} onToken={setTurnstileToken} />
+                  )}
+                </>
               )}
             </motion.div>
           </AnimatePresence>

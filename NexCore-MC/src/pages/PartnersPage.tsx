@@ -212,7 +212,7 @@ export default function PartnersPage() {
                     <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">{label}</label>
                     <input
                       type="text" required={required} placeholder={placeholder}
-                      value={(form as Record<string, string>)[key]}
+                      value={(form as unknown as Record<string, string>)[key]}
                       onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
                       className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
                     />
