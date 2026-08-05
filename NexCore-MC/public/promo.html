@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1920">
+<title>NexCore Promo</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Inter:wght@400;600;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    background: #0a0808;
+    font-family: 'Inter', sans-serif;
+    position: relative;
+  }
+
+  /* ── Background ── */
+  .bg {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse 80% 60% at 15% 50%, rgba(220,38,38,0.18) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 80% at 85% 30%, rgba(251,146,60,0.10) 0%, transparent 55%),
+      radial-gradient(ellipse 50% 50% at 50% 100%, rgba(120,10,10,0.35) 0%, transparent 60%),
+      linear-gradient(135deg, #0f0505 0%, #0a0808 40%, #080a10 100%);
+  }
+
+  /* grid lines */
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(220,38,38,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(220,38,38,0.04) 1px, transparent 1px);
+    background-size: 60px 60px;
+  }
+
+  /* scan line effect */
+  .scanlines {
+    position: absolute; inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+  }
+
+  /* ── Glow orbs ── */
+  .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(80px);
+    pointer-events: none;
+  }
+  .orb1 { width: 500px; height: 500px; background: rgba(220,38,38,0.22); top: -100px; left: -80px; }
+  .orb2 { width: 400px; height: 400px; background: rgba(251,146,60,0.12); bottom: -80px; left: 200px; }
+  .orb3 { width: 350px; height: 350px; background: rgba(220,38,38,0.15); top: 100px; right: -50px; }
+
+  /* ── Layout ── */
+  .layout {
+    position: relative; z-index: 10;
+    width: 100%; height: 100%;
+    display: flex;
+    align-items: center;
+    padding: 50px 70px;
+    gap: 60px;
+  }
+
+  /* ── Left: Branding ── */
+  .left {
+    flex: 0 0 680px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 32px;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(220,38,38,0.12);
+    border: 1px solid rgba(220,38,38,0.35);
+    border-radius: 999px;
+    padding: 8px 20px;
+    width: fit-content;
+  }
+  .pill-dot {
+    width: 8px; height: 8px;
+    background: #ef4444;
+    border-radius: 50%;
+    box-shadow: 0 0 8px #ef4444;
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .pill span {
+    font-family: 'Orbitron', monospace;
+    font-size: 13px;
+    color: #ef4444;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+
+  .brand-name {
+    font-family: 'Orbitron', monospace;
+    font-size: 96px;
+    font-weight: 900;
+    line-height: 0.95;
+    letter-spacing: -2px;
+    background: linear-gradient(135deg, #ffffff 0%, #ffffff 40%, #ef4444 70%, #f97316 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    filter: drop-shadow(0 0 40px rgba(220,38,38,0.4));
+  }
+
+  .tagline {
+    font-size: 22px;
+    color: rgba(255,255,255,0.60);
+    font-weight: 400;
+    line-height: 1.5;
+    max-width: 560px;
+    letter-spacing: 0.01em;
+  }
+  .tagline strong { color: rgba(255,255,255,0.90); font-weight: 600; }
+
+  /* Feature badges */
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    max-width: 620px;
+  }
+  .badge {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 10px;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    color: rgba(255,255,255,0.80);
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+  }
+  .badge .icon { font-size: 15px; }
+  .badge.hot {
+    background: rgba(220,38,38,0.15);
+    border-color: rgba(220,38,38,0.40);
+    color: #fca5a5;
+  }
+
+  /* Bottom stat row */
+  .stats-row {
+    display: flex;
+    gap: 32px;
+    padding-top: 8px;
+  }
+  .stat { display: flex; flex-direction: column; gap: 3px; }
+  .stat-value {
+    font-family: 'Orbitron', monospace;
+    font-size: 28px;
+    font-weight: 700;
+    color: #fff;
+    line-height: 1;
+  }
+  .stat-value span { color: #ef4444; }
+  .stat-label {
+    font-size: 12px;
+    color: rgba(255,255,255,0.40);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+  .stat-divider {
+    width: 1px;
+    background: rgba(255,255,255,0.10);
+    align-self: stretch;
+  }
+
+  /* ── Right: Browser Mockup ── */
+  .right {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    height: 100%;
+    justify-content: center;
+  }
+
+  .browser-mockup {
+    background: #1a1a1a;
+    border-radius: 16px;
+    border: 1px solid rgba(255,255,255,0.10);
+    overflow: hidden;
+    box-shadow:
+      0 0 0 1px rgba(255,255,255,0.05),
+      0 40px 80px rgba(0,0,0,0.7),
+      0 0 60px rgba(220,38,38,0.12);
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    max-height: 540px;
+  }
+
+  .browser-bar {
+    background: #1e1e1e;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .browser-dots { display: flex; gap: 6px; }
+  .browser-dot {
+    width: 12px; height: 12px; border-radius: 50%;
+  }
+  .d1 { background: #ff5f57; }
+  .d2 { background: #febc2e; }
+  .d3 { background: #28c840; }
+
+  .browser-url {
+    flex: 1;
+    background: rgba(255,255,255,0.07);
+    border-radius: 6px;
+    padding: 5px 14px;
+    font-size: 12px;
+    color: rgba(255,255,255,0.40);
+    font-family: 'Inter', monospace;
+    letter-spacing: 0.02em;
+  }
+
+  .browser-frame {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+  }
+  .browser-frame iframe {
+    width: 200%;
+    height: 200%;
+    border: none;
+    transform: scale(0.5);
+    transform-origin: top left;
+    pointer-events: none;
+  }
+
+  /* Small second mockup */
+  .browser-mini {
+    background: #1a1a1a;
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.08);
+    overflow: hidden;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.5), 0 0 30px rgba(220,38,38,0.08);
+    height: 200px;
+    display: flex;
+    flex-direction: column;
+  }
+  .browser-mini .browser-bar { padding: 7px 12px; }
+  .browser-mini .browser-dot { width: 9px; height: 9px; }
+  .browser-mini .browser-url { font-size: 11px; padding: 4px 10px; }
+  .browser-mini .browser-frame { flex: 1; overflow: hidden; }
+  .browser-mini .browser-frame iframe {
+    width: 300%; height: 300%;
+    transform: scale(0.333);
+    transform-origin: top left;
+  }
+
+  /* ── Corner watermark ── */
+  .corner-tag {
+    position: absolute;
+    bottom: 36px;
+    right: 60px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(220,38,38,0.12);
+    border: 1px solid rgba(220,38,38,0.30);
+    border-radius: 12px;
+    padding: 10px 22px;
+  }
+  .corner-tag span {
+    font-family: 'Orbitron', monospace;
+    font-size: 15px;
+    color: rgba(255,255,255,0.50);
+    letter-spacing: 0.12em;
+  }
+  .corner-tag strong {
+    font-family: 'Orbitron', monospace;
+    font-size: 15px;
+    color: #ef4444;
+    letter-spacing: 0.08em;
+  }
+
+  /* top right BBB tag */
+  .bbb-tag {
+    position: absolute;
+    top: 36px;
+    right: 60px;
+    z-index: 20;
+    background: linear-gradient(135deg, #ef4444, #f97316);
+    border-radius: 10px;
+    padding: 8px 20px;
+    font-family: 'Orbitron', monospace;
+    font-size: 12px;
+    font-weight: 700;
+    color: white;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    box-shadow: 0 4px 20px rgba(220,38,38,0.4);
+  }
+</style>
+</head>
+<body>
+  <div class="bg"></div>
+  <div class="grid"></div>
+  <div class="scanlines"></div>
+  <div class="orb orb1"></div>
+  <div class="orb orb2"></div>
+  <div class="orb orb3"></div>
+
+  <div class="bbb-tag">BuiltByBit Exclusive</div>
+
+  <div class="layout">
+    <!-- LEFT: Branding -->
+    <div class="left">
+      <div class="pill">
+        <div class="pill-dot"></div>
+        <span>Premium Template</span>
+      </div>
+
+      <div class="brand-name">NEX<br>CORE</div>
+
+      <p class="tagline">
+        The <strong>best premium Minecraft network website</strong> template.
+        Full admin panel, store, coupons, FAQ & more — all included.
+      </p>
+
+      <div class="badges">
+        <div class="badge hot"><span class="icon">⚡</span> Full Admin Panel</div>
+        <div class="badge hot"><span class="icon">🛒</span> Store + Sale Pricing</div>
+        <div class="badge"><span class="icon">🎟️</span> Coupon Codes</div>
+        <div class="badge"><span class="icon">🗳️</span> Vote Sites Manager</div>
+        <div class="badge"><span class="icon">❓</span> FAQ Manager</div>
+        <div class="badge"><span class="icon">👥</span> Staff Page</div>
+        <div class="badge"><span class="icon">🔔</span> Banner / Alert Bar</div>
+        <div class="badge"><span class="icon">🔧</span> Maintenance Mode</div>
+        <div class="badge"><span class="icon">🎨</span> Color Theme Changer</div>
+        <div class="badge"><span class="icon">⚔️</span> Gamemodes Manager</div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat">
+          <div class="stat-value"><span>10</span>+</div>
+          <div class="stat-label">Admin Features</div>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat">
+          <div class="stat-value"><span>100</span>%</div>
+          <div class="stat-label">Customizable</div>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat">
+          <div class="stat-value"><span>1</span></div>
+          <div class="stat-label">Click Setup</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Browser Mockups -->
+    <div class="right">
+      <div class="browser-mockup">
+        <div class="browser-bar">
+          <div class="browser-dots">
+            <div class="browser-dot d1"></div>
+            <div class="browser-dot d2"></div>
+            <div class="browser-dot d3"></div>
+          </div>
+          <div class="browser-url">yourserver.net — Home</div>
+        </div>
+        <div class="browser-frame">
+          <iframe src="http://localhost:18493/" scrolling="no"></iframe>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:20px;">
+        <div class="browser-mini" style="flex:1">
+          <div class="browser-bar">
+            <div class="browser-dots">
+              <div class="browser-dot d1"></div>
+              <div class="browser-dot d2"></div>
+              <div class="browser-dot d3"></div>
+            </div>
+            <div class="browser-url">yourserver.net/store</div>
+          </div>
+          <div class="browser-frame">
+            <iframe src="http://localhost:18493/store" scrolling="no"></iframe>
+          </div>
+        </div>
+        <div class="browser-mini" style="flex:1">
+          <div class="browser-bar">
+            <div class="browser-dots">
+              <div class="browser-dot d1"></div>
+              <div class="browser-dot d2"></div>
+              <div class="browser-dot d3"></div>
+            </div>
+            <div class="browser-url">yourserver.net/admin</div>
+          </div>
+          <div class="browser-frame">
+            <iframe src="http://localhost:18493/admin" scrolling="no"></iframe>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="corner-tag">
+    <span>Powered by</span>
+    <strong>NEXCORE</strong>
+  </div>
+</body>
+</html>

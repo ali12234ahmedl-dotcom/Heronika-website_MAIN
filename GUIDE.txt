@@ -1,0 +1,135 @@
+============================================================
+  NEXCORE PREMIUM — Minecraft Network Website
+  Version 1.0.0
+============================================================
+
+WHAT'S INCLUDED
+---------------
+  GUIDE.txt       → This guide
+  setup.js        → Automated setup script
+  api-server/     → Backend (Node.js + Express + PostgreSQL)
+  NexCore-MC/     → Frontend website (React + Vite + Tailwind)
+
+============================================================
+REQUIREMENTS
+============================================================
+  - Node.js v18+     →  https://nodejs.org
+  - PostgreSQL DB    →  Local or hosted (Railway, Supabase, Neon)
+  - npm or pnpm
+
+============================================================
+QUICK SETUP (Automated)
+============================================================
+  1. Open a terminal in this folder
+  2. Run:  node setup.js
+  3. Follow the prompts — it installs everything for you
+
+============================================================
+MANUAL SETUP
+============================================================
+
+── STEP 1: Set up the backend (api-server/) ─────────────
+
+  1. Open terminal → go into api-server/ folder
+  2. Run:  npm install
+
+  3. Create a file called  .env  inside api-server/
+     with these contents:
+
+       DATABASE_URL=postgresql://user:password@host:5432/dbname
+       JWT_SECRET=put_any_random_secret_here
+       PORT=8080
+
+  4. Run:  npm run dev
+     ✓ API server starts on http://localhost:8080
+     ✓ All database tables are created automatically
+
+── STEP 2: Set up the frontend (NexCore-MC/) ────────────
+
+  1. Open a NEW terminal → go into NexCore-MC/ folder
+  2. Run:  npm install
+
+  3. Create a file called  .env  inside NexCore-MC/
+     with these contents:
+
+       VITE_API_URL=http://localhost:8080
+
+  4. Run:  npm run dev
+     ✓ Website opens at http://localhost:5173
+
+── STEP 3: Admin Panel ──────────────────────────────────
+
+  URL:       http://localhost:5173/admin
+  Username:  admin
+  Password:  admin123
+
+  ⚠ Change your password after first login!
+
+============================================================
+FEATURES
+============================================================
+
+  SITE CUSTOMIZATION
+  ✓ Server name, IP, Discord URL
+  ✓ Color theme presets
+  ✓ Favicon & logo URL
+  ✓ Hero ticker text (editable)
+  ✓ Banner / Alert bar with toggle
+  ✓ Maintenance mode with custom message
+
+  PUBLIC PAGES
+  ✓ Home (hero, stats, gamemodes, store preview)
+  ✓ Gamemodes
+  ✓ Store with cart & coupon system
+  ✓ Staff page
+  ✓ Rules page
+  ✓ Vote page
+  ✓ Announcements / News
+  ✓ FAQ page
+  ✓ Staff Applications page
+  ✓ Ban Appeals page
+  ✓ Partners & Youtubers page
+
+  PLAYER SYSTEM
+  ✓ Player register & login
+  ✓ Role system: Player / Mod / Admin / Owner
+  ✓ Admin/Owner auto-get admin panel access
+  ✓ Order history
+
+  ADMIN PANEL (15+ tabs)
+  ✓ Dashboard with live stats
+  ✓ Announcements manager
+  ✓ Orders manager
+  ✓ Players manager + role management
+  ✓ Store items manager
+  ✓ Gamemodes manager
+  ✓ Vote sites manager
+  ✓ FAQ manager
+  ✓ Coupons manager
+  ✓ Staff manager
+  ✓ Staff Applications + editable form builder
+  ✓ Rules manager
+  ✓ Ban Appeals + open/close toggle
+  ✓ Partners manager
+  ✓ Partner Applications + open/close toggle
+
+============================================================
+DEPLOYMENT (Going Live)
+============================================================
+
+  FRONTEND → Vercel / Netlify / Cloudflare Pages
+    1. Go into NexCore-MC/
+    2. Set env var:  VITE_API_URL=https://your-api-domain.com
+    3. Run:  npm run build
+    4. Upload the dist/ folder
+
+  BACKEND → Railway / Render / VPS
+    1. Deploy api-server/ folder
+    2. Set environment variables (DATABASE_URL, JWT_SECRET, PORT)
+    3. Run:  npm start
+
+============================================================
+SUPPORT
+============================================================
+  Contact the seller on BuiltByBit for support.
+============================================================

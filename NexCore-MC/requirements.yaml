@@ -1,0 +1,16 @@
+packages:
+  "framer-motion": "For stunning scroll animations, page transitions, and hover effects"
+  "react-countup": "For animated number counters in the server stats section"
+
+images:
+  - path: "artifacts/taprobix-network/public/images/hero-bg.png"
+    description: "Dark cinematic minecraft landscape with fire and ember particles glowing, realistic high-end render, dark aesthetic"
+    aspect_ratio: "16:9"
+  - path: "artifacts/taprobix-network/public/images/discord-bg.png"
+    description: "Dark futuristic glowing red and orange server room with neon lights, gaming aesthetic, deep shadows"
+    aspect_ratio: "16:9"
+
+notes:
+  - Frontend-only static single-page application
+  - Employs heavy use of framer-motion for viewport scroll animations
+  - Uses existing Shadcn UI toast for interactions

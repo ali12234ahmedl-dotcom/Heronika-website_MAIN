@@ -1,0 +1,156 @@
+import { Navbar } from "@/components/Navbar";
+import { Hero } from "@/components/Hero";
+import { Stats } from "@/components/Stats";
+import { Features } from "@/components/Features";
+import { Announcements } from "@/components/Announcements";
+import { Discord } from "@/components/Discord";
+import { Footer } from "@/components/Footer";
+import { FloatingIP } from "@/components/FloatingIP";
+import { motion } from "framer-motion";
+import { Link } from "wouter";
+import { ArrowRight, Clock } from "lucide-react";
+
+const gamemodePreview = [
+  {
+    title: "LifeSteal SMP",
+    desc: "Steal hearts from your enemies to grow stronger. Die and lose a heart forever. The ultimate survival challenge.",
+    icon: "❤️",
+    color: "from-red-600 to-red-900",
+    bgFill: "bg-red-500",
+    active: true,
+    label: "LIVE NOW",
+  },
+  {
+    title: "BedWars",
+    desc: "Protect your bed, destroy others. Fast-paced strategic team combat. Now LIVE!",
+    icon: "🛏️",
+    color: "from-orange-500 to-amber-700",
+    bgFill: "bg-orange-500",
+    active: true,
+    label: "LIVE NOW",
+  },
+  {
+    title: "Duels",
+    desc: "1v1 PvP arena battles with custom kits, rankings, and competitive seasons.",
+    icon: "⚔️",
+    color: "from-blue-500 to-cyan-700",
+    bgFill: "bg-blue-500",
+    active: false,
+    label: "COMING SOON",
+  },
+];
+
+export default function Home() {
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <Navbar />
+      <main>
+        <Hero />
+        <Stats />
+
+        {/* Gamemodes Preview */}
+        <section className="py-32 relative bg-background overflow-hidden">
+          <div className="absolute inset-0 bg-stripe-pattern opacity-50" />
+          
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+            <div className="text-center mb-20">
+              <motion.h2
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                className="text-5xl md:text-6xl font-display font-black text-white mb-6 uppercase tracking-tight"
+              >
+                Our <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-accent" style={{ textShadow: "0 0 30px rgba(220,38,38,0.4)" }}>Gamemodes</span>
+              </motion.h2>
+              <motion.div
+                initial={{ opacity: 0, scaleX: 0 }}
+                whileInView={{ opacity: 1, scaleX: 1 }}
+                viewport={{ once: true }}
+                className="h-1 w-32 bg-gradient-to-r from-primary to-accent mx-auto rounded-full mb-6"
+              />
+              <p className="text-xl text-muted-foreground font-sans max-w-2xl mx-auto">
+                We're a new network offering premium customized experiences! LifeSteal SMP & BedWars are live — Duels are launching soon.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16 perspective-card">
+              {gamemodePreview.map((mode, i) => (
+                <motion.div
+                  key={mode.title}
+                  initial={{ opacity: 0, rotateX: 10, y: 50 }}
+                  whileInView={{ opacity: 1, rotateX: 0, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.6, delay: i * 0.15, type: "spring", stiffness: 100 }}
+                  whileHover={{ scale: 1.02, y: -10 }}
+                  className={`group relative rounded-3xl min-h-[340px] p-10 transition-all duration-300 overflow-hidden flex flex-col justify-between
+                    ${mode.active
+                      ? "bg-white/5 border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.5)] hover:shadow-[0_30px_60px_rgba(220,38,38,0.2)] hover:border-primary/50"
+                      : "bg-white/5 border border-white/5 opacity-80 hover:opacity-100 hover:border-white/20"
+                    }`}
+                >
+                  {/* Large Diagonal Gradient Fill */}
+                  <div className={`absolute -right-20 -top-20 w-64 h-64 bg-gradient-to-br ${mode.color} rounded-full blur-[80px] opacity-20 group-hover:opacity-40 transition-opacity duration-500`} />
+                  
+                  {/* Sweep Shimmer Effect */}
+                  <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent -translate-x-full group-hover:animate-[shimmer_1.5s_infinite] pointer-events-none" />
+
+                  {/* HUGE Decorative Icon */}
+                  <div className="absolute -top-6 -right-6 text-8xl opacity-20 group-hover:opacity-30 group-hover:scale-110 transition-all duration-500 rotate-12 select-none pointer-events-none">
+                    {mode.icon}
+                  </div>
+
+                  <div>
+                    {/* Status Badge */}
+                    <div className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-heading font-bold uppercase tracking-widest mb-8 border relative z-10
+                      ${mode.active
+                        ? "bg-red-500/10 text-red-400 border-red-500/30 shadow-[0_0_15px_rgba(220,38,38,0.2)]"
+                        : "bg-white/5 text-gray-400 border-white/10"
+                      }`}>
+                      {mode.active ? (
+                        <>
+                          <span className="relative flex h-2 w-2">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                            <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+                          </span>
+                        </>
+                      ) : (
+                        <Clock className="w-3 h-3" />
+                      )}
+                      {mode.label}
+                    </div>
+
+                    <div className="text-5xl mb-6 relative z-10">{mode.icon}</div>
+                    <h3 className="text-3xl font-display font-black text-white mb-4 tracking-tight relative z-10">{mode.title}</h3>
+                    <p className="text-gray-400 font-sans leading-relaxed text-base relative z-10 max-w-[90%]">{mode.desc}</p>
+                  </div>
+
+                  <div className="mt-8 pt-6 border-t border-white/10 relative z-10">
+                    <Link href={mode.active ? "/store" : "#"} className={`inline-flex items-center gap-2 font-display font-bold uppercase tracking-wider text-sm transition-colors ${mode.active ? "text-white group-hover:text-primary" : "text-gray-500"}`}>
+                      {mode.active ? "Play Now" : "Coming Soon"} <ArrowRight className={`w-4 h-4 ${mode.active ? "group-hover:translate-x-2 transition-transform" : ""}`} />
+                    </Link>
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+
+            <div className="text-center">
+              <Link
+                href="/gamemodes"
+                className="inline-flex items-center gap-3 px-10 py-5 rounded-2xl font-display font-bold uppercase tracking-wider text-sm border-2 border-primary/50 text-white bg-primary/10 hover:bg-primary transition-all duration-300 shadow-[0_0_30px_rgba(220,38,38,0.2)] hover:shadow-[0_0_50px_rgba(220,38,38,0.4)] group"
+              >
+                View All Gamemodes 
+                <ArrowRight className="w-5 h-5 group-hover:translate-x-2 transition-transform" />
+              </Link>
+            </div>
+          </div>
+        </section>
+
+        <Features />
+        <Announcements />
+        <Discord />
+      </main>
+      <Footer />
+      <FloatingIP />
+    </div>
+  );
+}

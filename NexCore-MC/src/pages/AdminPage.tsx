@@ -1,0 +1,3951 @@
+import { useState, useEffect, useCallback } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { useAnnouncements, type Announcement, type AnnouncementType } from "@/hooks/useAnnouncements";
+import { useServerSettings } from "@/contexts/ServerSettingsContext";
+import {
+  LogIn, Plus, Trash2, Edit3, Pin, PinOff, LogOut, Shield, Crown, Bell, X, Check,
+  User, ShoppingCart, Clock, CheckCircle, XCircle, BarChart3, Users, Settings,
+  Loader2, AlertTriangle, RefreshCw, Eye, EyeOff, KeyRound, ChevronRight,
+  TrendingUp, Package, Megaphone, UserCheck, Edit2, Ban, KeySquare, Save, ChevronLeft, ImageIcon,
+  Swords, Store, ExternalLink, Palette, Globe, HelpCircle, Ticket, Tag, Wrench,
+  ToggleLeft, ToggleRight, Star, ClipboardList, BookOpen, Send, FileText,
+} from "lucide-react";
+
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+/* ── Types ────────────────────────────────────────────────── */
+interface AdminUser { id: number; username: string; role: string; avatarUrl?: string | null; createdAt: string; }
+interface PlayerAccount { id: number; username: string; minecraftUsername: string; email: string | null; suspended: boolean; role: string; createdAt: string; }
+interface Order {
+  id: number; playerUsername: string; minecraftUsername: string;
+  itemName: string; itemType: string; gamemode: string;
+  price: string; status: string; notes: string | null; createdAt: string;
+}
+interface Stats {
+  totalPlayers: number; totalOrders: number; totalAnnouncements: number; totalStaff: number;
+  ordersByStatus: { pending: number; confirmed: number; completed: number; cancelled: number };
+  recentOrders: Order[]; recentPlayers: PlayerAccount[];
+}
+
+type TabId = "dashboard" | "announcements" | "orders" | "players" | "store" | "gamemodes" | "vote-sites" | "faq" | "coupons" | "staff" | "settings" | "staff-apps" | "rules" | "ban-appeals" | "partners" | "partner-apps";
+
+interface Partner {
+  id: number; name: string; platform: string; channel_url: string;
+  subscriber_count: string; avatar_url: string; description: string; display_order: number; active: boolean;
+}
+type PartnerForm = { name: string; platform: string; channelUrl: string; subscriberCount: string; avatarUrl: string; description: string; displayOrder: number };
+const BLANK_PARTNER_FORM: PartnerForm = { name: "", platform: "YouTube", channelUrl: "", subscriberCount: "", avatarUrl: "", description: "", displayOrder: 0 };
+interface PartnerApplication {
+  id: number; name: string; discord: string; channel_url: string; platform: string;
+  subscriber_count: string; content_type: string; why_partner: string; additional_info: string;
+  status: string; admin_notes: string; submitted_at: string;
+}
+
+interface BanAppeal {
+  id: number; minecraft_username: string; discord_username: string;
+  ban_reason: string; appeal_reason: string; additional_info: string;
+  status: string; admin_notes: string; submitted_at: string;
+}
+
+interface StaffApp {
+  id: number; minecraft_username: string; discord_username: string; age: string; timezone: string;
+  why_apply: string; experience: string; hours_per_week: string;
+  status: string; admin_notes: string; submitted_at: string;
+}
+interface RuleAdmin {
+  id: number; category: string; rule: string; display_order: number; active: boolean;
+}
+interface FormField {
+  id: string; label: string; type: "text" | "textarea" | "select";
+  placeholder: string; required: boolean; active: boolean; core?: boolean;
+}
+interface FormConfig { fields: FormField[]; }
+type AnnouncementForm = { title: string; body: string; type: AnnouncementType; pinned: boolean };
+
+interface StoreItemAdmin {
+  id: number; category: string; name: string; price: string; salePrice: string | null; icon: string;
+  badge: string | null; featured: boolean; featuredLabel: string | null; features: string[]; colorTheme: string;
+  meta: Record<string, string | number>; displayOrder: number; active: boolean;
+}
+interface FaqItemAdmin {
+  id: number; question: string; answer: string; category: string; displayOrder: number; active: boolean;
+}
+type FaqForm = { question: string; answer: string; category: string; displayOrder: number };
+const BLANK_FAQ_FORM: FaqForm = { question: "", answer: "", category: "General", displayOrder: 0 };
+interface CouponAdmin {
+  id: number; code: string; type: string; value: number; minOrder: number;
+  maxUses: number; usesCount: number; expiresAt: string | null; active: boolean; createdAt: string;
+}
+type CouponForm = { code: string; type: string; value: string; minOrder: string; maxUses: string; expiresAt: string };
+const BLANK_COUPON_FORM: CouponForm = { code: "", type: "percent", value: "10", minOrder: "0", maxUses: "0", expiresAt: "" };
+interface GamemodeAdmin {
+  id: number; title: string; icon: string; status: string; players: string;
+  description: string; features: string[]; colorTheme: string; displayOrder: number; active: boolean;
+}
+type StoreForm = {
+  category: string; name: string; price: string; salePrice: string; icon: string; badge: string;
+  featured: boolean; featuredLabel: string;
+  features: string[]; colorTheme: string; meta: Record<string, string | number>;
+  displayOrder: number; amount: string; unit: string; bonus: string; perUnit: string;
+};
+type GmForm = {
+  title: string; icon: string; status: string; players: string;
+  description: string; features: string[]; colorTheme: string; displayOrder: number;
+};
+
+/* ── Config ───────────────────────────────────────────────── */
+const TABS: { id: TabId; label: string; icon: React.ReactNode; ownerOnly?: boolean }[] = [
+  { id: "dashboard",     label: "Dashboard",      icon: <BarChart3 className="w-4 h-4" /> },
+  { id: "announcements", label: "Announcements",  icon: <Megaphone className="w-4 h-4" /> },
+  { id: "orders",        label: "Orders",         icon: <ShoppingCart className="w-4 h-4" /> },
+  { id: "players",       label: "Players",        icon: <Users className="w-4 h-4" /> },
+  { id: "store",         label: "Store",          icon: <Store className="w-4 h-4" />, ownerOnly: true },
+  { id: "gamemodes",     label: "Gamemodes",      icon: <Swords className="w-4 h-4" />, ownerOnly: true },
+  { id: "vote-sites",    label: "Vote Sites",     icon: <Globe className="w-4 h-4" />, ownerOnly: true },
+  { id: "faq",           label: "FAQ",            icon: <HelpCircle className="w-4 h-4" />, ownerOnly: true },
+  { id: "coupons",       label: "Coupons",        icon: <Ticket className="w-4 h-4" />, ownerOnly: true },
+  { id: "staff",         label: "Staff",          icon: <Shield className="w-4 h-4" />, ownerOnly: true },
+  { id: "staff-apps",   label: "Staff Apps",     icon: <ClipboardList className="w-4 h-4" />, ownerOnly: true },
+  { id: "rules",        label: "Rules",          icon: <BookOpen className="w-4 h-4" />, ownerOnly: true },
+  { id: "ban-appeals",   label: "Ban Appeals",    icon: <Ban className="w-4 h-4" />, ownerOnly: true },
+  { id: "partners",      label: "Partners",       icon: <Star className="w-4 h-4" />, ownerOnly: true },
+  { id: "partner-apps",  label: "Partner Apps",   icon: <Send className="w-4 h-4" />, ownerOnly: true },
+  { id: "settings",      label: "Settings",       icon: <Settings className="w-4 h-4" /> },
+];
+
+const STORE_CATEGORIES = [
+  { id: "lifesteal", label: "LifeSteal Ranks" },
+  { id: "bedwars",   label: "BedWars Ranks" },
+  { id: "ls-money",  label: "LifeSteal Money" },
+  { id: "bw-coins",  label: "BedWars Coins" },
+];
+
+const COLOR_THEME_OPTIONS = [
+  "red","cyan","amber","green","emerald","teal","blue","indigo","orange","yellow","purple","zinc",
+];
+
+const BLANK_STORE_FORM: StoreForm = {
+  category: "lifesteal", name: "", price: "", salePrice: "", icon: "⭐", badge: "",
+  featured: false, featuredLabel: "Featured",
+  features: [], colorTheme: "red", meta: {}, displayOrder: 0,
+  amount: "", unit: "Coins", bonus: "", perUnit: "",
+};
+
+const BLANK_GM_FORM: GmForm = {
+  title: "", icon: "⚔️", status: "active", players: "Open",
+  description: "", features: [], colorTheme: "red", displayOrder: 0,
+};
+
+interface VoteSiteAdmin {
+  id: number; name: string; url: string; icon: string; description: string;
+  reward: string; cooldown: string; colorGradient: string; displayOrder: number; active: boolean;
+}
+type VsForm = { name: string; url: string; icon: string; description: string; reward: string; cooldown: string; colorGradient: string; displayOrder: number; };
+const BLANK_VS_FORM: VsForm = { name: "", url: "", icon: "🗳️", description: "", reward: "", cooldown: "Every 24 hours", colorGradient: "from-primary to-accent", displayOrder: 0 };
+
+const COLOR_PRESETS = [
+  { name: "Red / Orange",    primary: "0 84% 60%",    secondary: "25 95% 53%",  preview: ["#f43f5e", "#f97316"] },
+  { name: "Blue / Cyan",     primary: "213 90% 55%",  secondary: "190 90% 50%", preview: ["#3b82f6", "#06b6d4"] },
+  { name: "Green / Emerald", primary: "142 72% 45%",  secondary: "160 84% 40%", preview: ["#22c55e", "#10b981"] },
+  { name: "Purple / Violet", primary: "262 83% 65%",  secondary: "285 85% 60%", preview: ["#a855f7", "#c026d3"] },
+  { name: "Gold / Amber",    primary: "38 92% 50%",   secondary: "25 95% 55%",  preview: ["#f59e0b", "#f97316"] },
+  { name: "Pink / Rose",     primary: "330 85% 62%",  secondary: "340 90% 55%", preview: ["#ec4899", "#f43f5e"] },
+  { name: "Teal / Sky",      primary: "180 85% 42%",  secondary: "200 90% 50%", preview: ["#14b8a6", "#38bdf8"] },
+];
+
+const ROLES = ["owner", "co-owner", "admin", "staff"] as const;
+const TYPES: AnnouncementType[] = ["announcement", "update", "maintenance", "event"];
+
+const typeColors: Record<AnnouncementType, string> = {
+  announcement: "text-primary border-primary/40 bg-primary/10",
+  update: "text-blue-400 border-blue-400/40 bg-blue-400/10",
+  maintenance: "text-yellow-400 border-yellow-400/40 bg-yellow-400/10",
+  event: "text-purple-400 border-purple-400/40 bg-purple-400/10",
+};
+
+const roleColors: Record<string, string> = {
+  owner: "text-yellow-400 bg-yellow-400/10 border-yellow-400/30",
+  "co-owner": "text-orange-400 bg-orange-400/10 border-orange-400/30",
+  admin: "text-primary bg-primary/10 border-primary/30",
+  staff: "text-sky-400 bg-sky-400/10 border-sky-400/30",
+};
+
+const ORDER_STATUSES = ["pending", "confirmed", "completed", "cancelled"] as const;
+const orderStatusCfg: Record<string, { color: string; icon: React.ReactNode; label: string }> = {
+  pending:   { icon: <Clock className="w-3 h-3" />,         color: "text-amber-400 bg-amber-400/10 border-amber-400/30",  label: "Pending" },
+  confirmed: { icon: <ShoppingCart className="w-3 h-3" />,  color: "text-blue-400 bg-blue-400/10 border-blue-400/30",    label: "Confirmed" },
+  completed: { icon: <CheckCircle className="w-3 h-3" />,   color: "text-green-400 bg-green-400/10 border-green-400/30", label: "Completed" },
+  cancelled: { icon: <XCircle className="w-3 h-3" />,       color: "text-red-400 bg-red-400/10 border-red-400/30",       label: "Cancelled" },
+};
+
+/* ── Stat Card ─────────────────────────────────────────────── */
+function StatCard({ label, value, icon, color, sub }: {
+  label: string; value: number | string; icon: React.ReactNode; color: string; sub?: string;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="bg-card border border-border/40 rounded-2xl p-5 flex items-start gap-4"
+    >
+      <div className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${color}`}>
+        {icon}
+      </div>
+      <div>
+        <div className="text-2xl font-display font-black text-white">{value}</div>
+        <div className="text-xs font-heading uppercase tracking-wider text-muted-foreground">{label}</div>
+        {sub && <div className="text-xs text-muted-foreground/60 font-sans mt-0.5">{sub}</div>}
+      </div>
+    </motion.div>
+  );
+}
+
+/* ── Main Component ─────────────────────────────────────────── */
+export default function AdminPage() {
+  const [token, setToken] = useState<string | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlToken = params.get("_t");
+    if (urlToken) { localStorage.setItem("admin_token", urlToken); return urlToken; }
+    return localStorage.getItem("admin_token");
+  });
+  const [admin, setAdmin] = useState<AdminUser | null>(null);
+  const [loginForm, setLoginForm] = useState({ username: "", password: "" });
+  const [loginError, setLoginError] = useState("");
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [showLoginPw, setShowLoginPw] = useState(false);
+  const [activeTab, setActiveTab] = useState<TabId>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlTab = params.get("_tab") as TabId | null;
+    return urlTab || "dashboard";
+  });
+
+  /* Announcements */
+  const { announcements, loading: annLoading, refetch } = useAnnouncements();
+  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<Announcement | null>(null);
+  const [form, setForm] = useState<AnnouncementForm>({ title: "", body: "", type: "update", pinned: false });
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
+
+  /* Orders */
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [orderFilter, setOrderFilter] = useState<string>("all");
+  const [orderNotes, setOrderNotes] = useState<Record<number, string>>({});
+
+  /* Players */
+  const [players, setPlayers] = useState<PlayerAccount[]>([]);
+  const [playersLoading, setPlayersLoading] = useState(false);
+  const [playerSearch, setPlayerSearch] = useState("");
+  const [selectedPlayer, setSelectedPlayer] = useState<PlayerAccount | null>(null);
+  const [playerAction, setPlayerAction] = useState<"edit" | "resetpw" | "delete" | "role" | null>(null);
+  const [playerActionLoading, setPlayerActionLoading] = useState(false);
+  const [playerActionError, setPlayerActionError] = useState("");
+  const [playerActionSuccess, setPlayerActionSuccess] = useState("");
+  const [editPlayerForm, setEditPlayerForm] = useState({ minecraftUsername: "", email: "" });
+  const [resetPwForm, setResetPwForm] = useState({ newPassword: "", confirm: "" });
+  const [playerRoleDraft, setPlayerRoleDraft] = useState("player");
+
+  /* Staff */
+  const [staffList, setStaffList] = useState<AdminUser[]>([]);
+  const [staffLoading, setStaffLoading] = useState(false);
+  const [showAddStaff, setShowAddStaff] = useState(false);
+  const [staffForm, setStaffForm] = useState({ username: "", password: "", role: "staff" });
+  const [staffError, setStaffError] = useState("");
+  const [staffSuccess, setStaffSuccess] = useState("");
+  const [editingStaff, setEditingStaff] = useState<AdminUser | null>(null);
+  const [staffEditRole, setStaffEditRole] = useState("");
+  const [staffEditUsername, setStaffEditUsername] = useState("");
+  const [staffEditAvatarUrl, setStaffEditAvatarUrl] = useState("");
+  const [deleteStaffConfirm, setDeleteStaffConfirm] = useState<number | null>(null);
+
+  /* Settings */
+  const [pwForm, setPwForm] = useState({ current: "", newPw: "", confirm: "" });
+  const [pwError, setPwError] = useState("");
+  const [pwSuccess, setPwSuccess] = useState("");
+  const [pwLoading, setPwLoading] = useState(false);
+  const [showPws, setShowPws] = useState({ current: false, newPw: false, confirm: false });
+  const [avatarForm, setAvatarForm] = useState("");
+  const [avatarLoading, setAvatarLoading] = useState(false);
+  const [avatarError, setAvatarError] = useState("");
+
+  /* Site Settings */
+  const [siteForm, setSiteForm] = useState({
+    serverName: "", serverIp: "", discordUrl: "", primaryColor: "0 84% 60%", secondaryColor: "25 95% 53%",
+    bannerEnabled: false, bannerText: "", bannerColor: "primary", bannerLink: "",
+    maintenanceMode: false, maintenanceMessage: "We are performing scheduled maintenance.", maintenanceSubtitle: "We'll be back shortly. Follow our Discord for live updates.",
+    faviconUrl: "", logoUrl: "", tickerText: "",
+  });
+
+  /* Partners */
+  const [partnersList, setPartnersList] = useState<Partner[]>([]);
+  const [partnersLoading, setPartnersLoading] = useState(false);
+  const [partnerFormOpen, setPartnerFormOpen] = useState(false);
+  const [partnerEditingId, setPartnerEditingId] = useState<number | null>(null);
+  const [partnerForm, setPartnerForm] = useState<PartnerForm>(BLANK_PARTNER_FORM);
+  const [partnerSaving, setPartnerSaving] = useState(false);
+  const [partnerError, setPartnerError] = useState("");
+  const [partnerDeleteConfirm, setPartnerDeleteConfirm] = useState<number | null>(null);
+  const [partnerApps, setPartnerApps] = useState<PartnerApplication[]>([]);
+  const [partnerAppsLoading, setPartnerAppsLoading] = useState(false);
+  const [selectedPartnerApp, setSelectedPartnerApp] = useState<PartnerApplication | null>(null);
+  const [partnerAppStatus, setPartnerAppStatus] = useState("");
+  const [partnerAppNotes, setPartnerAppNotes] = useState("");
+  const [partnerAppsOpen, setPartnerAppsOpen] = useState(false);
+  const [partnerAppsToggling, setPartnerAppsToggling] = useState(false);
+
+  /* FAQ */
+  const [faqList, setFaqList] = useState<FaqItemAdmin[]>([]);
+  const [faqLoading, setFaqLoading] = useState(false);
+  const [faqFormOpen, setFaqFormOpen] = useState(false);
+  const [faqEditingId, setFaqEditingId] = useState<number | null>(null);
+  const [faqForm, setFaqForm] = useState<FaqForm>(BLANK_FAQ_FORM);
+  const [faqSaving, setFaqSaving] = useState(false);
+  const [faqError, setFaqError] = useState("");
+  const [faqDeleteConfirm, setFaqDeleteConfirm] = useState<number | null>(null);
+
+  /* Coupons */
+  const [couponsList, setCouponsList] = useState<CouponAdmin[]>([]);
+  const [couponsLoading, setCouponsLoading] = useState(false);
+  const [couponFormOpen, setCouponFormOpen] = useState(false);
+  const [couponEditingId, setCouponEditingId] = useState<number | null>(null);
+  const [couponForm, setCouponForm] = useState<CouponForm>(BLANK_COUPON_FORM);
+  const [couponSaving, setCouponSaving] = useState(false);
+  const [couponError, setCouponError] = useState("");
+  const [couponDeleteConfirm, setCouponDeleteConfirm] = useState<number | null>(null);
+  const [siteLoading, setSiteLoading] = useState(false);
+  const [siteError, setSiteError] = useState("");
+  const [siteSuccess, setSiteSuccess] = useState("");
+  const [avatarSuccess, setAvatarSuccess] = useState("");
+
+  /* Stats */
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+
+  /* Store Items */
+  const [storeItems, setStoreItems] = useState<StoreItemAdmin[]>([]);
+  const [storeLoading, setStoreLoading] = useState(false);
+  const [storeFormOpen, setStoreFormOpen] = useState(false);
+  const [storeEditingId, setStoreEditingId] = useState<number | null>(null);
+  const [storeForm, setStoreForm] = useState<StoreForm>(BLANK_STORE_FORM);
+  const [storeSaving, setStoreSaving] = useState(false);
+  const [storeError, setStoreError] = useState("");
+  const [storeDeleteConfirm, setStoreDeleteConfirm] = useState<number | null>(null);
+
+  /* Gamemodes */
+  const [gamemodesList, setGamemodesList] = useState<GamemodeAdmin[]>([]);
+  const [gmsLoading, setGmsLoading] = useState(false);
+  const [gmFormOpen, setGmFormOpen] = useState(false);
+  const [gmEditingId, setGmEditingId] = useState<number | null>(null);
+  const [gmForm, setGmForm] = useState<GmForm>(BLANK_GM_FORM);
+  const [gmSaving, setGmSaving] = useState(false);
+  const [gmError, setGmError] = useState("");
+  const [gmDeleteConfirm, setGmDeleteConfirm] = useState<number | null>(null);
+
+  /* Vote Sites */
+  const [voteSitesList, setVoteSitesList] = useState<VoteSiteAdmin[]>([]);
+  const [vsLoading, setVsLoading] = useState(false);
+  const [vsFormOpen, setVsFormOpen] = useState(false);
+  const [vsEditingId, setVsEditingId] = useState<number | null>(null);
+  const [vsForm, setVsForm] = useState<VsForm>(BLANK_VS_FORM);
+  const [vsSaving, setVsSaving] = useState(false);
+  const [vsError, setVsError] = useState("");
+  const [vsDeleteConfirm, setVsDeleteConfirm] = useState<number | null>(null);
+
+  /* Staff Applications */
+  const [staffApps, setStaffApps] = useState<StaffApp[]>([]);
+  const [staffAppsLoading, setStaffAppsLoading] = useState(false);
+  const [staffAppsOpen, setStaffAppsOpen] = useState(false);
+  const [staffAppsToggling, setStaffAppsToggling] = useState(false);
+  const [selectedApp, setSelectedApp] = useState<StaffApp | null>(null);
+  const [appNotes, setAppNotes] = useState("");
+  const [appStatus, setAppStatus] = useState("pending");
+  const [appSaving, setAppSaving] = useState(false);
+
+  /* Rules */
+  const [rulesList, setRulesList] = useState<RuleAdmin[]>([]);
+  const [rulesLoading, setRulesLoading] = useState(false);
+  const [ruleFormOpen, setRuleFormOpen] = useState(false);
+  const [ruleEditingId, setRuleEditingId] = useState<number | null>(null);
+  const [ruleForm, setRuleForm] = useState({ category: "General", rule: "", displayOrder: 0 });
+  const [ruleSaving, setRuleSaving] = useState(false);
+  const [ruleError, setRuleError] = useState("");
+  const [ruleDeleteConfirm, setRuleDeleteConfirm] = useState<number | null>(null);
+
+  /* Ban Appeals */
+  const [banAppeals, setBanAppeals] = useState<BanAppeal[]>([]);
+  const [banAppealsLoading, setBanAppealsLoading] = useState(false);
+  const [banAppealsOpen, setBanAppealsOpen] = useState(false);
+  const [banAppealsToggling, setBanAppealsToggling] = useState(false);
+  const [selectedAppeal, setSelectedAppeal] = useState<BanAppeal | null>(null);
+  const [appealNotes, setAppealNotes] = useState("");
+  const [appealStatus, setAppealStatus] = useState("pending");
+  const [appealSaving, setAppealSaving] = useState(false);
+
+  /* Form Builder */
+  const [formConfig, setFormConfig] = useState<FormConfig | null>(null);
+  const [formBuilderOpen, setFormBuilderOpen] = useState(false);
+  const [formDraft, setFormDraft] = useState<FormConfig | null>(null);
+  const [formSaving, setFormSaving] = useState(false);
+
+  /* Color Theme */
+  const [colorSaving, setColorSaving] = useState(false);
+  const [colorSuccess, setColorSuccess] = useState("");
+
+  const isOwner = admin?.role === "owner" || admin?.role === "co-owner";
+  const { serverName } = useServerSettings();
+
+  /* ── Fetchers ───────────────────────────────────────────── */
+  const fetchStats = useCallback(async () => {
+    if (!token) return;
+    setStatsLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/stats`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setStats(await r.json());
+    } finally { setStatsLoading(false); }
+  }, [token]);
+
+  const fetchOrders = useCallback(async () => {
+    if (!token) return;
+    setOrdersLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/orders`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setOrders(await r.json());
+    } finally { setOrdersLoading(false); }
+  }, [token]);
+
+  const fetchPlayers = useCallback(async () => {
+    if (!token) return;
+    setPlayersLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/players`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setPlayers(await r.json());
+    } finally { setPlayersLoading(false); }
+  }, [token]);
+
+  const fetchStaff = useCallback(async () => {
+    if (!token) return;
+    setStaffLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/admin/users`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setStaffList(await r.json());
+    } finally { setStaffLoading(false); }
+  }, [token]);
+
+  const fetchStoreItems = useCallback(async () => {
+    if (!token) return;
+    setStoreLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/store-items/all`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setStoreItems(await r.json());
+    } finally { setStoreLoading(false); }
+  }, [token]);
+
+  const fetchGamemodes = useCallback(async () => {
+    if (!token) return;
+    setGmsLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/gamemodes/all`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setGamemodesList(await r.json());
+    } finally { setGmsLoading(false); }
+  }, [token]);
+
+  const openStoreForm = (item: StoreItemAdmin | null) => {
+    setStoreError("");
+    if (item) {
+      const isMoney = item.category === "ls-money" || item.category === "bw-coins";
+      setStoreEditingId(item.id);
+      setStoreForm({
+        category: item.category, name: item.name, price: item.price, salePrice: item.salePrice || "",
+        icon: item.icon, badge: item.badge || "", featured: item.featured || false, featuredLabel: item.featuredLabel || "Featured",
+        features: item.features,
+        colorTheme: item.colorTheme, meta: item.meta, displayOrder: item.displayOrder,
+        amount: isMoney ? String(item.meta.amount || "") : "",
+        unit: isMoney ? String(item.meta.unit || "Coins") : "Coins",
+        bonus: isMoney ? String(item.meta.bonus || "") : "",
+        perUnit: isMoney ? String(item.meta.perUnit || "") : "",
+      });
+    } else {
+      setStoreEditingId(null);
+      setStoreForm(BLANK_STORE_FORM);
+    }
+    setStoreFormOpen(true);
+  };
+
+  const saveStoreItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setStoreSaving(true); setStoreError("");
+    const isMoney = storeForm.category === "ls-money" || storeForm.category === "bw-coins";
+    const payload = {
+      category: storeForm.category, name: storeForm.name, price: storeForm.price,
+      salePrice: storeForm.salePrice || null,
+      icon: storeForm.icon, badge: storeForm.badge || null,
+      featured: storeForm.featured,
+      featuredLabel: storeForm.featuredLabel || "Featured",
+      features: typeof storeForm.features === "string"
+        ? (storeForm.features as unknown as string).split("\n").map(s => s.trim()).filter(Boolean)
+        : storeForm.features,
+      colorTheme: storeForm.colorTheme, displayOrder: storeForm.displayOrder,
+      meta: isMoney ? { amount: storeForm.amount, unit: storeForm.unit, bonus: storeForm.bonus, perUnit: storeForm.perUnit } : {},
+    };
+    try {
+      const url = storeEditingId ? `${BASE}/api/store-items/${storeEditingId}` : `${BASE}/api/store-items`;
+      const method = storeEditingId ? "PATCH" : "POST";
+      const r = await fetch(url, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
+      if (!r.ok) throw new Error(await r.text());
+      setStoreFormOpen(false);
+      fetchStoreItems();
+    } catch (err) {
+      setStoreError(String(err));
+    } finally { setStoreSaving(false); }
+  };
+
+  const deleteStoreItem = async (id: number) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/store-items/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setStoreDeleteConfirm(null);
+    fetchStoreItems();
+  };
+
+  const openGmForm = (gm: GamemodeAdmin | null) => {
+    setGmError("");
+    if (gm) {
+      setGmEditingId(gm.id);
+      setGmForm({ title: gm.title, icon: gm.icon, status: gm.status, players: gm.players, description: gm.description, features: gm.features, colorTheme: gm.colorTheme, displayOrder: gm.displayOrder });
+    } else {
+      setGmEditingId(null);
+      setGmForm(BLANK_GM_FORM);
+    }
+    setGmFormOpen(true);
+  };
+
+  const saveGamemode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setGmSaving(true); setGmError("");
+    const payload = {
+      ...gmForm,
+      features: typeof gmForm.features === "string"
+        ? (gmForm.features as unknown as string).split("\n").map(s => s.trim()).filter(Boolean)
+        : gmForm.features,
+    };
+    try {
+      const url = gmEditingId ? `${BASE}/api/gamemodes/${gmEditingId}` : `${BASE}/api/gamemodes`;
+      const method = gmEditingId ? "PATCH" : "POST";
+      const r = await fetch(url, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
+      if (!r.ok) throw new Error(await r.text());
+      setGmFormOpen(false);
+      fetchGamemodes();
+    } catch (err) {
+      setGmError(String(err));
+    } finally { setGmSaving(false); }
+  };
+
+  const deleteGamemode = async (id: number) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/gamemodes/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setGmDeleteConfirm(null);
+    fetchGamemodes();
+  };
+
+  /* ── Effects ────────────────────────────────────────────── */
+  useEffect(() => {
+    if (!token) return;
+    fetch(`${BASE}/api/admin/me`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(d => setAdmin({ id: d.id, username: d.username, role: d.role, createdAt: d.createdAt ?? "" }))
+      .catch(() => { localStorage.removeItem("admin_token"); setToken(null); });
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    if (activeTab === "dashboard") fetchStats();
+    if (activeTab === "orders") fetchOrders();
+    if (activeTab === "players") fetchPlayers();
+    if (activeTab === "store" && isOwner) fetchStoreItems();
+    if (activeTab === "gamemodes" && isOwner) fetchGamemodes();
+    if (activeTab === "vote-sites" && isOwner) fetchVoteSites();
+    if (activeTab === "faq" && isOwner) fetchFaqItems();
+    if (activeTab === "coupons" && isOwner) fetchCoupons();
+    if (activeTab === "staff" && isOwner) fetchStaff();
+    if (activeTab === "staff-apps" && isOwner) { fetchStaffApps(); fetchStaffAppsStatus(); fetchFormConfig(); }
+    if (activeTab === "ban-appeals" && isOwner) { fetchBanAppeals(); fetchBanAppealsStatus(); }
+    if (activeTab === "rules" && isOwner) fetchRules();
+    if (activeTab === "partners" && isOwner) fetchPartners();
+    if (activeTab === "partner-apps" && isOwner) { fetchPartnerApps(); fetchPartnerAppsStatus(); }
+    if (activeTab === "settings") loadSiteSettings();
+  }, [activeTab, token]);
+
+  /* ── Auth ───────────────────────────────────────────────── */
+  const login = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginLoading(true);
+    setLoginError("");
+    try {
+      const r = await fetch(`${BASE}/api/admin/login`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(loginForm),
+      });
+      const d = await r.json();
+      if (!r.ok) { setLoginError(d.error || "Login failed"); return; }
+      localStorage.setItem("admin_token", d.token);
+      setToken(d.token);
+      setAdmin({ id: d.id ?? 0, username: d.username, role: d.role, createdAt: "" });
+    } catch { setLoginError("Network error"); }
+    finally { setLoginLoading(false); }
+  };
+
+  const logout = () => { localStorage.removeItem("admin_token"); setToken(null); setAdmin(null); };
+
+  /* ── Announcements ──────────────────────────────────────── */
+  const openCreate = () => { setEditing(null); setForm({ title: "", body: "", type: "update", pinned: false }); setSaveError(""); setShowForm(true); };
+  const openEdit = (a: Announcement) => { setEditing(a); setForm({ title: a.title, body: a.body, type: a.type, pinned: a.pinned }); setSaveError(""); setShowForm(true); };
+
+  const saveAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.title.trim() || !form.body.trim()) { setSaveError("Title and body are required"); return; }
+    setSaving(true); setSaveError("");
+    try {
+      const url = editing ? `${BASE}/api/announcements/${editing.id}` : `${BASE}/api/announcements`;
+      const r = await fetch(url, {
+        method: editing ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(form),
+      });
+      const d = await r.json();
+      if (!r.ok) { setSaveError(d.error || "Save failed"); return; }
+      setShowForm(false);
+      refetch();
+    } catch { setSaveError("Network error"); }
+    finally { setSaving(false); }
+  };
+
+  const deleteAnnouncement = async (id: number) => {
+    await fetch(`${BASE}/api/announcements/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setDeleteConfirm(null);
+    refetch();
+  };
+
+  const togglePin = async (a: Announcement) => {
+    await fetch(`${BASE}/api/announcements/${a.id}`, {
+      method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ pinned: !a.pinned }),
+    });
+    refetch();
+  };
+
+  /* ── Orders ─────────────────────────────────────────────── */
+  const updateOrderStatus = async (id: number, status: string) => {
+    const notes = orderNotes[id];
+    const r = await fetch(`${BASE}/api/orders/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ status, notes }),
+    });
+    if (r.ok) {
+      const updated = await r.json();
+      setOrders(prev => prev.map(o => o.id === id ? updated : o));
+    }
+  };
+
+  /* ── Players ─────────────────────────────────────────────── */
+  const openPlayerPanel = (p: PlayerAccount) => {
+    setSelectedPlayer(p);
+    setPlayerAction(null);
+    setPlayerActionError("");
+    setPlayerActionSuccess("");
+    setEditPlayerForm({ minecraftUsername: p.minecraftUsername, email: p.email ?? "" });
+    setResetPwForm({ newPassword: "", confirm: "" });
+    setPlayerRoleDraft(p.role ?? "player");
+  };
+  const closePlayerPanel = () => { setSelectedPlayer(null); setPlayerAction(null); };
+
+  const deletePlayer = async () => {
+    if (!selectedPlayer) return;
+    setPlayerActionLoading(true);
+    const r = await fetch(`${BASE}/api/players/${selectedPlayer.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setPlayerActionLoading(false);
+    if (r.ok) { setPlayers(prev => prev.filter(p => p.id !== selectedPlayer.id)); closePlayerPanel(); }
+  };
+
+  const suspendPlayer = async (p: PlayerAccount) => {
+    const r = await fetch(`${BASE}/api/players/${p.id}/suspend`, { method: "PATCH", headers: { Authorization: `Bearer ${token}` } });
+    if (r.ok) {
+      const updated = await r.json();
+      setPlayers(prev => prev.map(pl => pl.id === p.id ? updated : pl));
+      setSelectedPlayer(updated);
+    }
+  };
+
+  const savePlayerEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedPlayer) return;
+    setPlayerActionLoading(true); setPlayerActionError(""); setPlayerActionSuccess("");
+    const r = await fetch(`${BASE}/api/players/${selectedPlayer.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(editPlayerForm),
+    });
+    const d = await r.json();
+    setPlayerActionLoading(false);
+    if (!r.ok) { setPlayerActionError(d.error || "Update failed"); return; }
+    setPlayers(prev => prev.map(p => p.id === selectedPlayer.id ? d : p));
+    setSelectedPlayer(d);
+    setPlayerActionSuccess("Player info updated!");
+    setPlayerAction(null);
+  };
+
+  const savePlayerResetPw = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedPlayer) return;
+    if (resetPwForm.newPassword !== resetPwForm.confirm) { setPlayerActionError("Passwords do not match"); return; }
+    if (resetPwForm.newPassword.length < 6) { setPlayerActionError("Password must be at least 6 characters"); return; }
+    setPlayerActionLoading(true); setPlayerActionError(""); setPlayerActionSuccess("");
+    const r = await fetch(`${BASE}/api/players/${selectedPlayer.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ newPassword: resetPwForm.newPassword }),
+    });
+    const d = await r.json();
+    setPlayerActionLoading(false);
+    if (!r.ok) { setPlayerActionError(d.error || "Reset failed"); return; }
+    setResetPwForm({ newPassword: "", confirm: "" });
+    setPlayerActionSuccess("Password reset successfully!");
+    setPlayerAction(null);
+  };
+
+  const savePlayerRole = async () => {
+    if (!selectedPlayer) return;
+    setPlayerActionLoading(true); setPlayerActionError(""); setPlayerActionSuccess("");
+    const r = await fetch(`${BASE}/api/players/${selectedPlayer.id}/role`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ role: playerRoleDraft }),
+    });
+    const d = await r.json();
+    setPlayerActionLoading(false);
+    if (!r.ok) { setPlayerActionError(d.error || "Failed to update role"); return; }
+    setPlayers(prev => prev.map(p => p.id === selectedPlayer.id ? d : p));
+    setSelectedPlayer(d);
+    setPlayerActionSuccess(`Role updated to "${playerRoleDraft}"!`);
+    setPlayerAction(null);
+  };
+
+  /* ── Staff ───────────────────────────────────────────────── */
+  const addStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStaffError(""); setStaffSuccess("");
+    try {
+      const r = await fetch(`${BASE}/api/admin/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(staffForm),
+      });
+      const d = await r.json();
+      if (!r.ok) { setStaffError(d.error || "Failed"); return; }
+      setStaffSuccess(`Account "${staffForm.username}" created!`);
+      setStaffForm({ username: "", password: "", role: "staff" });
+      fetchStaff();
+    } catch { setStaffError("Network error"); }
+  };
+
+  const updateStaff = async (id: number, role: string, username: string, avatarUrl: string) => {
+    const r = await fetch(`${BASE}/api/admin/users/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ role, username: username.trim() || undefined, avatarUrl: avatarUrl.trim() || null }),
+    });
+    if (r.ok) {
+      const updated = await r.json();
+      setStaffList(prev => prev.map(s => s.id === id ? { ...s, role: updated.role, username: updated.username, avatarUrl: updated.avatarUrl } : s));
+      setEditingStaff(null);
+    }
+  };
+
+  const deleteStaff = async (id: number) => {
+    const r = await fetch(`${BASE}/api/admin/users/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    if (r.ok) { setStaffList(prev => prev.filter(s => s.id !== id)); setDeleteStaffConfirm(null); }
+  };
+
+  /* ── Settings ────────────────────────────────────────────── */
+  const changePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwError(""); setPwSuccess("");
+    if (pwForm.newPw !== pwForm.confirm) { setPwError("Passwords do not match"); return; }
+    if (pwForm.newPw.length < 6) { setPwError("Password must be at least 6 characters"); return; }
+    setPwLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/admin/change-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ currentPassword: pwForm.current, newPassword: pwForm.newPw }),
+      });
+      const d = await r.json();
+      if (!r.ok) { setPwError(d.error || "Failed"); return; }
+      setPwSuccess("Password changed successfully!");
+      setPwForm({ current: "", newPw: "", confirm: "" });
+    } catch { setPwError("Network error"); }
+    finally { setPwLoading(false); }
+  };
+
+  const loadSiteSettings = useCallback(async () => {
+    try {
+      const r = await fetch(`${BASE}/api/settings`);
+      if (r.ok) {
+        const d = await r.json();
+        setSiteForm({
+          serverName: d.serverName ?? "",
+          serverIp: d.serverIp ?? "",
+          discordUrl: d.discordUrl ?? "",
+          primaryColor: d.primaryColor ?? "0 84% 60%",
+          secondaryColor: d.secondaryColor ?? "25 95% 53%",
+          bannerEnabled: d.bannerEnabled ?? false,
+          bannerText: d.bannerText ?? "",
+          bannerColor: d.bannerColor ?? "primary",
+          bannerLink: d.bannerLink ?? "",
+          maintenanceMode: d.maintenanceMode ?? false,
+          maintenanceMessage: d.maintenanceMessage ?? "We are performing scheduled maintenance.",
+          maintenanceSubtitle: d.maintenanceSubtitle ?? "We'll be back shortly. Follow our Discord for live updates.",
+          faviconUrl: d.faviconUrl ?? "",
+          logoUrl: d.logoUrl ?? "",
+          tickerText: d.tickerText ?? "",
+        });
+      }
+    } catch { /* ignore */ }
+  }, []);
+
+  const fetchFaqItems = useCallback(async () => {
+    if (!token) return;
+    setFaqLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/faq/all`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setFaqList(await r.json());
+    } finally { setFaqLoading(false); }
+  }, [token]);
+
+  const openFaqForm = (item: FaqItemAdmin | null) => {
+    setFaqError("");
+    if (item) {
+      setFaqEditingId(item.id);
+      setFaqForm({ question: item.question, answer: item.answer, category: item.category, displayOrder: item.displayOrder });
+    } else {
+      setFaqEditingId(null);
+      setFaqForm(BLANK_FAQ_FORM);
+    }
+    setFaqFormOpen(true);
+  };
+
+  const saveFaqItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setFaqSaving(true); setFaqError("");
+    try {
+      const url = faqEditingId ? `${BASE}/api/faq/${faqEditingId}` : `${BASE}/api/faq`;
+      const method = faqEditingId ? "PATCH" : "POST";
+      const r = await fetch(url, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(faqForm) });
+      const d = await r.json();
+      if (!r.ok) { setFaqError(d.error || "Failed to save"); return; }
+      setFaqFormOpen(false);
+      fetchFaqItems();
+    } catch { setFaqError("Network error"); }
+    finally { setFaqSaving(false); }
+  };
+
+  const deleteFaqItem = async (id: number) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/faq/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setFaqDeleteConfirm(null);
+    fetchFaqItems();
+  };
+
+  const fetchCoupons = useCallback(async () => {
+    if (!token) return;
+    setCouponsLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/coupons`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setCouponsList(await r.json());
+    } finally { setCouponsLoading(false); }
+  }, [token]);
+
+  const openCouponForm = (c: CouponAdmin | null) => {
+    setCouponError("");
+    if (c) {
+      setCouponEditingId(c.id);
+      setCouponForm({ code: c.code, type: c.type, value: String(c.value), minOrder: String(c.minOrder), maxUses: String(c.maxUses), expiresAt: c.expiresAt ? c.expiresAt.slice(0, 10) : "" });
+    } else {
+      setCouponEditingId(null);
+      setCouponForm(BLANK_COUPON_FORM);
+    }
+    setCouponFormOpen(true);
+  };
+
+  const saveCoupon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setCouponSaving(true); setCouponError("");
+    try {
+      const url = couponEditingId ? `${BASE}/api/coupons/${couponEditingId}` : `${BASE}/api/coupons`;
+      const method = couponEditingId ? "PATCH" : "POST";
+      const r = await fetch(url, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(couponForm) });
+      const d = await r.json();
+      if (!r.ok) { setCouponError(d.error || "Failed to save"); return; }
+      setCouponFormOpen(false);
+      fetchCoupons();
+    } catch { setCouponError("Network error"); }
+    finally { setCouponSaving(false); }
+  };
+
+  const deleteCoupon = async (id: number) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/coupons/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setCouponDeleteConfirm(null);
+    fetchCoupons();
+  };
+
+  const saveColorTheme = async (primary: string, secondary: string) => {
+    if (!token) return;
+    setColorSaving(true); setColorSuccess("");
+    try {
+      const r = await fetch(`${BASE}/api/settings`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ primaryColor: primary, secondaryColor: secondary }),
+      });
+      if (r.ok) {
+        setSiteForm(f => ({ ...f, primaryColor: primary, secondaryColor: secondary }));
+        let style = document.getElementById("theme-color-vars");
+        if (!style) { style = document.createElement("style"); style.id = "theme-color-vars"; document.head.appendChild(style); }
+        style.textContent = `:root { --primary: ${primary}; --secondary: ${secondary}; --accent: ${secondary}; --ring: ${primary}; }`;
+        setColorSuccess("Color theme applied!");
+        setTimeout(() => setColorSuccess(""), 3000);
+      }
+    } catch { /* ignore */ }
+    finally { setColorSaving(false); }
+  };
+
+  const fetchVoteSites = useCallback(async () => {
+    if (!token) return;
+    setVsLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/vote-sites/all`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setVoteSitesList(await r.json());
+    } finally { setVsLoading(false); }
+  }, [token]);
+
+  const openVsForm = (vs: VoteSiteAdmin | null) => {
+    setVsError("");
+    if (vs) {
+      setVsEditingId(vs.id);
+      setVsForm({ name: vs.name, url: vs.url, icon: vs.icon, description: vs.description, reward: vs.reward, cooldown: vs.cooldown, colorGradient: vs.colorGradient, displayOrder: vs.displayOrder });
+    } else {
+      setVsEditingId(null);
+      setVsForm(BLANK_VS_FORM);
+    }
+    setVsFormOpen(true);
+  };
+
+  const saveVoteSite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setVsSaving(true); setVsError("");
+    try {
+      const url = vsEditingId ? `${BASE}/api/vote-sites/${vsEditingId}` : `${BASE}/api/vote-sites`;
+      const method = vsEditingId ? "PATCH" : "POST";
+      const r = await fetch(url, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(vsForm) });
+      const d = await r.json();
+      if (!r.ok) { setVsError(d.error || "Failed to save"); return; }
+      setVsFormOpen(false);
+      fetchVoteSites();
+    } catch { setVsError("Network error"); }
+    finally { setVsSaving(false); }
+  };
+
+  const deleteVoteSite = async (id: number) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/vote-sites/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setVsDeleteConfirm(null);
+    fetchVoteSites();
+  };
+
+
+  /* ── Staff Applications ─────────────────────────────────── */
+  const fetchStaffApps = useCallback(async () => {
+    if (!token) return;
+    setStaffAppsLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/staff-applications`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setStaffApps(await r.json());
+    } finally { setStaffAppsLoading(false); }
+  }, [token]);
+
+  const fetchStaffAppsStatus = useCallback(async () => {
+    try {
+      const r = await fetch(`${BASE}/api/staff-applications/status`);
+      if (r.ok) { const d = await r.json(); setStaffAppsOpen(d.open); }
+    } catch {}
+  }, []);
+
+  const toggleStaffApps = async (open: boolean) => {
+    if (!token) return;
+    setStaffAppsToggling(true);
+    try {
+      await fetch(`${BASE}/api/staff-applications/toggle`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ open }),
+      });
+      setStaffAppsOpen(open);
+    } finally { setStaffAppsToggling(false); }
+  };
+
+  const updateApp = async (id: number, status: string, notes: string) => {
+    if (!token) return;
+    setAppSaving(true);
+    try {
+      await fetch(`${BASE}/api/staff-applications/${id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status, adminNotes: notes }),
+      });
+      setSelectedApp(null);
+      fetchStaffApps();
+    } finally { setAppSaving(false); }
+  };
+
+  /* ── Ban Appeals ─────────────────────────────────────────── */
+  const fetchBanAppeals = useCallback(async () => {
+    if (!token) return;
+    setBanAppealsLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/ban-appeals`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setBanAppeals(await r.json());
+    } finally { setBanAppealsLoading(false); }
+  }, [token]);
+
+  const fetchBanAppealsStatus = useCallback(async () => {
+    try {
+      const r = await fetch(`${BASE}/api/ban-appeals/status`);
+      if (r.ok) { const d = await r.json(); setBanAppealsOpen(d.open); }
+    } catch {}
+  }, []);
+
+  const toggleBanAppeals = async (open: boolean) => {
+    if (!token) return;
+    setBanAppealsToggling(true);
+    try {
+      await fetch(`${BASE}/api/ban-appeals/toggle`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ open }),
+      });
+      setBanAppealsOpen(open);
+    } finally { setBanAppealsToggling(false); }
+  };
+
+  const updateAppeal = async (id: number, status: string, notes: string) => {
+    if (!token) return;
+    setAppealSaving(true);
+    try {
+      await fetch(`${BASE}/api/ban-appeals/${id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status, adminNotes: notes }),
+      });
+      setSelectedAppeal(null);
+      fetchBanAppeals();
+    } finally { setAppealSaving(false); }
+  };
+
+  /* ── Partners ───────────────────────────────────────────── */
+  const fetchPartners = useCallback(async () => {
+    if (!token) return;
+    setPartnersLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/partners/all`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setPartnersList(await r.json());
+    } finally { setPartnersLoading(false); }
+  }, [token]);
+
+  const fetchPartnerApps = useCallback(async () => {
+    if (!token) return;
+    setPartnerAppsLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/partners/applications`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setPartnerApps(await r.json());
+    } finally { setPartnerAppsLoading(false); }
+  }, [token]);
+
+  const fetchPartnerAppsStatus = useCallback(async () => {
+    try {
+      const r = await fetch(`${BASE}/api/partners/applications/status`);
+      if (r.ok) { const d = await r.json(); setPartnerAppsOpen(d.open); }
+    } catch {}
+  }, []);
+
+  const togglePartnerApps = async (open: boolean) => {
+    if (!token) return;
+    setPartnerAppsToggling(true);
+    try {
+      await fetch(`${BASE}/api/partners/applications/toggle`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ open }),
+      });
+      setPartnerAppsOpen(open);
+    } finally { setPartnerAppsToggling(false); }
+  };
+
+  const openPartnerForm = (p: Partner | null = null) => {
+    setPartnerError("");
+    if (p) {
+      setPartnerEditingId(p.id);
+      setPartnerForm({ name: p.name, platform: p.platform, channelUrl: p.channel_url, subscriberCount: p.subscriber_count, avatarUrl: p.avatar_url, description: p.description, displayOrder: p.display_order });
+    } else {
+      setPartnerEditingId(null);
+      setPartnerForm(BLANK_PARTNER_FORM);
+    }
+    setPartnerFormOpen(true);
+  };
+
+  const savePartner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setPartnerSaving(true); setPartnerError("");
+    try {
+      const url = partnerEditingId ? `${BASE}/api/partners/${partnerEditingId}` : `${BASE}/api/partners`;
+      const r = await fetch(url, {
+        method: partnerEditingId ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(partnerForm),
+      });
+      if (!r.ok) throw new Error("Failed");
+      setPartnerFormOpen(false); fetchPartners();
+    } catch { setPartnerError("Failed to save partner"); }
+    finally { setPartnerSaving(false); }
+  };
+
+  const deletePartner = async (id: number) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/partners/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setPartnerDeleteConfirm(null); fetchPartners();
+  };
+
+  const togglePartnerActive = async (p: Partner) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/partners/${p.id}`, {
+      method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ active: !p.active }),
+    });
+    fetchPartners();
+  };
+
+  const updatePartnerApp = async (id: number, status: string, notes: string) => {
+    if (!token) return;
+    setAppealSaving(true);
+    try {
+      await fetch(`${BASE}/api/partners/applications/${id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status, adminNotes: notes }),
+      });
+      setSelectedPartnerApp(null); fetchPartnerApps();
+    } finally { setAppealSaving(false); }
+  };
+
+  /* ── Form Config ────────────────────────────────────────── */
+  const fetchFormConfig = useCallback(async () => {
+    try {
+      const r = await fetch(`${BASE}/api/staff-applications/form`);
+      if (r.ok) setFormConfig(await r.json());
+    } catch {}
+  }, []);
+
+  const openFormBuilder = () => {
+    if (formConfig) setFormDraft(JSON.parse(JSON.stringify(formConfig)));
+    setFormBuilderOpen(true);
+  };
+
+  const updateDraftField = (id: string, patch: Partial<FormField>) =>
+    setFormDraft(d => d ? { ...d, fields: d.fields.map(f => f.id === id ? { ...f, ...patch } : f) } : d);
+
+  const addCustomField = () =>
+    setFormDraft(d => d ? {
+      ...d,
+      fields: [...d.fields, { id: `custom_${Date.now()}`, label: "New Question", type: "textarea", placeholder: "", required: false, active: true, core: false }]
+    } : d);
+
+  const removeDraftField = (id: string) =>
+    setFormDraft(d => d ? { ...d, fields: d.fields.filter(f => f.id !== id) } : d);
+
+  const saveFormConfig = async () => {
+    if (!token || !formDraft) return;
+    setFormSaving(true);
+    try {
+      const r = await fetch(`${BASE}/api/staff-applications/form`, {
+        method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(formDraft),
+      });
+      if (r.ok) {
+        setFormConfig(formDraft);
+        setFormBuilderOpen(false);
+      }
+    } finally { setFormSaving(false); }
+  };
+
+  /* ── Rules ──────────────────────────────────────────────── */
+  const fetchRules = useCallback(async () => {
+    if (!token) return;
+    setRulesLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/rules/all`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setRulesList(await r.json());
+    } finally { setRulesLoading(false); }
+  }, [token]);
+
+  const openRuleForm = (rule?: RuleAdmin) => {
+    if (rule) {
+      setRuleEditingId(rule.id);
+      setRuleForm({ category: rule.category, rule: rule.rule, displayOrder: rule.display_order });
+    } else {
+      setRuleEditingId(null);
+      setRuleForm({ category: "General", rule: "", displayOrder: 0 });
+    }
+    setRuleError("");
+    setRuleFormOpen(true);
+  };
+
+  const saveRule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setRuleSaving(true); setRuleError("");
+    try {
+      const url = ruleEditingId ? `${BASE}/api/rules/${ruleEditingId}` : `${BASE}/api/rules`;
+      const method = ruleEditingId ? "PATCH" : "POST";
+      const r = await fetch(url, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(ruleForm) });
+      const d = await r.json();
+      if (!r.ok) { setRuleError(d.error || "Failed"); return; }
+      setRuleFormOpen(false);
+      fetchRules();
+    } catch { setRuleError("Network error"); }
+    finally { setRuleSaving(false); }
+  };
+
+  const deleteRule = async (id: number) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/rules/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setRuleDeleteConfirm(null);
+    fetchRules();
+  };
+
+  const toggleRuleActive = async (rule: RuleAdmin) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/rules/${rule.id}`, {
+      method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ active: !rule.active }),
+    });
+    fetchRules();
+  };
+
+  const saveSiteSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSiteError(""); setSiteSuccess(""); setSiteLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/settings`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(siteForm),
+      });
+      const d = await r.json();
+      if (!r.ok) { setSiteError(d.error || "Failed to save"); return; }
+      setSiteSuccess("Settings saved! Reload the page for all visitors to see the changes.");
+    } catch { setSiteError("Network error"); }
+    finally { setSiteLoading(false); }
+  };
+
+  const updateMyAvatar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAvatarError(""); setAvatarSuccess("");
+    setAvatarLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/admin/users/${admin?.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ avatarUrl: avatarForm.trim() || null }),
+      });
+      const d = await r.json();
+      if (!r.ok) { setAvatarError(d.error || "Failed to update"); return; }
+      setAvatarSuccess("Profile photo updated!");
+      setStaffList(prev => prev.map(s => s.id === admin?.id ? { ...s, avatarUrl: d.avatarUrl } : s));
+    } catch { setAvatarError("Network error"); }
+    finally { setAvatarLoading(false); }
+  };
+
+  /* ── Login Screen ────────────────────────────────────────── */
+  if (!token || !admin) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-4">
+        <motion.div
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="w-full max-w-sm"
+        >
+          <div className="text-center mb-8">
+            <div className="w-16 h-16 rounded-2xl bg-primary/15 border border-primary/30 flex items-center justify-center mx-auto mb-4">
+              <Shield className="w-8 h-8 text-primary" />
+            </div>
+            <h1 className="font-display font-black text-white text-2xl uppercase tracking-wider">Admin Panel</h1>
+            <p className="text-sm text-muted-foreground font-sans mt-1">Server Admin Access</p>
+          </div>
+
+          <form onSubmit={login} className="bg-card border border-border/50 rounded-2xl p-6 space-y-4">
+            <div>
+              <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Username</label>
+              <input
+                type="text" required value={loginForm.username}
+                onChange={e => setLoginForm(f => ({ ...f, username: e.target.value }))}
+                placeholder="AdminUsername"
+                className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Password</label>
+              <div className="relative">
+                <input
+                  type={showLoginPw ? "text" : "password"} required value={loginForm.password}
+                  onChange={e => setLoginForm(f => ({ ...f, password: e.target.value }))}
+                  placeholder="••••••••"
+                  className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 pr-10 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
+                />
+                <button type="button" onClick={() => setShowLoginPw(v => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-white">
+                  {showLoginPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+            {loginError && <p className="text-red-400 text-sm font-sans">{loginError}</p>}
+            <button type="submit" disabled={loginLoading}
+              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
+              {loginLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />}
+              Sign In
+            </button>
+          </form>
+          <p className="text-center mt-4 text-xs text-muted-foreground font-sans">
+            <a href="/" className="hover:text-white transition-colors">← Back to site</a>
+          </p>
+        </motion.div>
+      </div>
+    );
+  }
+
+  /* ── Admin Layout ────────────────────────────────────────── */
+  const visibleTabs = TABS.filter(t => !t.ownerOnly || isOwner);
+
+  return (
+    <div className="min-h-screen bg-background text-foreground flex">
+      {/* Sidebar */}
+      <aside className="hidden md:flex w-56 flex-col fixed inset-y-0 left-0 bg-[#0c0c0c] border-r border-border/40 z-40">
+        {/* Logo */}
+        <div className="px-4 py-5 border-b border-border/30">
+          <div className="flex items-center gap-2.5">
+            <img src={`${import.meta.env.BASE_URL}images/nexcore-logo.webp`} className="w-8 h-8 object-contain" />
+            <div>
+              <div className="text-white font-pixel text-xs tracking-wider">{serverName}</div>
+              <div className="text-primary text-[10px] font-heading uppercase tracking-widest">Admin Panel</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Nav */}
+        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+          {visibleTabs.map(t => (
+            <button
+              key={t.id}
+              onClick={() => setActiveTab(t.id)}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-heading font-bold uppercase tracking-wider transition-all ${
+                activeTab === t.id
+                  ? "bg-primary/15 text-primary border border-primary/25"
+                  : "text-muted-foreground hover:text-white hover:bg-white/5"
+              }`}
+            >
+              {t.icon} {t.label}
+              {activeTab === t.id && <ChevronRight className="w-3.5 h-3.5 ml-auto" />}
+            </button>
+          ))}
+        </nav>
+
+        {/* User */}
+        <div className="p-3 border-t border-border/30">
+          <div className="flex items-center gap-2.5 px-3 py-2 mb-2">
+            <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border text-xs ${roleColors[admin.role] ?? roleColors.staff}`}>
+              {admin.role === "owner" || admin.role === "co-owner" ? <Crown className="w-3.5 h-3.5" /> : <User className="w-3.5 h-3.5" />}
+            </div>
+            <div className="min-w-0">
+              <div className="text-white text-xs font-heading font-bold truncate">{admin.username}</div>
+              <div className="text-muted-foreground text-[10px] font-sans capitalize">{admin.role}</div>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <a href="/" className="flex-1 text-center px-3 py-2 rounded-lg text-xs font-heading text-muted-foreground hover:text-white hover:bg-white/5 transition-colors">← Site</a>
+            <button onClick={logout} className="flex-1 flex items-center justify-center gap-1 px-3 py-2 rounded-lg text-xs font-heading text-red-400 hover:bg-red-500/10 transition-colors">
+              <LogOut className="w-3 h-3" /> Out
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Mobile header */}
+      <div className="md:hidden fixed top-0 left-0 right-0 z-50 bg-[#0c0c0c] border-b border-border/40 px-4 py-3 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Shield className="w-5 h-5 text-primary" />
+          <span className="text-white font-display font-bold text-sm uppercase">Admin</span>
+        </div>
+        <div className="flex gap-1 overflow-x-auto">
+          {visibleTabs.map(t => (
+            <button
+              key={t.id}
+              onClick={() => setActiveTab(t.id)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase transition-all shrink-0 ${
+                activeTab === t.id ? "bg-primary/20 text-primary" : "text-muted-foreground"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Main content */}
+      <main className="flex-1 md:ml-56 pt-[60px] md:pt-0">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
+
+          {/* ── Dashboard ─────────────────────────────────── */}
+          {activeTab === "dashboard" && (
+            <div>
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Dashboard</h1>
+                  <p className="text-muted-foreground text-sm font-sans">Overview of your server</p>
+                </div>
+                <button onClick={fetchStats} disabled={statsLoading}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl border border-border/50 text-muted-foreground hover:text-white text-sm font-heading uppercase tracking-wider transition-colors">
+                  <RefreshCw className={`w-4 h-4 ${statsLoading ? "animate-spin" : ""}`} /> Refresh
+                </button>
+              </div>
+
+              {statsLoading && !stats ? (
+                <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 text-primary animate-spin" /></div>
+              ) : stats ? (
+                <>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+                    <StatCard label="Registered Players" value={stats.totalPlayers} icon={<Users className="w-5 h-5" />} color="text-sky-400 bg-sky-400/10 border-sky-400/25" />
+                    <StatCard label="Total Orders" value={stats.totalOrders} icon={<ShoppingCart className="w-5 h-5" />} color="text-primary bg-primary/10 border-primary/25" />
+                    <StatCard label="Announcements" value={stats.totalAnnouncements} icon={<Megaphone className="w-5 h-5" />} color="text-purple-400 bg-purple-400/10 border-purple-400/25" />
+                    <StatCard label="Staff Members" value={stats.totalStaff} icon={<Shield className="w-5 h-5" />} color="text-yellow-400 bg-yellow-400/10 border-yellow-400/25" />
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                    {/* Orders by status */}
+                    <div className="bg-card border border-border/40 rounded-2xl p-5">
+                      <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
+                        <TrendingUp className="w-4 h-4 text-primary" /> Orders by Status
+                      </h3>
+                      <div className="space-y-3">
+                        {Object.entries(stats.ordersByStatus).map(([status, count]) => {
+                          const s = orderStatusCfg[status];
+                          const pct = stats.totalOrders > 0 ? Math.round((count / stats.totalOrders) * 100) : 0;
+                          return (
+                            <div key={status}>
+                              <div className="flex items-center justify-between mb-1">
+                                <span className={`flex items-center gap-1.5 text-xs font-heading font-bold uppercase ${s?.color?.split(" ")[0] ?? "text-white"}`}>
+                                  {s?.icon} {s?.label}
+                                </span>
+                                <span className="text-white font-bold text-sm">{count}</span>
+                              </div>
+                              <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
+                                <motion.div
+                                  initial={{ width: 0 }}
+                                  animate={{ width: `${pct}%` }}
+                                  className={`h-full rounded-full ${
+                                    status === "completed" ? "bg-green-400" :
+                                    status === "confirmed" ? "bg-blue-400" :
+                                    status === "pending" ? "bg-amber-400" : "bg-red-400"
+                                  }`}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Recent players */}
+                    <div className="bg-card border border-border/40 rounded-2xl p-5">
+                      <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
+                        <UserCheck className="w-4 h-4 text-sky-400" /> Recent Registrations
+                      </h3>
+                      {stats.recentPlayers.length === 0 ? (
+                        <p className="text-muted-foreground text-sm font-sans">No players yet</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {stats.recentPlayers.map(p => (
+                            <div key={p.id} className="flex items-center justify-between py-1.5 border-b border-border/20 last:border-0">
+                              <div>
+                                <div className="text-white text-sm font-heading font-bold">{p.username}</div>
+                                <div className="text-muted-foreground text-xs font-sans">⛏️ {p.minecraftUsername}</div>
+                              </div>
+                              <div className="text-xs text-muted-foreground font-sans">
+                                {new Date(p.createdAt).toLocaleDateString()}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Recent orders */}
+                  {stats.recentOrders.length > 0 && (
+                    <div className="bg-card border border-border/40 rounded-2xl p-5">
+                      <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
+                        <Package className="w-4 h-4 text-primary" /> Recent Orders
+                      </h3>
+                      <div className="space-y-2">
+                        {stats.recentOrders.map(o => {
+                          const s = orderStatusCfg[o.status] ?? orderStatusCfg.pending;
+                          return (
+                            <div key={o.id} className="flex items-center justify-between py-2 border-b border-border/20 last:border-0">
+                              <div>
+                                <div className="text-white text-sm font-heading font-bold">{o.itemName}</div>
+                                <div className="text-muted-foreground text-xs font-sans">⛏️ {o.minecraftUsername} · {o.gamemode}</div>
+                              </div>
+                              <div className="flex items-center gap-3">
+                                <span className="text-primary font-bold text-sm font-display">$ {o.price}</span>
+                                <span className={`flex items-center gap-1 px-2 py-0.5 rounded-lg border text-xs font-heading font-bold ${s.color}`}>
+                                  {s.icon} {s.label}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="text-center py-20 text-muted-foreground">
+                  <button onClick={fetchStats} className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary/10 text-primary border border-primary/25 font-heading font-bold uppercase text-sm mx-auto">
+                    <RefreshCw className="w-4 h-4" /> Load Stats
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Announcements ─────────────────────────────── */}
+          {activeTab === "announcements" && (
+            <div>
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Announcements</h1>
+                  <p className="text-muted-foreground text-sm font-sans">{announcements.length} total · {announcements.filter(a => a.pinned).length} pinned</p>
+                </div>
+                {isOwner && (
+                  <button onClick={openCreate}
+                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white shadow-[0_0_15px_rgba(220,38,38,0.3)] hover:scale-105 transition-all">
+                    <Plus className="w-4 h-4" /> New
+                  </button>
+                )}
+              </div>
+
+              {annLoading ? (
+                <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 text-primary animate-spin" /></div>
+              ) : announcements.length === 0 ? (
+                <div className="text-center py-20 text-muted-foreground">No announcements yet.</div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {announcements.map((a, i) => {
+                    const tColor = typeColors[a.type as AnnouncementType] ?? typeColors.announcement;
+                    return (
+                      <motion.div key={a.id} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.04 }}
+                        className={`bg-card border rounded-xl p-4 flex items-start gap-4 hover:border-white/15 transition-all ${a.pinned ? "border-primary/30" : "border-border/40"}`}>
+                        <span className={`mt-0.5 px-2.5 py-1 rounded-full text-xs font-heading font-bold border ${tColor} uppercase tracking-wider shrink-0`}>{a.type}</span>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="font-heading font-bold text-white truncate">{a.title}</h3>
+                            {a.pinned && <Pin className="w-3.5 h-3.5 text-primary shrink-0" />}
+                          </div>
+                          <p className="text-muted-foreground text-sm font-sans line-clamp-1 mt-0.5">{a.body}</p>
+                          <div className="flex items-center gap-3 mt-1.5 text-xs text-muted-foreground font-sans">
+                            <span>By <strong className="text-white">{a.authorName}</strong> ({a.authorRole})</span>
+                            <span>{new Date(a.createdAt).toLocaleDateString()}</span>
+                          </div>
+                        </div>
+                        {isOwner && (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button onClick={() => togglePin(a)} className={`p-1.5 rounded-lg transition-colors ${a.pinned ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-white hover:bg-white/5"}`}>
+                              {a.pinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
+                            </button>
+                            <button onClick={() => openEdit(a)} className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors">
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            {deleteConfirm === a.id ? (
+                              <div className="flex gap-1">
+                                <button onClick={() => deleteAnnouncement(a.id)} className="p-1.5 rounded-lg text-red-400 hover:bg-red-400/10"><Check className="w-4 h-4" /></button>
+                                <button onClick={() => setDeleteConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5"><X className="w-4 h-4" /></button>
+                              </div>
+                            ) : (
+                              <button onClick={() => setDeleteConfirm(a.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-400/10 transition-colors">
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Orders ────────────────────────────────────── */}
+          {activeTab === "orders" && (
+            <div>
+              <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Orders</h1>
+                  <p className="text-muted-foreground text-sm font-sans">{orders.length} total</p>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {(["all", ...ORDER_STATUSES] as string[]).map(s => {
+                    const cfg = s === "all" ? null : orderStatusCfg[s];
+                    return (
+                      <button key={s} onClick={() => setOrderFilter(orderFilter === s ? "all" : s)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider border transition-all ${
+                          orderFilter === s ? (cfg?.color ?? "text-white bg-white/10 border-white/20") : "border-white/10 text-muted-foreground hover:text-white"
+                        }`}>
+                        {s}
+                      </button>
+                    );
+                  })}
+                  <button onClick={fetchOrders} disabled={ordersLoading}
+                    className="px-3 py-1.5 rounded-lg border border-white/10 text-muted-foreground hover:text-white text-xs font-heading uppercase transition-colors">
+                    <RefreshCw className={`w-3.5 h-3.5 ${ordersLoading ? "animate-spin" : ""}`} />
+                  </button>
+                </div>
+              </div>
+
+              {ordersLoading ? (
+                <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 text-primary animate-spin" /></div>
+              ) : orders.filter(o => orderFilter === "all" || o.status === orderFilter).length === 0 ? (
+                <div className="text-center py-20 text-muted-foreground">No orders found.</div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {orders.filter(o => orderFilter === "all" || o.status === orderFilter).map((order, i) => {
+                    const s = orderStatusCfg[order.status] ?? orderStatusCfg.pending;
+                    return (
+                      <motion.div key={order.id} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.04 }}
+                        className="bg-card border border-border/40 rounded-xl p-4">
+                        <div className="flex items-start gap-3 flex-wrap">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap mb-1">
+                              <span className={`flex items-center gap-1 px-2 py-0.5 rounded-lg border text-xs font-heading font-bold ${s.color}`}>{s.icon} {s.label}</span>
+                              <h3 className="font-heading font-bold text-white">{order.itemName}</h3>
+                              <span className="text-xs text-muted-foreground capitalize">· {order.gamemode}</span>
+                            </div>
+                            <div className="flex items-center gap-3 text-xs text-muted-foreground font-sans flex-wrap">
+                              <span>👤 <strong className="text-white">{order.playerUsername}</strong></span>
+                              <span>⛏️ <strong className="text-white">{order.minecraftUsername}</strong></span>
+                              <span className="text-primary font-bold">$ {order.price}</span>
+                              <span>#{order.id} · {new Date(order.createdAt).toLocaleString()}</span>
+                            </div>
+                            {order.notes && (
+                              <div className="mt-1.5 text-xs text-muted-foreground bg-white/5 rounded-lg px-2 py-1 font-sans inline-block">📝 {order.notes}</div>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 flex-wrap shrink-0">
+                            <input
+                              type="text" placeholder="Add note..."
+                              value={orderNotes[order.id] ?? ""}
+                              onChange={e => setOrderNotes(n => ({ ...n, [order.id]: e.target.value }))}
+                              className="bg-background border border-border/50 rounded-lg px-3 py-1.5 text-white text-xs font-sans w-28 focus:outline-none focus:border-primary/60"
+                            />
+                            {ORDER_STATUSES.map(st => (
+                              <button key={st} onClick={() => updateOrderStatus(order.id, st)} disabled={order.status === st}
+                                className={`px-2.5 py-1 rounded-lg text-xs font-heading font-bold uppercase border transition-all disabled:opacity-30 ${orderStatusCfg[st].color}`}>
+                                {st}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Players ───────────────────────────────────── */}
+          {activeTab === "players" && (
+            <div>
+              {/* Header */}
+              <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Players</h1>
+                  <p className="text-muted-foreground text-sm font-sans">
+                    {players.length} registered · {players.filter(p => p.suspended).length} suspended
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text" placeholder="Search players..." value={playerSearch}
+                    onChange={e => setPlayerSearch(e.target.value)}
+                    className="bg-background border border-border/50 rounded-xl px-4 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60 w-44"
+                  />
+                  <button onClick={fetchPlayers} disabled={playersLoading}
+                    className="px-3 py-2 rounded-xl border border-white/10 text-muted-foreground hover:text-white transition-colors">
+                    <RefreshCw className={`w-4 h-4 ${playersLoading ? "animate-spin" : ""}`} />
+                  </button>
+                </div>
+              </div>
+
+              <div className={`flex gap-4 ${selectedPlayer ? "items-start" : ""}`}>
+                {/* Player list */}
+                <div className={`${selectedPlayer ? "hidden md:block md:w-2/5 lg:w-1/3" : "w-full"} bg-card border border-border/40 rounded-2xl overflow-hidden`}>
+                  <div className="grid grid-cols-[1fr_auto] gap-2 px-4 py-3 border-b border-border/30 text-xs font-heading uppercase tracking-wider text-muted-foreground">
+                    <span>Player</span><span>Status</span>
+                  </div>
+                  {playersLoading ? (
+                    <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 text-primary animate-spin" /></div>
+                  ) : (
+                    <>
+                      {players
+                        .filter(p => !playerSearch || p.username.toLowerCase().includes(playerSearch.toLowerCase()) || p.minecraftUsername.toLowerCase().includes(playerSearch.toLowerCase()))
+                        .map((p, i) => (
+                          <motion.button key={p.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: i * 0.02 }}
+                            onClick={() => openPlayerPanel(p)}
+                            className={`w-full grid grid-cols-[1fr_auto] gap-2 px-4 py-3 items-center border-b border-border/20 last:border-0 transition-colors text-left ${selectedPlayer?.id === p.id ? "bg-primary/10 border-l-2 border-l-primary" : "hover:bg-white/3"}`}>
+                            <div>
+                              <div className="font-heading font-bold text-white text-sm">{p.username}</div>
+                              <div className="text-xs text-muted-foreground font-sans">⛏ {p.minecraftUsername}</div>
+                            </div>
+                            <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${p.suspended ? "text-red-400 bg-red-400/10 border-red-400/30" : "text-green-400 bg-green-400/10 border-green-400/30"}`}>
+                              {p.suspended ? "Banned" : "Active"}
+                            </span>
+                          </motion.button>
+                        ))}
+                      {players.filter(p => !playerSearch || p.username.toLowerCase().includes(playerSearch.toLowerCase()) || p.minecraftUsername.toLowerCase().includes(playerSearch.toLowerCase())).length === 0 && (
+                        <div className="px-5 py-10 text-center text-muted-foreground text-sm">No players found.</div>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {/* Player detail panel */}
+                <AnimatePresence>
+                  {selectedPlayer && (
+                    <motion.div
+                      key={selectedPlayer.id}
+                      initial={{ opacity: 0, x: 20 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: 20 }}
+                      className="flex-1 bg-card border border-border/40 rounded-2xl overflow-hidden"
+                    >
+                      {/* Panel header */}
+                      <div className="flex items-center justify-between px-5 py-4 border-b border-border/30">
+                        <div className="flex items-center gap-3">
+                          <button onClick={closePlayerPanel} className="md:hidden p-1.5 rounded-lg text-muted-foreground hover:text-white transition-colors">
+                            <ChevronLeft className="w-4 h-4" />
+                          </button>
+                          <div>
+                            <div className="font-display font-black text-white">{selectedPlayer.username}</div>
+                            <div className="text-xs text-muted-foreground font-sans">⛏ {selectedPlayer.minecraftUsername}</div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 flex-wrap justify-end">
+                          {(() => {
+                            const roleCfg: Record<string, string> = {
+                              owner: "text-amber-400 bg-amber-400/10 border-amber-400/30",
+                              admin: "text-purple-400 bg-purple-400/10 border-purple-400/30",
+                              mod: "text-blue-400 bg-blue-400/10 border-blue-400/30",
+                              player: "text-muted-foreground bg-white/5 border-white/10",
+                            };
+                            const cls = roleCfg[selectedPlayer.role ?? "player"] ?? roleCfg.player;
+                            return <span className={`text-xs font-heading font-bold px-2.5 py-1 rounded-full border uppercase ${cls}`}>{selectedPlayer.role ?? "player"}</span>;
+                          })()}
+                          <span className={`text-xs font-heading font-bold px-2.5 py-1 rounded-full border ${selectedPlayer.suspended ? "text-red-400 bg-red-400/10 border-red-400/30" : "text-green-400 bg-green-400/10 border-green-400/30"}`}>
+                            {selectedPlayer.suspended ? "Suspended" : "Active"}
+                          </span>
+                          <button onClick={closePlayerPanel} className="hidden md:flex p-1.5 rounded-lg text-muted-foreground hover:text-white transition-colors">
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Info */}
+                      <div className="px-5 py-4 border-b border-border/20 grid grid-cols-2 gap-3 text-sm">
+                        <div>
+                          <div className="text-xs text-muted-foreground font-heading uppercase tracking-wider mb-1">Email</div>
+                          <div className="text-white font-sans">{selectedPlayer.email || <span className="text-muted-foreground italic">Not set</span>}</div>
+                        </div>
+                        <div>
+                          <div className="text-xs text-muted-foreground font-heading uppercase tracking-wider mb-1">Joined</div>
+                          <div className="text-white font-sans">{new Date(selectedPlayer.createdAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}</div>
+                        </div>
+                        <div>
+                          <div className="text-xs text-muted-foreground font-heading uppercase tracking-wider mb-1">Player ID</div>
+                          <div className="text-white font-sans font-mono">#{selectedPlayer.id}</div>
+                        </div>
+                      </div>
+
+                      {/* Success message */}
+                      {playerActionSuccess && !playerAction && (
+                        <div className="mx-5 mt-4 px-4 py-2.5 rounded-xl bg-green-500/10 border border-green-500/30 text-green-400 text-sm font-sans flex items-center gap-2">
+                          <Check className="w-4 h-4 shrink-0" /> {playerActionSuccess}
+                        </div>
+                      )}
+
+                      {/* Action buttons */}
+                      {!playerAction && (
+                        <div className="p-5 flex flex-col gap-2">
+                          <button onClick={() => { setPlayerAction("role"); setPlayerRoleDraft(selectedPlayer.role ?? "player"); setPlayerActionError(""); setPlayerActionSuccess(""); }}
+                            className="flex items-center gap-3 px-4 py-3 rounded-xl border border-purple-500/30 hover:bg-purple-500/5 text-purple-400 transition-colors text-sm font-heading font-bold text-left">
+                            <Shield className="w-4 h-4" /> Manage Role
+                            <ChevronRight className="w-4 h-4 ml-auto opacity-50" />
+                          </button>
+                          <button onClick={() => { setPlayerAction("edit"); setPlayerActionError(""); setPlayerActionSuccess(""); }}
+                            className="flex items-center gap-3 px-4 py-3 rounded-xl border border-white/10 hover:bg-white/5 text-white transition-colors text-sm font-heading font-bold text-left">
+                            <Edit2 className="w-4 h-4 text-blue-400" /> Edit Player Info
+                            <ChevronRight className="w-4 h-4 text-muted-foreground ml-auto" />
+                          </button>
+                          <button onClick={() => { setPlayerAction("resetpw"); setPlayerActionError(""); setPlayerActionSuccess(""); }}
+                            className="flex items-center gap-3 px-4 py-3 rounded-xl border border-white/10 hover:bg-white/5 text-white transition-colors text-sm font-heading font-bold text-left">
+                            <KeySquare className="w-4 h-4 text-yellow-400" /> Reset Password
+                            <ChevronRight className="w-4 h-4 text-muted-foreground ml-auto" />
+                          </button>
+                          <button onClick={() => suspendPlayer(selectedPlayer)}
+                            className={`flex items-center gap-3 px-4 py-3 rounded-xl border transition-colors text-sm font-heading font-bold text-left ${selectedPlayer.suspended ? "border-green-500/30 hover:bg-green-500/5 text-green-400" : "border-amber-500/30 hover:bg-amber-500/5 text-amber-400"}`}>
+                            <Ban className="w-4 h-4" />
+                            {selectedPlayer.suspended ? "Unsuspend Account" : "Suspend Account"}
+                          </button>
+                          <button onClick={() => { setPlayerAction("delete"); setPlayerActionError(""); setPlayerActionSuccess(""); }}
+                            className="flex items-center gap-3 px-4 py-3 rounded-xl border border-red-500/30 hover:bg-red-500/5 text-red-400 transition-colors text-sm font-heading font-bold text-left">
+                            <Trash2 className="w-4 h-4" /> Delete Account
+                            <ChevronRight className="w-4 h-4 ml-auto" />
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Manage Role Form */}
+                      {playerAction === "role" && (
+                        <div className="p-5 flex flex-col gap-3">
+                          <div className="flex items-center gap-2 mb-1">
+                            <button type="button" onClick={() => setPlayerAction(null)} className="p-1.5 rounded-lg text-muted-foreground hover:text-white transition-colors"><ChevronLeft className="w-4 h-4" /></button>
+                            <span className="font-heading font-bold text-white">Manage Role</span>
+                          </div>
+                          <p className="text-xs text-muted-foreground font-sans">Players with <strong className="text-purple-400">Admin</strong> or <strong className="text-amber-400">Owner</strong> role can access the admin panel when they log in.</p>
+                          <div className="grid grid-cols-2 gap-2">
+                            {(["player", "mod", "admin", "owner"] as const).map(r => {
+                              const roleCfg: Record<string, { label: string; cls: string; desc: string }> = {
+                                player: { label: "Player", cls: "border-white/20 text-muted-foreground", desc: "Default role" },
+                                mod: { label: "Mod", cls: "border-blue-500/40 text-blue-400", desc: "Moderator" },
+                                admin: { label: "Admin", cls: "border-purple-500/40 text-purple-400", desc: "Admin panel access" },
+                                owner: { label: "Owner", cls: "border-amber-500/40 text-amber-400", desc: "Full access" },
+                              };
+                              const cfg = roleCfg[r];
+                              const selected = playerRoleDraft === r;
+                              return (
+                                <button key={r} type="button" onClick={() => setPlayerRoleDraft(r)}
+                                  className={`flex flex-col items-start px-4 py-3 rounded-xl border-2 transition-all text-left ${selected ? `${cfg.cls} bg-white/5` : "border-transparent bg-white/3 hover:bg-white/5"}`}>
+                                  <span className={`font-heading font-bold text-sm uppercase ${selected ? cfg.cls.split(" ")[1] : "text-white"}`}>{cfg.label}</span>
+                                  <span className="text-xs text-muted-foreground font-sans">{cfg.desc}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {playerActionError && <p className="text-red-400 text-sm font-sans">{playerActionError}</p>}
+                          <div className="flex gap-2">
+                            <button type="button" onClick={() => setPlayerAction(null)} className="flex-1 px-4 py-2.5 rounded-xl border border-white/10 text-muted-foreground font-heading font-bold text-sm hover:bg-white/5 transition-colors">Cancel</button>
+                            <button type="button" onClick={savePlayerRole} disabled={playerActionLoading || playerRoleDraft === (selectedPlayer?.role ?? "player")}
+                              className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-purple-500/20 border border-purple-500/40 text-purple-400 font-heading font-bold text-sm hover:bg-purple-500/30 transition-colors disabled:opacity-50">
+                              {playerActionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save Role
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Edit Info Form */}
+                      {playerAction === "edit" && (
+                        <form onSubmit={savePlayerEdit} className="p-5 flex flex-col gap-3">
+                          <div className="flex items-center gap-2 mb-1">
+                            <button type="button" onClick={() => setPlayerAction(null)} className="p-1.5 rounded-lg text-muted-foreground hover:text-white transition-colors"><ChevronLeft className="w-4 h-4" /></button>
+                            <span className="font-heading font-bold text-white">Edit Player Info</span>
+                          </div>
+                          <div>
+                            <label className="text-xs text-muted-foreground font-heading uppercase tracking-wider block mb-1">Minecraft Username</label>
+                            <input value={editPlayerForm.minecraftUsername} onChange={e => setEditPlayerForm(f => ({ ...f, minecraftUsername: e.target.value }))}
+                              className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                          </div>
+                          <div>
+                            <label className="text-xs text-muted-foreground font-heading uppercase tracking-wider block mb-1">Email (optional)</label>
+                            <input value={editPlayerForm.email} onChange={e => setEditPlayerForm(f => ({ ...f, email: e.target.value }))}
+                              type="email"
+                              className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                          </div>
+                          {playerActionError && <p className="text-red-400 text-sm font-sans">{playerActionError}</p>}
+                          <button type="submit" disabled={playerActionLoading}
+                            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-500/20 border border-blue-500/30 text-blue-400 font-heading font-bold text-sm hover:bg-blue-500/30 transition-colors">
+                            {playerActionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save Changes
+                          </button>
+                        </form>
+                      )}
+
+                      {/* Reset Password Form */}
+                      {playerAction === "resetpw" && (
+                        <form onSubmit={savePlayerResetPw} className="p-5 flex flex-col gap-3">
+                          <div className="flex items-center gap-2 mb-1">
+                            <button type="button" onClick={() => setPlayerAction(null)} className="p-1.5 rounded-lg text-muted-foreground hover:text-white transition-colors"><ChevronLeft className="w-4 h-4" /></button>
+                            <span className="font-heading font-bold text-white">Reset Password</span>
+                          </div>
+                          <div>
+                            <label className="text-xs text-muted-foreground font-heading uppercase tracking-wider block mb-1">New Password</label>
+                            <input value={resetPwForm.newPassword} onChange={e => setResetPwForm(f => ({ ...f, newPassword: e.target.value }))}
+                              type="password" placeholder="Min. 6 characters"
+                              className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                          </div>
+                          <div>
+                            <label className="text-xs text-muted-foreground font-heading uppercase tracking-wider block mb-1">Confirm Password</label>
+                            <input value={resetPwForm.confirm} onChange={e => setResetPwForm(f => ({ ...f, confirm: e.target.value }))}
+                              type="password"
+                              className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                          </div>
+                          {playerActionError && <p className="text-red-400 text-sm font-sans">{playerActionError}</p>}
+                          <button type="submit" disabled={playerActionLoading}
+                            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-yellow-500/20 border border-yellow-500/30 text-yellow-400 font-heading font-bold text-sm hover:bg-yellow-500/30 transition-colors">
+                            {playerActionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeySquare className="w-4 h-4" />} Reset Password
+                          </button>
+                        </form>
+                      )}
+
+                      {/* Delete Confirm */}
+                      {playerAction === "delete" && (
+                        <div className="p-5 flex flex-col gap-3">
+                          <div className="flex items-center gap-2 mb-1">
+                            <button type="button" onClick={() => setPlayerAction(null)} className="p-1.5 rounded-lg text-muted-foreground hover:text-white transition-colors"><ChevronLeft className="w-4 h-4" /></button>
+                            <span className="font-heading font-bold text-white">Delete Account</span>
+                          </div>
+                          <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30">
+                            <div className="flex items-start gap-3">
+                              <AlertTriangle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+                              <div>
+                                <p className="text-red-400 font-heading font-bold text-sm">This cannot be undone!</p>
+                                <p className="text-muted-foreground text-xs font-sans mt-1">The account <strong className="text-white">{selectedPlayer.username}</strong> and all their data will be permanently deleted.</p>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex gap-2">
+                            <button onClick={() => setPlayerAction(null)} className="flex-1 px-4 py-2.5 rounded-xl border border-white/10 text-muted-foreground font-heading font-bold text-sm hover:bg-white/5 transition-colors">
+                              Cancel
+                            </button>
+                            <button onClick={deletePlayer} disabled={playerActionLoading}
+                              className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-400 font-heading font-bold text-sm hover:bg-red-500/30 transition-colors">
+                              {playerActionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />} Delete
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </div>
+          )}
+
+          {/* ── FAQ ───────────────────────────────────────── */}
+          {activeTab === "faq" && isOwner && (
+            <div>
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">FAQ Manager</h1>
+                  <p className="text-muted-foreground text-sm font-sans">{faqList.length} questions</p>
+                </div>
+                <button onClick={() => openFaqForm(null)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl bg-primary/20 border border-primary/40 text-primary font-heading font-bold text-sm hover:bg-primary/30 transition-all">
+                  <Plus className="w-4 h-4" /> Add Question
+                </button>
+              </div>
+              {faqLoading ? (
+                <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
+              ) : faqList.length === 0 ? (
+                <div className="text-center py-12 text-muted-foreground font-heading">No FAQ items yet. Add one above.</div>
+              ) : (
+                <div className="space-y-3">
+                  {faqList.map(item => (
+                    <div key={item.id} className="bg-card border border-border/40 rounded-2xl p-5 flex items-start justify-between gap-4">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          <HelpCircle className="w-4 h-4 text-primary shrink-0" />
+                          <span className="font-display font-bold text-white text-sm truncate">{item.question}</span>
+                          <span className="text-xs font-heading text-muted-foreground bg-muted/30 border border-border/30 rounded px-2 py-0.5 shrink-0">{item.category}</span>
+                          {!item.active && <span className="text-xs font-heading text-red-400 bg-red-500/10 border border-red-500/30 rounded px-2 py-0.5">Inactive</span>}
+                        </div>
+                        <p className="text-xs text-muted-foreground font-sans pl-6 line-clamp-2">{item.answer}</p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button onClick={() => openFaqForm(item)} className="p-2 rounded-xl bg-muted/30 hover:bg-muted/60 text-muted-foreground hover:text-white transition-all"><Edit3 className="w-4 h-4" /></button>
+                        <button onClick={() => setFaqDeleteConfirm(item.id)} className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 transition-all"><Trash2 className="w-4 h-4" /></button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {/* FAQ Form Modal */}
+              <AnimatePresence>
+                {faqFormOpen && (
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+                    onClick={e => { if (e.target === e.currentTarget) setFaqFormOpen(false); }}>
+                    <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
+                      className="bg-card border border-border/40 rounded-2xl p-6 w-full max-w-lg">
+                      <div className="flex items-center justify-between mb-5">
+                        <h2 className="font-display font-black text-white text-lg uppercase">{faqEditingId ? "Edit Question" : "Add Question"}</h2>
+                        <button onClick={() => setFaqFormOpen(false)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+                      </div>
+                      <form onSubmit={saveFaqItem} className="space-y-4">
+                        <div>
+                          <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Question</label>
+                          <input required value={faqForm.question} onChange={e => setFaqForm(f => ({ ...f, question: e.target.value }))}
+                            className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Answer</label>
+                          <textarea required rows={4} value={faqForm.answer} onChange={e => setFaqForm(f => ({ ...f, answer: e.target.value }))}
+                            className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Category</label>
+                            <input value={faqForm.category} onChange={e => setFaqForm(f => ({ ...f, category: e.target.value }))}
+                              className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Display Order</label>
+                            <input type="number" value={faqForm.displayOrder} onChange={e => setFaqForm(f => ({ ...f, displayOrder: parseInt(e.target.value) || 0 }))}
+                              className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                          </div>
+                        </div>
+                        {faqError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" />{faqError}</p>}
+                        <div className="flex gap-3 pt-2">
+                          <button type="button" onClick={() => setFaqFormOpen(false)} className="flex-1 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-all">Cancel</button>
+                          <button type="submit" disabled={faqSaving} className="flex-1 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all disabled:opacity-60">
+                            {faqSaving ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : faqEditingId ? "Save Changes" : "Add Question"}
+                          </button>
+                        </div>
+                      </form>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+              {/* FAQ Delete Confirm */}
+              <AnimatePresence>
+                {faqDeleteConfirm !== null && (
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                    <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}
+                      className="bg-card border border-red-500/30 rounded-2xl p-6 w-full max-w-sm text-center">
+                      <AlertTriangle className="w-10 h-10 text-red-400 mx-auto mb-3" />
+                      <h3 className="font-display font-black text-white text-lg uppercase mb-2">Delete Question?</h3>
+                      <p className="text-muted-foreground font-sans text-sm mb-5">This action cannot be undone.</p>
+                      <div className="flex gap-3">
+                        <button onClick={() => setFaqDeleteConfirm(null)} className="flex-1 py-2.5 rounded-xl border border-border/50 text-muted-foreground font-heading font-bold text-sm hover:text-white">Cancel</button>
+                        <button onClick={() => deleteFaqItem(faqDeleteConfirm!)} className="flex-1 py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-400 font-heading font-bold text-sm hover:bg-red-500/30">Delete</button>
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+
+          {/* ── Coupons ───────────────────────────────────── */}
+          {activeTab === "coupons" && isOwner && (
+            <div>
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Coupon Codes</h1>
+                  <p className="text-muted-foreground text-sm font-sans">{couponsList.length} coupons</p>
+                </div>
+                <button onClick={() => openCouponForm(null)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl bg-primary/20 border border-primary/40 text-primary font-heading font-bold text-sm hover:bg-primary/30 transition-all">
+                  <Plus className="w-4 h-4" /> New Coupon
+                </button>
+              </div>
+              {couponsLoading ? (
+                <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
+              ) : couponsList.length === 0 ? (
+                <div className="text-center py-12 text-muted-foreground font-heading">No coupons yet. Create one above.</div>
+              ) : (
+                <div className="space-y-3">
+                  {couponsList.map(c => (
+                    <div key={c.id} className="bg-card border border-border/40 rounded-2xl p-5 flex items-center justify-between gap-4">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-display font-black text-white text-sm tracking-wider bg-primary/10 border border-primary/30 px-3 py-1 rounded-lg">{c.code}</span>
+                          <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded border ${c.type === "percent" ? "text-blue-400 border-blue-500/30 bg-blue-500/10" : "text-green-400 border-green-500/30 bg-green-500/10"}`}>
+                            {c.type === "percent" ? `${c.value}% OFF` : `$ ${c.value} OFF`}
+                          </span>
+                          {!c.active && <span className="text-xs font-heading text-red-400 bg-red-500/10 border border-red-500/30 rounded px-2 py-0.5">Inactive</span>}
+                          {c.expiresAt && <span className="text-xs font-heading text-amber-400">{new Date(c.expiresAt) < new Date() ? "Expired" : `Expires ${new Date(c.expiresAt).toLocaleDateString()}`}</span>}
+                        </div>
+                        <div className="flex items-center gap-4 mt-1.5 text-xs text-muted-foreground font-sans">
+                          <span>{c.usesCount}/{c.maxUses || "∞"} uses</span>
+                          {c.minOrder > 0 && <span>Min order: $ {c.minOrder}</span>}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button onClick={() => openCouponForm(c)} className="p-2 rounded-xl bg-muted/30 hover:bg-muted/60 text-muted-foreground hover:text-white transition-all"><Edit3 className="w-4 h-4" /></button>
+                        <button onClick={() => setCouponDeleteConfirm(c.id)} className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 transition-all"><Trash2 className="w-4 h-4" /></button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {/* Coupon Form Modal */}
+              <AnimatePresence>
+                {couponFormOpen && (
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+                    onClick={e => { if (e.target === e.currentTarget) setCouponFormOpen(false); }}>
+                    <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
+                      className="bg-card border border-border/40 rounded-2xl p-6 w-full max-w-lg">
+                      <div className="flex items-center justify-between mb-5">
+                        <h2 className="font-display font-black text-white text-lg uppercase">{couponEditingId ? "Edit Coupon" : "New Coupon"}</h2>
+                        <button onClick={() => setCouponFormOpen(false)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+                      </div>
+                      <form onSubmit={saveCoupon} className="space-y-4">
+                        <div>
+                          <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Coupon Code</label>
+                          <input required value={couponForm.code} onChange={e => setCouponForm(f => ({ ...f, code: e.target.value.toUpperCase() }))}
+                            placeholder="SUMMER20"
+                            className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-display font-bold tracking-widest text-sm focus:outline-none focus:border-primary/60 uppercase" />
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Discount Type</label>
+                            <select value={couponForm.type} onChange={e => setCouponForm(f => ({ ...f, type: e.target.value }))}
+                              className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                              <option value="percent">Percentage (%)</option>
+                              <option value="fixed">Fixed Amount ($)</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">
+                              {couponForm.type === "percent" ? "Discount %" : "Discount Amount ($)"}
+                            </label>
+                            <input required type="number" min="1" value={couponForm.value} onChange={e => setCouponForm(f => ({ ...f, value: e.target.value }))}
+                              className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Min Order ($, 0 = any)</label>
+                            <input type="number" min="0" value={couponForm.minOrder} onChange={e => setCouponForm(f => ({ ...f, minOrder: e.target.value }))}
+                              className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Max Uses (0 = unlimited)</label>
+                            <input type="number" min="0" value={couponForm.maxUses} onChange={e => setCouponForm(f => ({ ...f, maxUses: e.target.value }))}
+                              className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Expiry Date (optional)</label>
+                          <input type="date" value={couponForm.expiresAt} onChange={e => setCouponForm(f => ({ ...f, expiresAt: e.target.value }))}
+                            className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                        </div>
+                        {couponError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" />{couponError}</p>}
+                        <div className="flex gap-3 pt-2">
+                          <button type="button" onClick={() => setCouponFormOpen(false)} className="flex-1 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-all">Cancel</button>
+                          <button type="submit" disabled={couponSaving} className="flex-1 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all disabled:opacity-60">
+                            {couponSaving ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : couponEditingId ? "Save Changes" : "Create Coupon"}
+                          </button>
+                        </div>
+                      </form>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+              {/* Coupon Delete Confirm */}
+              <AnimatePresence>
+                {couponDeleteConfirm !== null && (
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                    <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}
+                      className="bg-card border border-red-500/30 rounded-2xl p-6 w-full max-w-sm text-center">
+                      <AlertTriangle className="w-10 h-10 text-red-400 mx-auto mb-3" />
+                      <h3 className="font-display font-black text-white text-lg uppercase mb-2">Delete Coupon?</h3>
+                      <p className="text-muted-foreground font-sans text-sm mb-5">This action cannot be undone.</p>
+                      <div className="flex gap-3">
+                        <button onClick={() => setCouponDeleteConfirm(null)} className="flex-1 py-2.5 rounded-xl border border-border/50 text-muted-foreground font-heading font-bold text-sm hover:text-white">Cancel</button>
+                        <button onClick={() => deleteCoupon(couponDeleteConfirm!)} className="flex-1 py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-400 font-heading font-bold text-sm hover:bg-red-500/30">Delete</button>
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+
+          {/* ── Staff ─────────────────────────────────────── */}
+          {activeTab === "staff" && isOwner && (
+            <div>
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Staff Management</h1>
+                  <p className="text-muted-foreground text-sm font-sans">{staffList.length} staff members</p>
+                </div>
+                <button onClick={() => setShowAddStaff(v => !v)}
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white shadow-[0_0_15px_rgba(220,38,38,0.3)] hover:scale-105 transition-all">
+                  <Plus className="w-4 h-4" /> Add Staff
+                </button>
+              </div>
+
+              <AnimatePresence>
+                {showAddStaff && (
+                  <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
+                    className="mb-6 bg-card border border-primary/20 rounded-2xl overflow-hidden">
+                    <div className="h-0.5 bg-gradient-to-r from-primary to-accent" />
+                    <form onSubmit={addStaff} className="p-5">
+                      <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4">Create Staff Account</h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                        <input type="text" placeholder="Username" required value={staffForm.username}
+                          onChange={e => setStaffForm(f => ({ ...f, username: e.target.value }))}
+                          className="bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                        <input type="password" placeholder="Password" required value={staffForm.password}
+                          onChange={e => setStaffForm(f => ({ ...f, password: e.target.value }))}
+                          className="bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                        <select value={staffForm.role} onChange={e => setStaffForm(f => ({ ...f, role: e.target.value }))}
+                          className="bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                          {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
+                        </select>
+                        <button type="submit" className="px-4 py-2.5 rounded-xl bg-primary text-white font-heading font-bold uppercase text-sm hover:bg-primary/90 transition-colors">
+                          Create
+                        </button>
+                      </div>
+                      {staffError && <p className="text-red-400 text-sm font-sans mt-3">{staffError}</p>}
+                      {staffSuccess && <p className="text-green-400 text-sm font-sans mt-3">✓ {staffSuccess}</p>}
+                    </form>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {staffLoading ? (
+                <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 text-primary animate-spin" /></div>
+              ) : (
+                <div className="bg-card border border-border/40 rounded-2xl overflow-hidden">
+                  <div className="grid grid-cols-[1fr_auto_auto] gap-4 px-5 py-3 border-b border-border/30 text-xs font-heading uppercase tracking-wider text-muted-foreground">
+                    <span>Member</span><span>Role</span><span>Actions</span>
+                  </div>
+                  {staffList.map((s, i) => (
+                    <motion.div key={s.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: i * 0.04 }}
+                      className="grid grid-cols-[1fr_auto_auto] gap-4 px-5 py-4 items-center border-b border-border/20 last:border-0 hover:bg-white/3 transition-colors">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-lg overflow-hidden border border-border/50 shrink-0 bg-background">
+                          <img
+                            src={s.avatarUrl || `https://mc-heads.net/avatar/${encodeURIComponent(s.username)}/36`}
+                            alt={s.username}
+                            className="w-full h-full object-cover"
+                            onError={e => { (e.target as HTMLImageElement).src = `${BASE}images/nexcore-logo.webp`; }}
+                          />
+                        </div>
+                        <div>
+                          <div className="font-heading font-bold text-white">{s.username}</div>
+                          <div className="text-xs text-muted-foreground font-sans">{new Date(s.createdAt).toLocaleDateString()}</div>
+                        </div>
+                      </div>
+                      <div>
+                        {editingStaff?.id === s.id ? (
+                          <div className="flex flex-col gap-2">
+                            <input
+                              value={staffEditUsername}
+                              onChange={e => setStaffEditUsername(e.target.value)}
+                              placeholder="Username"
+                              className="bg-background border border-border/50 rounded-lg px-3 py-1.5 text-white text-xs font-sans focus:outline-none focus:border-primary/60 w-48"
+                            />
+                            <div className="flex items-center gap-2">
+                              <input
+                                value={staffEditAvatarUrl}
+                                onChange={e => setStaffEditAvatarUrl(e.target.value)}
+                                placeholder="Photo URL (https://...)"
+                                className="bg-background border border-border/50 rounded-lg px-3 py-1.5 text-white text-xs font-sans focus:outline-none focus:border-primary/60 flex-1"
+                              />
+                              {staffEditAvatarUrl && (
+                                <img src={staffEditAvatarUrl} alt="preview" className="w-8 h-8 rounded-lg object-cover border border-border/50 shrink-0"
+                                  onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <select value={staffEditRole} onChange={e => setStaffEditRole(e.target.value)}
+                                className="bg-background border border-border/50 rounded-lg px-3 py-1.5 text-white text-xs font-sans focus:outline-none flex-1">
+                                {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
+                              </select>
+                              <button onClick={() => updateStaff(s.id, staffEditRole, staffEditUsername, staffEditAvatarUrl)} className="p-1.5 rounded-lg text-green-400 hover:bg-green-400/10"><Check className="w-4 h-4" /></button>
+                              <button onClick={() => setEditingStaff(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5"><X className="w-4 h-4" /></button>
+                            </div>
+                          </div>
+                        ) : (
+                          <span className={`px-2.5 py-1 rounded-lg border text-xs font-heading font-bold uppercase ${roleColors[s.role] ?? roleColors.staff}`}>{s.role}</span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button onClick={() => { setEditingStaff(s); setStaffEditRole(s.role); setStaffEditUsername(s.username); setStaffEditAvatarUrl(s.avatarUrl ?? ""); }}
+                          className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors">
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        {s.id !== admin?.id && (
+                          <>
+                            {deleteStaffConfirm === s.id ? (
+                              <div className="flex gap-1">
+                                <button onClick={() => deleteStaff(s.id)} className="p-1.5 rounded-lg text-red-400 hover:bg-red-400/10 text-xs font-heading font-bold uppercase px-2">Confirm</button>
+                                <button onClick={() => setDeleteStaffConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5"><X className="w-4 h-4" /></button>
+                              </div>
+                            ) : (
+                              <button onClick={() => setDeleteStaffConfirm(s.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-400/10 transition-colors">
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </>
+                        )}
+                        {s.id === admin?.id && <span className="text-xs text-muted-foreground font-sans italic ml-1">You</span>}
+                      </div>
+                    </motion.div>
+                  ))}
+                  {staffList.length === 0 && (
+                    <div className="px-5 py-10 text-center text-muted-foreground text-sm">No staff loaded. Click Refresh.</div>
+                  )}
+                </div>
+              )}
+
+              <div className="mt-4 flex justify-end">
+                <button onClick={fetchStaff} disabled={staffLoading}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl border border-border/50 text-muted-foreground hover:text-white text-sm font-heading uppercase tracking-wider transition-colors">
+                  <RefreshCw className={`w-4 h-4 ${staffLoading ? "animate-spin" : ""}`} /> Refresh
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ── Settings ──────────────────────────────────── */}
+          {activeTab === "settings" && (
+            <div className="max-w-md">
+              <div className="mb-6">
+                <h1 className="font-display font-black text-white text-2xl uppercase">Settings</h1>
+                <p className="text-muted-foreground text-sm font-sans">Manage your account</p>
+              </div>
+
+              {/* Color Theme (owner only) */}
+              {isOwner && (
+                <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
+                  <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-1 flex items-center gap-2">
+                    <Palette className="w-4 h-4 text-primary" /> Website Color Theme
+                  </h3>
+                  <p className="text-muted-foreground text-xs font-sans mb-4">
+                    Pick a color scheme for buttons, glows, gradients, and accents across the whole site.
+                  </p>
+                  <div className="grid grid-cols-1 gap-2">
+                    {COLOR_PRESETS.map(preset => {
+                      const isActive = siteForm.primaryColor === preset.primary && siteForm.secondaryColor === preset.secondary;
+                      return (
+                        <button key={preset.name} type="button"
+                          onClick={() => saveColorTheme(preset.primary, preset.secondary)}
+                          disabled={colorSaving}
+                          className={`flex items-center gap-3 px-4 py-3 rounded-xl border transition-all text-left ${isActive ? "border-white/30 bg-white/10" : "border-border/40 hover:border-white/20 hover:bg-white/5"}`}
+                        >
+                          <div className="flex gap-1.5 shrink-0">
+                            <span className="w-5 h-5 rounded-full border border-white/20" style={{ background: preset.preview[0] }} />
+                            <span className="w-5 h-5 rounded-full border border-white/20" style={{ background: preset.preview[1] }} />
+                          </div>
+                          <span className="text-white font-heading font-semibold text-sm flex-1">{preset.name}</span>
+                          {isActive && <span className="text-xs font-heading text-primary uppercase tracking-wider">Active</span>}
+                          {colorSaving && isActive && <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {colorSuccess && <p className="text-green-400 text-sm font-sans mt-3">✓ {colorSuccess}</p>}
+                </div>
+              )}
+
+              {/* Server Settings (owner only) */}
+              {isOwner && (
+                <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
+                  <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-1 flex items-center gap-2">
+                    <Settings className="w-4 h-4 text-primary" /> Server Settings
+                  </h3>
+                  <p className="text-muted-foreground text-xs font-sans mb-4">
+                    Change the server name, IP, and Discord link that appear across the whole website.
+                  </p>
+                  <form onSubmit={saveSiteSettings} className="space-y-3">
+                    {[
+                      { key: "serverName", label: "Server Name", placeholder: "e.g. NexCore Network" },
+                      { key: "serverIp", label: "Server IP", placeholder: "e.g. mc.nexcore.net" },
+                      { key: "discordUrl", label: "Discord URL", placeholder: "https://discord.gg/..." },
+                    ].map(({ key, label, placeholder }) => (
+                      <div key={key}>
+                        <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">{label}</label>
+                        <input
+                          type="text" required value={(siteForm as Record<string, string>)[key]}
+                          onChange={e => setSiteForm(f => ({ ...f, [key]: e.target.value }))}
+                          placeholder={placeholder}
+                          className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
+                        />
+                      </div>
+                    ))}
+                    {siteError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {siteError}</p>}
+                    {siteSuccess && <p className="text-green-400 text-sm font-sans">✓ {siteSuccess}</p>}
+                    <button type="submit" disabled={siteLoading}
+                      className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all disabled:opacity-60">
+                      {siteLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                      Save Server Settings
+                    </button>
+                  </form>
+                </div>
+              )}
+
+              {/* Banner / Alert Bar (owner only) */}
+              {isOwner && (
+                <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
+                  <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-1 flex items-center gap-2">
+                    <Bell className="w-4 h-4 text-primary" /> Banner / Alert Bar
+                  </h3>
+                  <p className="text-muted-foreground text-xs font-sans mb-4">Show a dismissible banner at the top of the site for announcements or sales.</p>
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-3">
+                      <button type="button" onClick={() => setSiteForm(f => ({ ...f, bannerEnabled: !f.bannerEnabled }))}
+                        className="flex items-center gap-2 text-sm font-heading text-white">
+                        {siteForm.bannerEnabled
+                          ? <ToggleRight className="w-6 h-6 text-primary" />
+                          : <ToggleLeft className="w-6 h-6 text-muted-foreground" />}
+                        Banner {siteForm.bannerEnabled ? "Enabled" : "Disabled"}
+                      </button>
+                    </div>
+                    <div>
+                      <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Banner Text</label>
+                      <input value={siteForm.bannerText} onChange={e => setSiteForm(f => ({ ...f, bannerText: e.target.value }))}
+                        placeholder="🎉 Summer sale! 20% off all ranks this weekend."
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Color</label>
+                        <select value={siteForm.bannerColor} onChange={e => setSiteForm(f => ({ ...f, bannerColor: e.target.value }))}
+                          className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                          {["primary","accent","amber","green","blue","purple","red"].map(c => (
+                            <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Link URL (optional)</label>
+                        <input value={siteForm.bannerLink} onChange={e => setSiteForm(f => ({ ...f, bannerLink: e.target.value }))}
+                          placeholder="https://..."
+                          className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                      </div>
+                    </div>
+                    <button type="button" disabled={siteLoading} onClick={saveSiteSettings as unknown as React.MouseEventHandler}
+                      className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all disabled:opacity-60">
+                      {siteLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                      Save Banner Settings
+                    </button>
+                    {siteError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {siteError}</p>}
+                    {siteSuccess && <p className="text-green-400 text-sm font-sans">✓ {siteSuccess}</p>}
+                  </div>
+                </div>
+              )}
+
+              {/* Maintenance Mode (owner only) */}
+              {isOwner && (
+                <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
+                  <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-1 flex items-center gap-2">
+                    <Wrench className="w-4 h-4 text-amber-400" /> Maintenance Mode
+                  </h3>
+                  <p className="text-muted-foreground text-xs font-sans mb-4">When enabled, all public pages show a maintenance screen. The admin panel remains accessible.</p>
+                  <div className="space-y-3">
+                    <div className={`p-3 rounded-xl border ${siteForm.maintenanceMode ? "border-amber-500/40 bg-amber-500/10" : "border-border/40 bg-muted/10"}`}>
+                      <button type="button" onClick={() => setSiteForm(f => ({ ...f, maintenanceMode: !f.maintenanceMode }))}
+                        className="flex items-center gap-2 text-sm font-heading text-white w-full">
+                        {siteForm.maintenanceMode
+                          ? <ToggleRight className="w-6 h-6 text-amber-400" />
+                          : <ToggleLeft className="w-6 h-6 text-muted-foreground" />}
+                        Maintenance Mode {siteForm.maintenanceMode ? <span className="text-amber-400 text-xs font-heading uppercase ml-1">ACTIVE</span> : <span className="text-muted-foreground text-xs ml-1">Off</span>}
+                      </button>
+                    </div>
+                    <div>
+                      <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Main Message</label>
+                      <input value={siteForm.maintenanceMessage} onChange={e => setSiteForm(f => ({ ...f, maintenanceMessage: e.target.value }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Subtitle</label>
+                      <input value={siteForm.maintenanceSubtitle} onChange={e => setSiteForm(f => ({ ...f, maintenanceSubtitle: e.target.value }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                    <button type="button" disabled={siteLoading} onClick={saveSiteSettings as unknown as React.MouseEventHandler}
+                      className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-amber-500/20 border border-amber-500/40 text-amber-400 hover:bg-amber-500/30 transition-all disabled:opacity-60">
+                      {siteLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                      Save Maintenance Settings
+                    </button>
+                    {siteError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {siteError}</p>}
+                    {siteSuccess && <p className="text-green-400 text-sm font-sans">✓ {siteSuccess}</p>}
+                  </div>
+                </div>
+              )}
+
+              {/* Favicon & Logo (owner only) */}
+              {isOwner && (
+                <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
+                  <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-1 flex items-center gap-2">
+                    <ImageIcon className="w-4 h-4 text-primary" /> Favicon & Logo
+                  </h3>
+                  <p className="text-muted-foreground text-xs font-sans mb-4">
+                    Set the browser tab icon (favicon) and site logo URL. Use a direct image link (PNG, ICO, WebP, SVG).
+                  </p>
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Favicon URL</label>
+                      <div className="flex gap-2 items-center">
+                        {siteForm.faviconUrl && <img src={siteForm.faviconUrl} alt="favicon preview" className="w-6 h-6 rounded object-cover border border-border/40" onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />}
+                        <input value={siteForm.faviconUrl} onChange={e => setSiteForm(f => ({ ...f, faviconUrl: e.target.value }))}
+                          placeholder="https://example.com/icon.png"
+                          className="flex-1 bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Logo URL (for navbar/cards)</label>
+                      <div className="flex gap-2 items-center">
+                        {siteForm.logoUrl && <img src={siteForm.logoUrl} alt="logo preview" className="w-8 h-8 rounded object-cover border border-border/40" onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />}
+                        <input value={siteForm.logoUrl} onChange={e => setSiteForm(f => ({ ...f, logoUrl: e.target.value }))}
+                          placeholder="https://example.com/logo.png"
+                          className="flex-1 bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                      </div>
+                    </div>
+                    <button type="button" disabled={siteLoading} onClick={saveSiteSettings as unknown as React.MouseEventHandler}
+                      className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all disabled:opacity-60">
+                      {siteLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                      Save Favicon & Logo
+                    </button>
+                    {siteError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {siteError}</p>}
+                    {siteSuccess && <p className="text-green-400 text-sm font-sans">✓ {siteSuccess}</p>}
+                  </div>
+                </div>
+              )}
+
+              {/* Ticker Text (owner only) */}
+              {isOwner && (
+                <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
+                  <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-1 flex items-center gap-2">
+                    <TrendingUp className="w-4 h-4 text-primary" /> Hero Ticker Text
+                  </h3>
+                  <p className="text-muted-foreground text-xs font-sans mb-4">
+                    The scrolling ticker on the home page hero. Separate items with a <code className="bg-white/10 px-1 rounded text-white">|</code> character. Leave blank to use defaults.
+                  </p>
+                  <textarea value={siteForm.tickerText} onChange={e => setSiteForm(f => ({ ...f, tickerText: e.target.value }))}
+                    rows={3} placeholder="⚔️ LifeSteal Season 1 is LIVE | 🛏️ BedWars is LIVE | 🎉 Join now | 💎 Prizes Available"
+                    className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none mb-3" />
+                  <button type="button" disabled={siteLoading} onClick={saveSiteSettings as unknown as React.MouseEventHandler}
+                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all disabled:opacity-60">
+                    {siteLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                    Save Ticker
+                  </button>
+                  {siteError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {siteError}</p>}
+                  {siteSuccess && <p className="text-green-400 text-sm font-sans">✓ {siteSuccess}</p>}
+                </div>
+              )}
+
+              {/* Account info */}
+              <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
+                <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4">Account Info</h3>
+                <div className="space-y-3">
+                  <div className="flex justify-between items-center py-2 border-b border-border/20">
+                    <span className="text-xs font-heading uppercase tracking-wider text-muted-foreground">Username</span>
+                    <span className="text-white font-heading font-bold">{admin.username}</span>
+                  </div>
+                  <div className="flex justify-between items-center py-2">
+                    <span className="text-xs font-heading uppercase tracking-wider text-muted-foreground">Role</span>
+                    <span className={`px-2.5 py-1 rounded-lg border text-xs font-heading font-bold uppercase ${roleColors[admin.role] ?? roleColors.staff}`}>{admin.role}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Profile photo */}
+              <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
+                <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
+                  <ImageIcon className="w-4 h-4 text-primary" /> Profile Photo
+                </h3>
+                <form onSubmit={updateMyAvatar} className="space-y-3">
+                  <div className="flex items-center gap-4 mb-2">
+                    <div className="w-16 h-16 rounded-xl overflow-hidden border-2 border-border/50 bg-background shrink-0">
+                      <img
+                        src={avatarForm.trim() || `https://mc-heads.net/avatar/${encodeURIComponent(admin.username)}/64`}
+                        alt="Preview"
+                        className="w-full h-full object-cover"
+                        onError={e => { (e.target as HTMLImageElement).src = `${import.meta.env.BASE_URL}images/nexcore-logo.webp`; }}
+                      />
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-xs text-muted-foreground font-sans leading-relaxed">
+                        Paste any image URL below. Leave empty to use your Minecraft skin.
+                      </p>
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    value={avatarForm}
+                    onChange={e => setAvatarForm(e.target.value)}
+                    placeholder="https://example.com/photo.png or /images/photo.png"
+                    className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
+                  />
+                  {avatarError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {avatarError}</p>}
+                  {avatarSuccess && <p className="text-green-400 text-sm font-sans">✓ {avatarSuccess}</p>}
+                  <button type="submit" disabled={avatarLoading}
+                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all disabled:opacity-60">
+                    {avatarLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}
+                    Save Photo
+                  </button>
+                </form>
+              </div>
+
+              {/* Change password */}
+              <div className="bg-card border border-border/40 rounded-2xl p-5">
+                <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-primary" /> Change Password
+                </h3>
+                <form onSubmit={changePassword} className="space-y-3">
+                  {(["current", "newPw", "confirm"] as const).map(field => (
+                    <div key={field}>
+                      <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">
+                        {field === "current" ? "Current Password" : field === "newPw" ? "New Password" : "Confirm New Password"}
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showPws[field] ? "text" : "password"} required
+                          value={pwForm[field]}
+                          onChange={e => setPwForm(f => ({ ...f, [field]: e.target.value }))}
+                          placeholder="••••••••"
+                          className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 pr-10 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
+                        />
+                        <button type="button" onClick={() => setShowPws(p => ({ ...p, [field]: !p[field] }))}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-white">
+                          {showPws[field] ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  {pwError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {pwError}</p>}
+                  {pwSuccess && <p className="text-green-400 text-sm font-sans">✓ {pwSuccess}</p>}
+                  <button type="submit" disabled={pwLoading}
+                    className="w-full flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60 mt-1">
+                    {pwLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
+                    Update Password
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* ── Store ─────────────────────────────────────── */}
+          {activeTab === "store" && isOwner && (
+            <div>
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Store Items</h1>
+                  <p className="text-muted-foreground text-sm font-sans">Manage ranks and currency packs shown in the store</p>
+                </div>
+                <button onClick={() => openStoreForm(null)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all">
+                  <Plus className="w-4 h-4" /> Add Item
+                </button>
+              </div>
+              {storeLoading ? (
+                <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+              ) : (
+                <div className="space-y-6">
+                  {STORE_CATEGORIES.map(cat => {
+                    const catItems = storeItems.filter(i => i.category === cat.id).sort((a, b) => a.displayOrder - b.displayOrder);
+                    return (
+                      <div key={cat.id}>
+                        <h2 className="font-heading font-bold text-muted-foreground text-xs uppercase tracking-widest mb-3 flex items-center gap-2">
+                          <span className="flex-1 h-px bg-border/40" />{cat.label}<span className="flex-1 h-px bg-border/40" />
+                        </h2>
+                        <div className="bg-card border border-border/40 rounded-2xl overflow-hidden">
+                          {catItems.length === 0 ? (
+                            <div className="p-6 text-center text-muted-foreground text-sm">No items — click Add Item to get started</div>
+                          ) : (
+                            <table className="w-full text-sm">
+                              <thead>
+                                <tr className="border-b border-border/30 bg-white/2">
+                                  <th className="text-left p-3 text-xs font-heading uppercase tracking-wider text-muted-foreground">Item</th>
+                                  <th className="text-left p-3 text-xs font-heading uppercase tracking-wider text-muted-foreground hidden sm:table-cell">Price</th>
+                                  <th className="text-left p-3 text-xs font-heading uppercase tracking-wider text-muted-foreground hidden md:table-cell">Badge</th>
+                                  <th className="text-left p-3 text-xs font-heading uppercase tracking-wider text-muted-foreground hidden lg:table-cell">Theme</th>
+                                  <th className="p-3 w-20"></th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {catItems.map(item => (
+                                  <tr key={item.id} className="border-b border-border/20 last:border-0 hover:bg-white/2 transition-colors">
+                                    <td className="p-3">
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-xl">{item.icon}</span>
+                                        <div>
+                                          <div className="text-white font-heading font-bold text-sm">{item.name}</div>
+                                          <div className="text-muted-foreground text-xs font-sans sm:hidden">$ {item.price}</div>
+                                        </div>
+                                      </div>
+                                    </td>
+                                    <td className="p-3 text-white font-sans hidden sm:table-cell">$ {item.price}</td>
+                                    <td className="p-3 hidden md:table-cell">
+                                      {item.badge ? (
+                                        <span className="px-2 py-0.5 rounded-full text-xs font-heading font-bold bg-primary/10 text-primary border border-primary/30">{item.badge}</span>
+                                      ) : <span className="text-muted-foreground text-xs">—</span>}
+                                    </td>
+                                    <td className="p-3 hidden lg:table-cell">
+                                      <span className="text-xs text-muted-foreground font-heading capitalize">{item.colorTheme}</span>
+                                    </td>
+                                    <td className="p-3">
+                                      <div className="flex items-center justify-end gap-1">
+                                        <button onClick={() => openStoreForm(item)}
+                                          className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/10 transition-colors">
+                                          <Edit3 className="w-3.5 h-3.5" />
+                                        </button>
+                                        {storeDeleteConfirm === item.id ? (
+                                          <div className="flex gap-1">
+                                            <button onClick={() => deleteStoreItem(item.id)} className="p-1.5 rounded-lg text-red-400 hover:bg-red-500/10 transition-colors"><Check className="w-3.5 h-3.5" /></button>
+                                            <button onClick={() => setStoreDeleteConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-3.5 h-3.5" /></button>
+                                          </div>
+                                        ) : (
+                                          <button onClick={() => setStoreDeleteConfirm(item.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
+                                        )}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Gamemodes ──────────────────────────────────── */}
+          {activeTab === "gamemodes" && isOwner && (
+            <div>
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Gamemodes</h1>
+                  <p className="text-muted-foreground text-sm font-sans">Manage the gamemodes shown on the Gamemodes page</p>
+                </div>
+                <button onClick={() => openGmForm(null)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all">
+                  <Plus className="w-4 h-4" /> Add Gamemode
+                </button>
+              </div>
+              {gmsLoading ? (
+                <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+              ) : gamemodesList.length === 0 ? (
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center text-muted-foreground">No gamemodes — click Add Gamemode to get started</div>
+              ) : (
+                <div className="space-y-4">
+                  {gamemodesList.sort((a, b) => a.displayOrder - b.displayOrder).map(gm => (
+                    <div key={gm.id} className="bg-card border border-border/40 rounded-2xl p-5">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="flex items-start gap-4">
+                          <span className="text-4xl mt-1">{gm.icon}</span>
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="text-white font-display font-bold text-lg">{gm.title}</h3>
+                              <span className={`px-2 py-0.5 rounded-full text-xs font-heading font-bold uppercase tracking-widest border ${gm.status === "active" ? "bg-green-500/10 text-green-400 border-green-500/30" : "bg-zinc-800 text-muted-foreground border-border/30"}`}>
+                                {gm.status === "active" ? "LIVE NOW" : "COMING SOON"}
+                              </span>
+                              <span className="text-xs text-muted-foreground font-heading">{gm.players}</span>
+                            </div>
+                            {gm.description && <p className="text-muted-foreground text-sm mt-1.5 leading-relaxed max-w-xl">{gm.description}</p>}
+                            {gm.features && gm.features.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5 mt-3">
+                                {gm.features.map(f => (
+                                  <span key={f} className="text-xs px-2 py-0.5 rounded-full bg-white/5 text-gray-400 border border-border/30">{f}</span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex gap-1.5 shrink-0">
+                          <button onClick={() => openGmForm(gm)} className="p-2 rounded-lg text-muted-foreground hover:text-white hover:bg-white/10 transition-colors"><Edit3 className="w-4 h-4" /></button>
+                          {gmDeleteConfirm === gm.id ? (
+                            <div className="flex gap-1">
+                              <button onClick={() => deleteGamemode(gm.id)} className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 transition-colors"><Check className="w-4 h-4" /></button>
+                              <button onClick={() => setGmDeleteConfirm(null)} className="p-2 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-4 h-4" /></button>
+                            </div>
+                          ) : (
+                            <button onClick={() => setGmDeleteConfirm(gm.id)} className="p-2 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-4 h-4" /></button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Vote Sites ─────────────────────────────────── */}
+          {activeTab === "vote-sites" && isOwner && (
+            <div>
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Vote Sites</h1>
+                  <p className="text-muted-foreground text-sm font-sans">Manage vote sites shown on the Vote page — add custom URLs and names</p>
+                </div>
+                <button onClick={() => openVsForm(null)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all">
+                  <Plus className="w-4 h-4" /> Add Vote Site
+                </button>
+              </div>
+              {vsLoading ? (
+                <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+              ) : voteSitesList.length === 0 ? (
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center text-muted-foreground">No vote sites — click Add Vote Site to get started</div>
+              ) : (
+                <div className="space-y-4">
+                  {voteSitesList.sort((a, b) => a.displayOrder - b.displayOrder).map(vs => (
+                    <div key={vs.id} className="bg-card border border-border/40 rounded-2xl p-5">
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="flex items-center gap-4 min-w-0">
+                          <span className="text-3xl shrink-0">{vs.icon}</span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap mb-1">
+                              <h3 className="text-white font-display font-bold truncate">{vs.name}</h3>
+                              {!vs.active && <span className="px-2 py-0.5 rounded-full text-xs font-heading bg-zinc-800 text-muted-foreground border border-border/30">Hidden</span>}
+                            </div>
+                            <a href={vs.url} target="_blank" rel="noopener noreferrer"
+                              className="text-xs text-primary/70 hover:text-primary font-sans flex items-center gap-1 truncate">
+                              <ExternalLink className="w-3 h-3 shrink-0" /> {vs.url}
+                            </a>
+                            {vs.reward && <p className="text-muted-foreground text-xs mt-1 font-heading">🎁 {vs.reward} · ⏰ {vs.cooldown}</p>}
+                          </div>
+                        </div>
+                        <div className="flex gap-1.5 shrink-0">
+                          <button onClick={() => openVsForm(vs)} className="p-2 rounded-lg text-muted-foreground hover:text-white hover:bg-white/10 transition-colors"><Edit3 className="w-4 h-4" /></button>
+                          {vsDeleteConfirm === vs.id ? (
+                            <div className="flex gap-1">
+                              <button onClick={() => deleteVoteSite(vs.id)} className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 transition-colors"><Check className="w-4 h-4" /></button>
+                              <button onClick={() => setVsDeleteConfirm(null)} className="p-2 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-4 h-4" /></button>
+                            </div>
+                          ) : (
+                            <button onClick={() => setVsDeleteConfirm(vs.id)} className="p-2 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-4 h-4" /></button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Staff Applications ──────────────────────── */}
+          {activeTab === "staff-apps" && isOwner && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Staff Applications</h1>
+                  <p className="text-muted-foreground text-sm font-sans">Review submitted applications and toggle whether new ones are accepted</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className={`text-xs font-heading font-bold uppercase tracking-wider px-3 py-1.5 rounded-full border ${staffAppsOpen ? "text-green-400 bg-green-500/10 border-green-500/30" : "text-red-400 bg-red-500/10 border-red-500/30"}`}>
+                    {staffAppsOpen ? "Open" : "Closed"}
+                  </span>
+                  <button onClick={openFormBuilder}
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white hover:border-primary/40 transition-all">
+                    <FileText className="w-4 h-4" /> Edit Form
+                  </button>
+                  <button
+                    onClick={() => toggleStaffApps(!staffAppsOpen)} disabled={staffAppsToggling}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm transition-all ${staffAppsOpen ? "border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20" : "bg-gradient-to-r from-green-500 to-emerald-600 text-white hover:scale-105"}`}
+                  >
+                    {staffAppsToggling ? <Loader2 className="w-4 h-4 animate-spin" /> : staffAppsOpen ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
+                    {staffAppsOpen ? "Close Applications" : "Open Applications"}
+                  </button>
+                </div>
+              </div>
+
+              {staffAppsLoading ? (
+                <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+              ) : staffApps.length === 0 ? (
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
+                  <ClipboardList className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                  <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">No applications yet</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {staffApps.map(app => {
+                    const statusCfg = app.status === "accepted"
+                      ? { color: "text-green-400 bg-green-500/10 border-green-500/30", label: "Accepted" }
+                      : app.status === "rejected"
+                      ? { color: "text-red-400 bg-red-500/10 border-red-500/30", label: "Rejected" }
+                      : { color: "text-amber-400 bg-amber-500/10 border-amber-500/30", label: "Pending" };
+                    return (
+                      <div key={app.id} className="bg-card border border-border/40 rounded-2xl p-5 flex items-start justify-between gap-4">
+                        <div className="flex items-start gap-4 min-w-0">
+                          <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
+                            <ClipboardList className="w-5 h-5 text-primary" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                              <span className="text-white font-heading font-bold">{app.minecraft_username}</span>
+                              <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${statusCfg.color}`}>{statusCfg.label}</span>
+                            </div>
+                            <p className="text-muted-foreground text-xs font-sans">Discord: {app.discord_username} · Age: {app.age} · {app.timezone}</p>
+                            <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(app.submitted_at).toLocaleDateString()}</p>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => { setSelectedApp(app); setAppStatus(app.status); setAppNotes(app.admin_notes || ""); }}
+                          className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all"
+                        >
+                          <Eye className="w-3.5 h-3.5" /> Review
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Ban Appeals ─────────────────────────────────── */}
+          {activeTab === "ban-appeals" && isOwner && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Ban Appeals</h1>
+                  <p className="text-muted-foreground text-sm font-sans">Review submitted ban appeals and toggle whether new ones are accepted</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className={`text-xs font-heading font-bold uppercase tracking-wider px-3 py-1.5 rounded-full border ${banAppealsOpen ? "text-green-400 bg-green-500/10 border-green-500/30" : "text-red-400 bg-red-500/10 border-red-500/30"}`}>
+                    {banAppealsOpen ? "Open" : "Closed"}
+                  </span>
+                  <button
+                    onClick={() => toggleBanAppeals(!banAppealsOpen)} disabled={banAppealsToggling}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm transition-all ${banAppealsOpen ? "border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20" : "bg-gradient-to-r from-green-500 to-emerald-600 text-white hover:scale-105"}`}
+                  >
+                    {banAppealsToggling ? <Loader2 className="w-4 h-4 animate-spin" /> : banAppealsOpen ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
+                    {banAppealsOpen ? "Close Appeals" : "Open Appeals"}
+                  </button>
+                </div>
+              </div>
+
+              {banAppealsLoading ? (
+                <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+              ) : banAppeals.length === 0 ? (
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
+                  <Ban className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                  <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">No appeals yet</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {banAppeals.map(appeal => {
+                    const statusCfg = appeal.status === "accepted"
+                      ? { color: "text-green-400 bg-green-500/10 border-green-500/30", label: "Accepted" }
+                      : appeal.status === "rejected"
+                      ? { color: "text-red-400 bg-red-500/10 border-red-500/30", label: "Rejected" }
+                      : { color: "text-amber-400 bg-amber-500/10 border-amber-500/30", label: "Pending" };
+                    return (
+                      <div key={appeal.id} className="bg-card border border-border/40 rounded-2xl p-5 flex items-start justify-between gap-4">
+                        <div className="flex items-start gap-4 min-w-0">
+                          <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
+                            <Ban className="w-5 h-5 text-primary" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                              <span className="text-white font-heading font-bold">{appeal.minecraft_username}</span>
+                              <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${statusCfg.color}`}>{statusCfg.label}</span>
+                            </div>
+                            <p className="text-muted-foreground text-xs font-sans">Discord: {appeal.discord_username}</p>
+                            <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(appeal.submitted_at).toLocaleDateString()}</p>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => { setSelectedAppeal(appeal); setAppealStatus(appeal.status); setAppealNotes(appeal.admin_notes || ""); }}
+                          className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all"
+                        >
+                          <Eye className="w-3.5 h-3.5" /> Review
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Partners ─────────────────────────────────────── */}
+          {activeTab === "partners" && isOwner && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Partners & Youtubers</h1>
+                  <p className="text-muted-foreground text-sm font-sans">Manage partner cards shown on the public Partners page</p>
+                </div>
+                <button onClick={() => openPartnerForm()}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all">
+                  <Plus className="w-4 h-4" /> Add Partner
+                </button>
+              </div>
+
+              {/* Add/Edit form */}
+              <AnimatePresence>
+                {partnerFormOpen && (
+                  <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}
+                    className="bg-card border border-primary/30 rounded-2xl p-5">
+                    <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4">
+                      {partnerEditingId ? "Edit Partner" : "Add New Partner"}
+                    </h3>
+                    <form onSubmit={savePartner} className="space-y-3">
+                      <div className="grid grid-cols-2 gap-3">
+                        {[
+                          { key: "name", label: "Name / Channel Name", placeholder: "e.g. CoolMCPlayer", req: true },
+                          { key: "subscriberCount", label: "Subscriber Count", placeholder: "e.g. 10,000", req: false },
+                          { key: "channelUrl", label: "Channel URL", placeholder: "https://youtube.com/@...", req: false },
+                          { key: "avatarUrl", label: "Avatar / Profile Image URL", placeholder: "https://...", req: false },
+                        ].map(({ key, label, placeholder, req }) => (
+                          <div key={key}>
+                            <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">{label}</label>
+                            <input type="text" required={req} placeholder={placeholder}
+                              value={(partnerForm as Record<string, string | number>)[key] as string}
+                              onChange={e => setPartnerForm(f => ({ ...f, [key]: e.target.value }))}
+                              className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                          </div>
+                        ))}
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Platform</label>
+                          <select value={partnerForm.platform} onChange={e => setPartnerForm(f => ({ ...f, platform: e.target.value }))}
+                            className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                            {["YouTube","TikTok","Twitch","Instagram","Twitter","Other"].map(p => <option key={p} value={p}>{p}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Display Order</label>
+                          <input type="number" value={partnerForm.displayOrder}
+                            onChange={e => setPartnerForm(f => ({ ...f, displayOrder: Number(e.target.value) }))}
+                            className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Description</label>
+                        <textarea value={partnerForm.description} onChange={e => setPartnerForm(f => ({ ...f, description: e.target.value }))}
+                          rows={2} placeholder="Short bio / description..."
+                          className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
+                      </div>
+                      {partnerError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" />{partnerError}</p>}
+                      <div className="flex gap-3">
+                        <button type="button" onClick={() => setPartnerFormOpen(false)}
+                          className="flex-1 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white hover:border-border transition-all">
+                          Cancel
+                        </button>
+                        <button type="submit" disabled={partnerSaving}
+                          className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all disabled:opacity-60">
+                          {partnerSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                          {partnerEditingId ? "Save Changes" : "Add Partner"}
+                        </button>
+                      </div>
+                    </form>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {partnersLoading ? (
+                <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+              ) : partnersList.length === 0 ? (
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
+                  <Star className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                  <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">No partners yet</p>
+                  <p className="text-muted-foreground/60 font-sans text-sm mt-1">Click "Add Partner" to add your first creator card.</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {partnersList.map(p => (
+                    <div key={p.id} className={`bg-card border rounded-2xl p-4 flex items-center gap-4 ${p.active ? "border-border/40" : "border-border/20 opacity-50"}`}>
+                      {p.avatar_url ? (
+                        <img src={p.avatar_url} alt={p.name} className="w-12 h-12 rounded-full object-cover border border-border/40 shrink-0" />
+                      ) : (
+                        <div className="w-12 h-12 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
+                          <Star className="w-5 h-5 text-primary/60" />
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-white font-heading font-bold text-sm">{p.name}</span>
+                          <span className="text-xs font-heading text-muted-foreground px-2 py-0.5 rounded-full bg-white/5 border border-border/30">{p.platform}</span>
+                          {!p.active && <span className="text-xs text-amber-400 font-heading">(hidden)</span>}
+                        </div>
+                        {p.subscriber_count && <p className="text-xs text-muted-foreground font-sans">{p.subscriber_count} subscribers</p>}
+                        {p.channel_url && <p className="text-xs text-muted-foreground/60 font-sans truncate">{p.channel_url}</p>}
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button onClick={() => togglePartnerActive(p)} className="p-1.5 rounded-lg text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors" title={p.active ? "Hide" : "Show"}>
+                          {p.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        </button>
+                        <button onClick={() => openPartnerForm(p)} className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors">
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        {partnerDeleteConfirm === p.id ? (
+                          <div className="flex items-center gap-1">
+                            <button onClick={() => deletePartner(p.id)} className="p-1.5 rounded-lg text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-colors"><Check className="w-3.5 h-3.5" /></button>
+                            <button onClick={() => setPartnerDeleteConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-3.5 h-3.5" /></button>
+                          </div>
+                        ) : (
+                          <button onClick={() => setPartnerDeleteConfirm(p.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Partner Apps ──────────────────────────────────── */}
+          {activeTab === "partner-apps" && isOwner && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Partner Applications</h1>
+                  <p className="text-muted-foreground text-sm font-sans">Review partner/creator applications and toggle whether new ones are accepted</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className={`text-xs font-heading font-bold uppercase tracking-wider px-3 py-1.5 rounded-full border ${partnerAppsOpen ? "text-green-400 bg-green-500/10 border-green-500/30" : "text-red-400 bg-red-500/10 border-red-500/30"}`}>
+                    {partnerAppsOpen ? "Open" : "Closed"}
+                  </span>
+                  <button onClick={() => togglePartnerApps(!partnerAppsOpen)} disabled={partnerAppsToggling}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm transition-all ${partnerAppsOpen ? "border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20" : "bg-gradient-to-r from-green-500 to-emerald-600 text-white hover:scale-105"}`}>
+                    {partnerAppsToggling ? <Loader2 className="w-4 h-4 animate-spin" /> : partnerAppsOpen ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
+                    {partnerAppsOpen ? "Close Apps" : "Open Apps"}
+                  </button>
+                </div>
+              </div>
+
+              {partnerAppsLoading ? (
+                <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+              ) : partnerApps.length === 0 ? (
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
+                  <Send className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                  <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">No applications yet</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {partnerApps.map(app => {
+                    const statusCfg = app.status === "approved"
+                      ? { color: "text-green-400 bg-green-500/10 border-green-500/30", label: "Approved" }
+                      : app.status === "rejected"
+                      ? { color: "text-red-400 bg-red-500/10 border-red-500/30", label: "Rejected" }
+                      : { color: "text-amber-400 bg-amber-500/10 border-amber-500/30", label: "Pending" };
+                    return (
+                      <div key={app.id} className="bg-card border border-border/40 rounded-2xl p-5 flex items-start justify-between gap-4">
+                        <div className="flex items-start gap-4 min-w-0">
+                          <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
+                            <Star className="w-5 h-5 text-primary" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                              <span className="text-white font-heading font-bold">{app.name}</span>
+                              <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${statusCfg.color}`}>{statusCfg.label}</span>
+                              <span className="text-xs font-heading text-muted-foreground">{app.platform}</span>
+                            </div>
+                            {app.discord && <p className="text-muted-foreground text-xs font-sans">Discord: {app.discord}</p>}
+                            {app.subscriber_count && <p className="text-muted-foreground text-xs font-sans">{app.subscriber_count} subscribers</p>}
+                            <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(app.submitted_at).toLocaleDateString()}</p>
+                          </div>
+                        </div>
+                        <button onClick={() => { setSelectedPartnerApp(app); setPartnerAppStatus(app.status); setPartnerAppNotes(app.admin_notes || ""); }}
+                          className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all">
+                          <Eye className="w-3.5 h-3.5" /> Review
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Review modal */}
+              <AnimatePresence>
+                {selectedPartnerApp && (
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4 backdrop-blur-sm"
+                    onClick={e => { if (e.target === e.currentTarget) setSelectedPartnerApp(null); }}>
+                    <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
+                      className="bg-card border border-border/40 rounded-2xl p-6 max-w-lg w-full max-h-[85vh] overflow-y-auto">
+                      <div className="flex items-start justify-between mb-4">
+                        <div>
+                          <h3 className="font-display font-bold text-white text-lg">{selectedPartnerApp.name}</h3>
+                          <p className="text-muted-foreground text-sm">{selectedPartnerApp.platform} • {selectedPartnerApp.subscriber_count}</p>
+                        </div>
+                        <button onClick={() => setSelectedPartnerApp(null)} className="p-2 rounded-xl text-muted-foreground hover:text-white hover:bg-white/5 transition-colors"><X className="w-4 h-4" /></button>
+                      </div>
+                      <div className="space-y-3 mb-5">
+                        {selectedPartnerApp.channel_url && (
+                          <div><p className="text-xs font-heading uppercase tracking-wider text-muted-foreground mb-1">Channel URL</p>
+                            <a href={selectedPartnerApp.channel_url} target="_blank" rel="noopener noreferrer" className="text-primary text-sm font-sans underline break-all">{selectedPartnerApp.channel_url}</a></div>
+                        )}
+                        {selectedPartnerApp.discord && (
+                          <div><p className="text-xs font-heading uppercase tracking-wider text-muted-foreground mb-1">Discord</p>
+                            <p className="text-white text-sm font-sans">{selectedPartnerApp.discord}</p></div>
+                        )}
+                        {selectedPartnerApp.content_type && (
+                          <div><p className="text-xs font-heading uppercase tracking-wider text-muted-foreground mb-1">Content Type</p>
+                            <p className="text-white text-sm font-sans">{selectedPartnerApp.content_type}</p></div>
+                        )}
+                        <div><p className="text-xs font-heading uppercase tracking-wider text-muted-foreground mb-1">Why Partner?</p>
+                          <p className="text-white text-sm font-sans whitespace-pre-wrap">{selectedPartnerApp.why_partner}</p></div>
+                        {selectedPartnerApp.additional_info && (
+                          <div><p className="text-xs font-heading uppercase tracking-wider text-muted-foreground mb-1">Additional Info</p>
+                            <p className="text-white text-sm font-sans whitespace-pre-wrap">{selectedPartnerApp.additional_info}</p></div>
+                        )}
+                      </div>
+                      <div className="space-y-3">
+                        <div>
+                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Status</label>
+                          <select value={partnerAppStatus} onChange={e => setPartnerAppStatus(e.target.value)}
+                            className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                            <option value="pending">Pending</option>
+                            <option value="approved">Approved</option>
+                            <option value="rejected">Rejected</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Admin Notes (internal)</label>
+                          <textarea value={partnerAppNotes} onChange={e => setPartnerAppNotes(e.target.value)} rows={3}
+                            placeholder="Internal notes..."
+                            className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
+                        </div>
+                        <button onClick={() => updatePartnerApp(selectedPartnerApp.id, partnerAppStatus, partnerAppNotes)} disabled={appealSaving}
+                          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all disabled:opacity-60">
+                          {appealSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                          Save Review
+                        </button>
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+
+          {/* ── Rules ───────────────────────────────────────── */}
+          {activeTab === "rules" && isOwner && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Rules</h1>
+                  <p className="text-muted-foreground text-sm font-sans">Manage server rules shown on the Rules page</p>
+                </div>
+                <button onClick={() => openRuleForm()}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all">
+                  <Plus className="w-4 h-4" /> Add Rule
+                </button>
+              </div>
+
+              {rulesLoading ? (
+                <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+              ) : rulesList.length === 0 ? (
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center text-muted-foreground">No rules yet — click Add Rule</div>
+              ) : (
+                <div className="space-y-2">
+                  {rulesList.map(rule => (
+                    <div key={rule.id} className={`bg-card border rounded-xl p-4 flex items-start gap-3 ${rule.active ? "border-border/40" : "border-border/20 opacity-50"}`}>
+                      <div className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0 mt-0.5">
+                        <BookOpen className="w-3.5 h-3.5 text-primary" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-0.5">
+                          <span className="text-xs font-heading font-bold text-primary uppercase tracking-wider">{rule.category}</span>
+                          {!rule.active && <span className="text-xs text-muted-foreground font-sans">(hidden)</span>}
+                        </div>
+                        <p className="text-sm text-muted-foreground font-sans">{rule.rule}</p>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button onClick={() => toggleRuleActive(rule)} className="p-1.5 rounded-lg text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors" title={rule.active ? "Hide" : "Show"}>
+                          {rule.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        </button>
+                        <button onClick={() => openRuleForm(rule)} className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors">
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        {ruleDeleteConfirm === rule.id ? (
+                          <div className="flex items-center gap-1">
+                            <button onClick={() => deleteRule(rule.id)} className="p-1.5 rounded-lg text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-colors"><Check className="w-3.5 h-3.5" /></button>
+                            <button onClick={() => setRuleDeleteConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-3.5 h-3.5" /></button>
+                          </div>
+                        ) : (
+                          <button onClick={() => setRuleDeleteConfirm(rule.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+        </div>
+      </main>
+
+      {/* Staff App Review Modal */}
+      <AnimatePresence>
+        {selectedApp && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
+            onClick={e => e.target === e.currentTarget && setSelectedApp(null)}>
+            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+              className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
+              <div className="h-1 bg-gradient-to-r from-primary to-accent" />
+              <div className="p-6 space-y-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-display font-bold text-white uppercase">Review Application</h2>
+                  <button onClick={() => setSelectedApp(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  {[
+                    ["Minecraft IGN", selectedApp.minecraft_username],
+                    ["Discord", selectedApp.discord_username],
+                    ["Age", selectedApp.age],
+                    ["Timezone", selectedApp.timezone],
+                    ["Hours/Week", selectedApp.hours_per_week || "Not specified"],
+                    ["Submitted", new Date(selectedApp.submitted_at).toLocaleDateString()],
+                  ].map(([k, v]) => (
+                    <div key={k} className="bg-background/60 rounded-xl p-3">
+                      <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p>
+                      <p className="text-white font-sans text-sm font-semibold">{v}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <div>
+                  <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Why they want to be staff</p>
+                  <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedApp.why_apply}</div>
+                </div>
+
+                {selectedApp.experience && (
+                  <div>
+                    <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Previous Experience</p>
+                    <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedApp.experience}</div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Status</label>
+                    <select value={appStatus} onChange={e => setAppStatus(e.target.value)}
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                      <option value="pending">Pending</option>
+                      <option value="accepted">Accepted</option>
+                      <option value="rejected">Rejected</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Admin Notes</label>
+                    <input value={appNotes} onChange={e => setAppNotes(e.target.value)} placeholder="Internal notes..."
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                  </div>
+                </div>
+
+                <div className="flex gap-3">
+                  <button onClick={() => setSelectedApp(null)}
+                    className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-colors">Close</button>
+                  <button onClick={() => updateApp(selectedApp.id, appStatus, appNotes)} disabled={appSaving}
+                    className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
+                    {appSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                    Save
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Ban Appeal Review Modal */}
+      <AnimatePresence>
+        {selectedAppeal && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
+            onClick={e => e.target === e.currentTarget && setSelectedAppeal(null)}>
+            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+              className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
+              <div className="h-1 bg-gradient-to-r from-primary to-accent" />
+              <div className="p-6 space-y-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-display font-bold text-white uppercase">Review Appeal</h2>
+                  <button onClick={() => setSelectedAppeal(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  {[
+                    ["Minecraft IGN", selectedAppeal.minecraft_username],
+                    ["Discord", selectedAppeal.discord_username],
+                    ["Submitted", new Date(selectedAppeal.submitted_at).toLocaleDateString()],
+                    ["Status", selectedAppeal.status],
+                  ].map(([k, v]) => (
+                    <div key={k} className="bg-background/60 rounded-xl p-3">
+                      <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p>
+                      <p className="text-white font-sans text-sm font-semibold capitalize">{v}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <div>
+                  <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">What they were banned for</p>
+                  <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedAppeal.ban_reason}</div>
+                </div>
+
+                <div>
+                  <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Why they should be unbanned</p>
+                  <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedAppeal.appeal_reason}</div>
+                </div>
+
+                {selectedAppeal.additional_info && (
+                  <div>
+                    <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Additional Information</p>
+                    <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedAppeal.additional_info}</div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Decision</label>
+                    <select value={appealStatus} onChange={e => setAppealStatus(e.target.value)}
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                      <option value="pending">Pending</option>
+                      <option value="accepted">Accepted</option>
+                      <option value="rejected">Rejected</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Admin Notes</label>
+                    <input value={appealNotes} onChange={e => setAppealNotes(e.target.value)} placeholder="Internal notes..."
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                  </div>
+                </div>
+
+                <div className="flex gap-3">
+                  <button onClick={() => setSelectedAppeal(null)}
+                    className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-colors">Close</button>
+                  <button onClick={() => updateAppeal(selectedAppeal.id, appealStatus, appealNotes)} disabled={appealSaving}
+                    className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
+                    {appealSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                    Save
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Rule Form Modal */}
+      <AnimatePresence>
+        {ruleFormOpen && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+            onClick={e => e.target === e.currentTarget && setRuleFormOpen(false)}>
+            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+              className="w-full max-w-md bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl">
+              <div className="h-1 bg-gradient-to-r from-primary to-accent" />
+              <div className="p-6">
+                <div className="flex items-center justify-between mb-5">
+                  <h2 className="text-lg font-display font-bold text-white uppercase">{ruleEditingId ? "Edit Rule" : "Add Rule"}</h2>
+                  <button onClick={() => setRuleFormOpen(false)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+                </div>
+                <form onSubmit={saveRule} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Category</label>
+                    <input required value={ruleForm.category} onChange={e => setRuleForm(f => ({ ...f, category: e.target.value }))}
+                      placeholder="e.g. General, Chat, PvP..."
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Rule</label>
+                    <textarea required value={ruleForm.rule} onChange={e => setRuleForm(f => ({ ...f, rule: e.target.value }))}
+                      rows={4} placeholder="Describe the rule clearly..."
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-3 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Display Order</label>
+                    <input type="number" value={ruleForm.displayOrder} onChange={e => setRuleForm(f => ({ ...f, displayOrder: parseInt(e.target.value) || 0 }))}
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                  </div>
+                  {ruleError && <p className="text-red-400 text-sm font-sans">{ruleError}</p>}
+                  <div className="flex gap-3 pt-1">
+                    <button type="button" onClick={() => setRuleFormOpen(false)}
+                      className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-colors">Cancel</button>
+                    <button type="submit" disabled={ruleSaving}
+                      className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
+                      {ruleSaving ? "Saving..." : ruleEditingId ? "Update" : "Add Rule"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Form Builder Modal */}
+      <AnimatePresence>
+        {formBuilderOpen && formDraft && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
+            onClick={e => e.target === e.currentTarget && setFormBuilderOpen(false)}>
+            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+              className="w-full max-w-2xl bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
+              <div className="h-1 bg-gradient-to-r from-primary to-accent" />
+              <div className="p-6">
+                <div className="flex items-center justify-between mb-1">
+                  <h2 className="text-lg font-display font-bold text-white uppercase">Form Builder</h2>
+                  <button onClick={() => setFormBuilderOpen(false)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+                </div>
+                <p className="text-muted-foreground text-xs font-sans mb-5">Edit question labels, toggle required/optional, show/hide fields, or add custom questions.</p>
+
+                <div className="space-y-2 mb-4 max-h-[55vh] overflow-y-auto pr-1">
+                  {formDraft.fields.map((field) => (
+                    <div key={field.id} className={`bg-background/60 border rounded-xl p-4 space-y-3 ${field.active ? "border-border/40" : "border-border/20 opacity-50"}`}>
+                      <div className="flex items-center gap-2">
+                        <span className={`shrink-0 text-[10px] font-heading font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
+                          field.type === "textarea" ? "text-blue-400 bg-blue-500/10 border-blue-500/30"
+                          : field.type === "select" ? "text-purple-400 bg-purple-500/10 border-purple-500/30"
+                          : "text-green-400 bg-green-500/10 border-green-500/30"
+                        }`}>{field.type}</span>
+                        {field.core && <span className="shrink-0 text-[10px] font-heading font-bold text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded uppercase tracking-wider">Core</span>}
+                        <div className="flex-1" />
+                        <button
+                          onClick={() => updateDraftField(field.id, { required: !field.required })}
+                          className={`flex items-center gap-1 text-xs font-heading font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg border transition-all ${field.required ? "text-red-400 bg-red-500/10 border-red-500/30 hover:bg-red-500/20" : "text-muted-foreground border-border/30 hover:text-white hover:border-white/20"}`}
+                          title="Toggle required"
+                        >
+                          <Star className="w-3 h-3" />{field.required ? "Required" : "Optional"}
+                        </button>
+                        <button
+                          onClick={() => updateDraftField(field.id, { active: !field.active })}
+                          className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors" title={field.active ? "Hide field" : "Show field"}
+                        >
+                          {field.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        </button>
+                        {!field.core && (
+                          <button onClick={() => removeDraftField(field.id)}
+                            className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Question Label</label>
+                          <input value={field.label} onChange={e => updateDraftField(field.id, { label: e.target.value })}
+                            className="w-full bg-card border border-border/50 rounded-lg px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                        </div>
+                        {field.type !== "select" && (
+                          <div>
+                            <label className="block text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Placeholder</label>
+                            <input value={field.placeholder} onChange={e => updateDraftField(field.id, { placeholder: e.target.value })}
+                              className="w-full bg-card border border-border/50 rounded-lg px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <button onClick={addCustomField}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-dashed border-border/50 text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider text-xs transition-all mb-5">
+                  <Plus className="w-4 h-4" /> Add Custom Question
+                </button>
+
+                <div className="flex gap-3">
+                  <button onClick={() => setFormBuilderOpen(false)}
+                    className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-colors">Cancel</button>
+                  <button onClick={saveFormConfig} disabled={formSaving}
+                    className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
+                    {formSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                    Save Form
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Vote Site Modal */}
+      <AnimatePresence>
+        {vsFormOpen && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
+            onClick={e => e.target === e.currentTarget && setVsFormOpen(false)}>
+            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+              className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
+              <div className="h-1 bg-gradient-to-r from-primary to-accent" />
+              <div className="p-6">
+                <div className="flex items-center justify-between mb-5">
+                  <h2 className="text-lg font-display font-bold text-white uppercase">{vsEditingId ? "Edit Vote Site" : "Add Vote Site"}</h2>
+                  <button onClick={() => setVsFormOpen(false)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+                </div>
+                <form onSubmit={saveVoteSite} className="space-y-4">
+                  <div className="grid grid-cols-4 gap-4">
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Icon</label>
+                      <input value={vsForm.icon} onChange={e => setVsForm(f => ({ ...f, icon: e.target.value }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-3 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 text-center text-xl" />
+                    </div>
+                    <div className="col-span-3">
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Site Name</label>
+                      <input required value={vsForm.name} onChange={e => setVsForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. Planet Minecraft"
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Vote URL</label>
+                    <input required type="url" value={vsForm.url} onChange={e => setVsForm(f => ({ ...f, url: e.target.value }))} placeholder="https://..."
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Description</label>
+                    <input value={vsForm.description} onChange={e => setVsForm(f => ({ ...f, description: e.target.value }))} placeholder="Vote to earn..."
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Reward</label>
+                      <input value={vsForm.reward} onChange={e => setVsForm(f => ({ ...f, reward: e.target.value }))} placeholder="e.g. 2 Vote Keys + 500 Coins"
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Cooldown</label>
+                      <input value={vsForm.cooldown} onChange={e => setVsForm(f => ({ ...f, cooldown: e.target.value }))} placeholder="Every 24 hours"
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Color Gradient</label>
+                      <select value={vsForm.colorGradient} onChange={e => setVsForm(f => ({ ...f, colorGradient: e.target.value }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                        <option value="from-primary to-accent">Primary</option>
+                        <option value="from-green-500 to-emerald-600">Green</option>
+                        <option value="from-amber-500 to-yellow-600">Amber</option>
+                        <option value="from-blue-500 to-cyan-600">Blue</option>
+                        <option value="from-purple-500 to-violet-600">Purple</option>
+                        <option value="from-red-500 to-rose-600">Red</option>
+                        <option value="from-teal-500 to-cyan-600">Teal</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Display Order</label>
+                      <input type="number" value={vsForm.displayOrder} onChange={e => setVsForm(f => ({ ...f, displayOrder: parseInt(e.target.value) || 0 }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                  </div>
+                  {vsError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {vsError}</p>}
+                  <div className="flex gap-3 pt-2">
+                    <button type="button" onClick={() => setVsFormOpen(false)}
+                      className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-colors">Cancel</button>
+                    <button type="submit" disabled={vsSaving}
+                      className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
+                      {vsSaving ? "Saving..." : vsEditingId ? "Save Changes" : "Add Vote Site"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Store Item Modal */}
+      <AnimatePresence>
+        {storeFormOpen && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
+            onClick={e => e.target === e.currentTarget && setStoreFormOpen(false)}>
+            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+              className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
+              <div className="h-1 bg-gradient-to-r from-primary to-accent" />
+              <div className="p-6">
+                <div className="flex items-center justify-between mb-5">
+                  <h2 className="text-lg font-display font-bold text-white uppercase">{storeEditingId ? "Edit Item" : "Add Store Item"}</h2>
+                  <button onClick={() => setStoreFormOpen(false)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+                </div>
+                <form onSubmit={saveStoreItem} className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Category</label>
+                      <select value={storeForm.category} onChange={e => setStoreForm(f => ({ ...f, category: e.target.value }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                        {STORE_CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Color Theme</label>
+                      <select value={storeForm.colorTheme} onChange={e => setStoreForm(f => ({ ...f, colorTheme: e.target.value }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                        {COLOR_THEME_OPTIONS.map(c => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Icon (emoji)</label>
+                      <input value={storeForm.icon} onChange={e => setStoreForm(f => ({ ...f, icon: e.target.value }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Name</label>
+                      <input required value={storeForm.name} onChange={e => setStoreForm(f => ({ ...f, name: e.target.value }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Price ($)</label>
+                      <input required value={storeForm.price} onChange={e => setStoreForm(f => ({ ...f, price: e.target.value }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Sale Price (optional)</label>
+                      <input placeholder="Leave blank for no sale" value={storeForm.salePrice} onChange={e => setStoreForm(f => ({ ...f, salePrice: e.target.value }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Badge (optional)</label>
+                      <input placeholder="e.g. Most Popular" value={storeForm.badge} onChange={e => setStoreForm(f => ({ ...f, badge: e.target.value }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-4 p-4 rounded-xl border border-border/40 bg-muted/20">
+                    <button type="button" onClick={() => setStoreForm(f => ({ ...f, featured: !f.featured }))}
+                      className="flex items-center gap-2 text-sm text-white font-heading">
+                      {storeForm.featured
+                        ? <ToggleRight className="w-6 h-6 text-amber-400" />
+                        : <ToggleLeft className="w-6 h-6 text-muted-foreground" />}
+                      <Star className={`w-4 h-4 ${storeForm.featured ? "text-amber-400" : "text-muted-foreground"}`} />
+                      Featured Rank
+                    </button>
+                    {storeForm.featured && (
+                      <input placeholder="Featured label e.g. Best Value" value={storeForm.featuredLabel}
+                        onChange={e => setStoreForm(f => ({ ...f, featuredLabel: e.target.value }))}
+                        className="flex-1 bg-background border border-border/50 rounded-xl px-4 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Display Order</label>
+                      <input type="number" value={storeForm.displayOrder} onChange={e => setStoreForm(f => ({ ...f, displayOrder: parseInt(e.target.value) || 0 }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                  </div>
+                  {(storeForm.category === "ls-money" || storeForm.category === "bw-coins") && (
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Amount (e.g. 5,000)</label>
+                        <input value={storeForm.amount} onChange={e => setStoreForm(f => ({ ...f, amount: e.target.value }))}
+                          className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Unit</label>
+                        <select value={storeForm.unit} onChange={e => setStoreForm(f => ({ ...f, unit: e.target.value }))}
+                          className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                          <option>Money</option><option>Coins</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Bonus (e.g. +2,000 Bonus)</label>
+                        <input value={storeForm.bonus} onChange={e => setStoreForm(f => ({ ...f, bonus: e.target.value }))}
+                          className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Per Unit Cost (e.g. 0.03)</label>
+                        <input value={storeForm.perUnit} onChange={e => setStoreForm(f => ({ ...f, perUnit: e.target.value }))}
+                          className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                      </div>
+                    </div>
+                  )}
+                  {(storeForm.category === "lifesteal" || storeForm.category === "bedwars") && (
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Features (one per line)</label>
+                      <textarea rows={5} value={Array.isArray(storeForm.features) ? storeForm.features.join("\n") : storeForm.features as unknown as string}
+                        onChange={e => setStoreForm(f => ({ ...f, features: e.target.value as unknown as string[] }))}
+                        placeholder="Cyan Chat Color&#10;/nick command&#10;1.5x Coin Multiplier"
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-3 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
+                    </div>
+                  )}
+                  {storeError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {storeError}</p>}
+                  <div className="flex gap-3 pt-2">
+                    <button type="button" onClick={() => setStoreFormOpen(false)}
+                      className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-colors">Cancel</button>
+                    <button type="submit" disabled={storeSaving}
+                      className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
+                      {storeSaving ? "Saving..." : storeEditingId ? "Save Changes" : "Add Item"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Gamemode Modal */}
+      <AnimatePresence>
+        {gmFormOpen && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
+            onClick={e => e.target === e.currentTarget && setGmFormOpen(false)}>
+            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+              className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
+              <div className="h-1 bg-gradient-to-r from-primary to-accent" />
+              <div className="p-6">
+                <div className="flex items-center justify-between mb-5">
+                  <h2 className="text-lg font-display font-bold text-white uppercase">{gmEditingId ? "Edit Gamemode" : "Add Gamemode"}</h2>
+                  <button onClick={() => setGmFormOpen(false)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+                </div>
+                <form onSubmit={saveGamemode} className="space-y-4">
+                  <div className="grid grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Icon (emoji)</label>
+                      <input value={gmForm.icon} onChange={e => setGmForm(f => ({ ...f, icon: e.target.value }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                    <div className="col-span-2">
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Title</label>
+                      <input required value={gmForm.title} onChange={e => setGmForm(f => ({ ...f, title: e.target.value }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Status</label>
+                      <select value={gmForm.status} onChange={e => setGmForm(f => ({ ...f, status: e.target.value }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                        <option value="active">Live Now</option>
+                        <option value="coming-soon">Coming Soon</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Players</label>
+                      <input value={gmForm.players} onChange={e => setGmForm(f => ({ ...f, players: e.target.value }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Color Theme</label>
+                      <select value={gmForm.colorTheme} onChange={e => setGmForm(f => ({ ...f, colorTheme: e.target.value }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                        {["red","orange","blue","green","purple","cyan","yellow"].map(c => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Description</label>
+                    <textarea rows={3} value={gmForm.description} onChange={e => setGmForm(f => ({ ...f, description: e.target.value }))}
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-3 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Features (one per line)</label>
+                    <textarea rows={4} value={Array.isArray(gmForm.features) ? gmForm.features.join("\n") : gmForm.features as unknown as string}
+                      onChange={e => setGmForm(f => ({ ...f, features: e.target.value as unknown as string[] }))}
+                      placeholder="Steal hearts on kill&#10;Permanent heart loss on death&#10;Alliance system"
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-3 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Display Order</label>
+                    <input type="number" value={gmForm.displayOrder} onChange={e => setGmForm(f => ({ ...f, displayOrder: parseInt(e.target.value) || 0 }))}
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                  </div>
+                  {gmError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {gmError}</p>}
+                  <div className="flex gap-3 pt-2">
+                    <button type="button" onClick={() => setGmFormOpen(false)}
+                      className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-colors">Cancel</button>
+                    <button type="submit" disabled={gmSaving}
+                      className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
+                      {gmSaving ? "Saving..." : gmEditingId ? "Save Changes" : "Add Gamemode"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Announcement Modal */}
+      <AnimatePresence>
+        {showForm && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+            onClick={e => e.target === e.currentTarget && setShowForm(false)}>
+            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+              className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl">
+              <div className="h-1 bg-gradient-to-r from-primary to-accent" />
+              <div className="p-6">
+                <div className="flex items-center justify-between mb-5">
+                  <h2 className="text-lg font-display font-bold text-white uppercase">{editing ? "Edit Announcement" : "New Announcement"}</h2>
+                  <button onClick={() => setShowForm(false)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+                </div>
+                <form onSubmit={saveAnnouncement} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Title</label>
+                    <input type="text" value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} required placeholder="Announcement title..."
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-3 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Body</label>
+                    <textarea value={form.body} onChange={e => setForm(f => ({ ...f, body: e.target.value }))} rows={5} required placeholder="Write your announcement..."
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-3 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Type</label>
+                      <select value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value as AnnouncementType }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-3 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                        {TYPES.map(t => <option key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</option>)}
+                      </select>
+                    </div>
+                    <div className="flex items-end pb-1">
+                      <label className="flex items-center gap-3 cursor-pointer">
+                        <div onClick={() => setForm(f => ({ ...f, pinned: !f.pinned }))}
+                          className={`w-11 h-6 rounded-full transition-colors relative ${form.pinned ? "bg-primary" : "bg-muted"}`}>
+                          <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform ${form.pinned ? "translate-x-5" : "translate-x-0.5"}`} />
+                        </div>
+                        <span className="text-sm font-heading text-white">Pin</span>
+                      </label>
+                    </div>
+                  </div>
+                  {saveError && <p className="text-red-400 text-sm font-sans">{saveError}</p>}
+                  <div className="flex gap-3 pt-2">
+                    <button type="button" onClick={() => setShowForm(false)}
+                      className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-colors">Cancel</button>
+                    <button type="submit" disabled={saving}
+                      className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
+                      {saving ? "Saving..." : editing ? "Save Changes" : "Post"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
