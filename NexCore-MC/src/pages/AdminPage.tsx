@@ -30,15 +30,15 @@ interface Stats {
 type TabId = "dashboard" | "announcements" | "orders" | "players" | "store" | "gamemodes" | "vote-sites" | "faq" | "coupons" | "staff" | "settings" | "staff-apps" | "rules" | "ban-appeals" | "partners" | "partner-apps" | "tier-tests";
 
 interface Partner {
-  id: number; name: string; platform: string; channel_url: string;
-  subscriber_count: string; avatar_url: string; description: string; display_order: number; active: boolean;
+  id: number; name: string; platform: string; channelUrl: string;
+  subscriberCount: string; avatarUrl: string; description: string; displayOrder: number; active: boolean;
 }
 type PartnerForm = { name: string; platform: string; channelUrl: string; subscriberCount: string; avatarUrl: string; description: string; displayOrder: number };
 const BLANK_PARTNER_FORM: PartnerForm = { name: "", platform: "YouTube", channelUrl: "", subscriberCount: "", avatarUrl: "", description: "", displayOrder: 0 };
 interface PartnerApplication {
-  id: number; name: string; discord: string; channel_url: string; platform: string;
-  subscriber_count: string; content_type: string; why_partner: string; additional_info: string;
-  status: string; admin_notes: string; submitted_at: string;
+  id: number; name: string; discord: string; channelUrl: string; platform: string;
+  subscriberCount: string; contentType: string; whyPartner: string; additionalInfo: string;
+  status: string; adminNotes: string; submittedAt: string;
 }
 
 interface BanAppeal {
@@ -53,7 +53,7 @@ interface StaffApp {
   status: string; admin_notes: string; submitted_at: string;
 }
 interface RuleAdmin {
-  id: number; category: string; rule: string; display_order: number; active: boolean;
+  id: number; category: string; rule: string; displayOrder: number; active: boolean;
 }
 interface FormField {
   id: string; label: string; type: "text" | "textarea" | "select";
@@ -457,7 +457,7 @@ export default function AdminPage() {
     serverName: "HERONIKA NETWORK", serverIp: "Play.heronika.com", discordUrl: "https://discord.gg/heronika", primaryColor: "265 84% 58%", secondaryColor: "45 97% 54%",
     bannerEnabled: false, bannerText: "", bannerColor: "primary", bannerLink: "",
     maintenanceMode: false, maintenanceMessage: "We are performing scheduled maintenance.", maintenanceSubtitle: "We'll be back shortly. Follow our Discord for live updates.",
-    faviconUrl: "/images/heronika-icon.png", logoUrl: "/images/heronika-logo.png", tickerText: "",
+    faviconUrl: "/images/heronika-favicon.png", logoUrl: "/images/heronika-logo.png", tickerText: "",
   });
 
   /* Partners */
@@ -1278,7 +1278,7 @@ export default function AdminPage() {
     setPartnerError("");
     if (p) {
       setPartnerEditingId(p.id);
-      setPartnerForm({ name: p.name, platform: p.platform, channelUrl: p.channel_url, subscriberCount: p.subscriber_count, avatarUrl: p.avatar_url, description: p.description, displayOrder: p.display_order });
+      setPartnerForm({ name: p.name, platform: p.platform, channelUrl: p.channelUrl, subscriberCount: p.subscriberCount, avatarUrl: p.avatarUrl, description: p.description, displayOrder: p.displayOrder });
     } else {
       setPartnerEditingId(null);
       setPartnerForm(BLANK_PARTNER_FORM);
@@ -1383,7 +1383,7 @@ export default function AdminPage() {
   const openRuleForm = (rule?: RuleAdmin) => {
     if (rule) {
       setRuleEditingId(rule.id);
-      setRuleForm({ category: rule.category, rule: rule.rule, displayOrder: rule.display_order });
+      setRuleForm({ category: rule.category, rule: rule.rule, displayOrder: rule.displayOrder });
     } else {
       setRuleEditingId(null);
       setRuleForm({ category: "General", rule: "", displayOrder: 0 });
@@ -3262,8 +3262,8 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 <div className="space-y-3">
                   {partnersList.map(p => (
                     <div key={p.id} className={`bg-card border rounded-2xl p-4 flex items-center gap-4 ${p.active ? "border-border/40" : "border-border/20 opacity-50"}`}>
-                      {p.avatar_url ? (
-                        <img src={p.avatar_url} alt={p.name} className="w-12 h-12 rounded-full object-cover border border-border/40 shrink-0" />
+                      {p.avatarUrl ? (
+                        <img src={p.avatarUrl} alt={p.name} className="w-12 h-12 rounded-full object-cover border border-border/40 shrink-0" />
                       ) : (
                         <div className="w-12 h-12 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
                           <Star className="w-5 h-5 text-primary/60" />
@@ -3275,8 +3275,8 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           <span className="text-xs font-heading text-muted-foreground px-2 py-0.5 rounded-full bg-white/5 border border-border/30">{p.platform}</span>
                           {!p.active && <span className="text-xs text-amber-400 font-heading">(hidden)</span>}
                         </div>
-                        {p.subscriber_count && <p className="text-xs text-muted-foreground font-sans">{p.subscriber_count} subscribers</p>}
-                        {p.channel_url && <p className="text-xs text-muted-foreground/60 font-sans truncate">{p.channel_url}</p>}
+                        {p.subscriberCount && <p className="text-xs text-muted-foreground font-sans">{p.subscriberCount} subscribers</p>}
+                        {p.channelUrl && <p className="text-xs text-muted-foreground/60 font-sans truncate">{p.channelUrl}</p>}
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <button onClick={() => togglePartnerActive(p)} className="p-1.5 rounded-lg text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors" title={p.active ? "Hide" : "Show"}>
@@ -3349,11 +3349,11 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                               <span className="text-xs font-heading text-muted-foreground">{app.platform}</span>
                             </div>
                             {app.discord && <p className="text-muted-foreground text-xs font-sans">Discord: {app.discord}</p>}
-                            {app.subscriber_count && <p className="text-muted-foreground text-xs font-sans">{app.subscriber_count} subscribers</p>}
-                            <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(app.submitted_at).toLocaleDateString()}</p>
+                            {app.subscriberCount && <p className="text-muted-foreground text-xs font-sans">{app.subscriberCount} subscribers</p>}
+                            <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(app.submittedAt).toLocaleDateString()}</p>
                           </div>
                         </div>
-                        <button onClick={() => { setSelectedPartnerApp(app); setPartnerAppStatus(app.status); setPartnerAppNotes(app.admin_notes || ""); }}
+                        <button onClick={() => { setSelectedPartnerApp(app); setPartnerAppStatus(app.status); setPartnerAppNotes(app.adminNotes || ""); }}
                           className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all">
                           <Eye className="w-3.5 h-3.5" /> Review
                         </button>
@@ -3374,28 +3374,28 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       <div className="flex items-start justify-between mb-4">
                         <div>
                           <h3 className="font-display font-bold text-white text-lg">{selectedPartnerApp.name}</h3>
-                          <p className="text-muted-foreground text-sm">{selectedPartnerApp.platform} • {selectedPartnerApp.subscriber_count}</p>
+                          <p className="text-muted-foreground text-sm">{selectedPartnerApp.platform} • {selectedPartnerApp.subscriberCount}</p>
                         </div>
                         <button onClick={() => setSelectedPartnerApp(null)} className="p-2 rounded-xl text-muted-foreground hover:text-white hover:bg-white/5 transition-colors"><X className="w-4 h-4" /></button>
                       </div>
                       <div className="space-y-3 mb-5">
-                        {selectedPartnerApp.channel_url && (
+                        {selectedPartnerApp.channelUrl && (
                           <div><p className="text-xs font-heading uppercase tracking-wider text-muted-foreground mb-1">Channel URL</p>
-                            <a href={selectedPartnerApp.channel_url} target="_blank" rel="noopener noreferrer" className="text-primary text-sm font-sans underline break-all">{selectedPartnerApp.channel_url}</a></div>
+                            <a href={selectedPartnerApp.channelUrl} target="_blank" rel="noopener noreferrer" className="text-primary text-sm font-sans underline break-all">{selectedPartnerApp.channelUrl}</a></div>
                         )}
                         {selectedPartnerApp.discord && (
                           <div><p className="text-xs font-heading uppercase tracking-wider text-muted-foreground mb-1">Discord</p>
                             <p className="text-white text-sm font-sans">{selectedPartnerApp.discord}</p></div>
                         )}
-                        {selectedPartnerApp.content_type && (
+                        {selectedPartnerApp.contentType && (
                           <div><p className="text-xs font-heading uppercase tracking-wider text-muted-foreground mb-1">Content Type</p>
-                            <p className="text-white text-sm font-sans">{selectedPartnerApp.content_type}</p></div>
+                            <p className="text-white text-sm font-sans">{selectedPartnerApp.contentType}</p></div>
                         )}
                         <div><p className="text-xs font-heading uppercase tracking-wider text-muted-foreground mb-1">Why Partner?</p>
-                          <p className="text-white text-sm font-sans whitespace-pre-wrap">{selectedPartnerApp.why_partner}</p></div>
-                        {selectedPartnerApp.additional_info && (
+                          <p className="text-white text-sm font-sans whitespace-pre-wrap">{selectedPartnerApp.whyPartner}</p></div>
+                        {selectedPartnerApp.additionalInfo && (
                           <div><p className="text-xs font-heading uppercase tracking-wider text-muted-foreground mb-1">Additional Info</p>
-                            <p className="text-white text-sm font-sans whitespace-pre-wrap">{selectedPartnerApp.additional_info}</p></div>
+                            <p className="text-white text-sm font-sans whitespace-pre-wrap">{selectedPartnerApp.additionalInfo}</p></div>
                         )}
                       </div>
                       <div className="space-y-3">

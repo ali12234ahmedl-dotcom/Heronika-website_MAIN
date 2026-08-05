@@ -34,7 +34,7 @@ const defaults: ServerSettings = {
   maintenanceMode: false,
   maintenanceMessage: "We are performing scheduled maintenance.",
   maintenanceSubtitle: "We'll be back shortly. Follow our Discord for live updates.",
-  faviconUrl: "/images/heronika-icon.png",
+  faviconUrl: "/images/heronika-favicon.png",
   logoUrl: "/images/heronika-logo.png",
   tickerText: "",
   partnerAppsOpen: false,

@@ -10,7 +10,7 @@ interface Rule {
   id: number;
   category: string;
   rule: string;
-  display_order: number;
+  displayOrder: number;
 }
 
 export default function RulesPage() {

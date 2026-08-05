@@ -70,7 +70,7 @@ const DDL: string[] = [
     maintenance_mode INTEGER NOT NULL DEFAULT 0,
     maintenance_message TEXT NOT NULL DEFAULT 'We are performing scheduled maintenance.',
     maintenance_subtitle TEXT NOT NULL DEFAULT 'We''ll be back shortly. Follow our Discord for live updates.',
-    favicon_url TEXT NOT NULL DEFAULT '/images/heronika-icon.png',
+    favicon_url TEXT NOT NULL DEFAULT '/images/heronika-favicon.png',
     logo_url TEXT NOT NULL DEFAULT '/images/heronika-logo.png',
     ticker_text TEXT NOT NULL DEFAULT '',
     partner_apps_open INTEGER NOT NULL DEFAULT 0,
@@ -243,6 +243,23 @@ const DEFAULT_FAQS = [
 export async function initDb(client: Client, db: Db): Promise<void> {
   for (const ddl of DDL) {
     await client.execute(ddl);
+  }
+
+  const ruleCols = await client.execute(`PRAGMA table_info("rules")`);
+  const ruleNames = ruleCols.rows.map((r: any) => r.name);
+  if (!ruleNames.includes("rule")) {
+    await client.execute(`ALTER TABLE rules ADD COLUMN rule TEXT`);
+    await client.execute(`UPDATE rules SET rule = title`);
+  }
+  if (!ruleNames.includes("display_order")) {
+    await client.execute(`ALTER TABLE rules ADD COLUMN display_order INTEGER NOT NULL DEFAULT 0`);
+    await client.execute(`UPDATE rules SET display_order = "order"`);
+  }
+  if (!ruleNames.includes("active")) {
+    await client.execute(`ALTER TABLE rules ADD COLUMN active INTEGER NOT NULL DEFAULT 1`);
+  }
+  if (!ruleNames.includes("created_at")) {
+    await client.execute(`ALTER TABLE rules ADD COLUMN created_at INTEGER`);
   }
 
   const settings = await db.select().from(siteSettingsTable).limit(1);

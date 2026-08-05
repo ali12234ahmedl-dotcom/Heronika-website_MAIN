@@ -11,9 +11,9 @@ interface Partner {
   id: number;
   name: string;
   platform: string;
-  channel_url: string;
-  subscriber_count: string;
-  avatar_url: string;
+  channelUrl: string;
+  subscriberCount: string;
+  avatarUrl: string;
   description: string;
 }
 
@@ -132,8 +132,8 @@ export default function PartnersPage() {
                   className="bg-card border border-border/40 rounded-2xl p-6 hover:border-primary/30 transition-all group"
                 >
                   <div className="flex items-center gap-4 mb-4">
-                    {p.avatar_url ? (
-                      <img src={p.avatar_url} alt={p.name}
+                    {p.avatarUrl ? (
+                      <img src={p.avatarUrl} alt={p.name}
                         className="w-16 h-16 rounded-full object-cover border-2 border-border/40 group-hover:border-primary/40 transition-colors" />
                     ) : (
                       <div className="w-16 h-16 rounded-full bg-primary/10 border-2 border-primary/20 flex items-center justify-center">
@@ -149,10 +149,10 @@ export default function PartnersPage() {
                     </div>
                   </div>
 
-                  {p.subscriber_count && (
+                  {p.subscriberCount && (
                     <div className="flex items-center gap-1.5 mb-3">
                       <Users className="w-3.5 h-3.5 text-muted-foreground" />
-                      <span className="text-xs text-muted-foreground font-heading">{p.subscriber_count} subscribers</span>
+                      <span className="text-xs text-muted-foreground font-heading">{p.subscriberCount} subscribers</span>
                     </div>
                   )}
 
@@ -160,8 +160,8 @@ export default function PartnersPage() {
                     <p className="text-sm text-muted-foreground font-sans mb-4 leading-relaxed line-clamp-3">{p.description}</p>
                   )}
 
-                  {p.channel_url && (
-                    <a href={p.channel_url} target="_blank" rel="noopener noreferrer"
+                  {p.channelUrl && (
+                    <a href={p.channelUrl} target="_blank" rel="noopener noreferrer"
                       className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl border border-primary/30 bg-primary/10 text-primary text-sm font-heading font-semibold hover:bg-primary/20 transition-all">
                       <ExternalLink className="w-4 h-4" />
                       Visit Channel

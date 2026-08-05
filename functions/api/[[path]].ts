@@ -1464,6 +1464,70 @@ route("POST", ["partners", "applications", "toggle"], async (ctx) => {
   return json({ open: !!open });
 });
 
+// ── announcements ────────────────────────────────────────────────────────
+route("GET", ["announcements"], async (ctx) => {
+  const rows = await ctx.db
+    .select({
+      id: schema.announcementsTable.id,
+      title: schema.announcementsTable.title,
+      body: schema.announcementsTable.body,
+      type: schema.announcementsTable.type,
+      authorName: schema.announcementsTable.authorName,
+      authorRole: schema.announcementsTable.authorRole,
+      pinned: schema.announcementsTable.pinned,
+      createdAt: schema.announcementsTable.createdAt,
+      updatedAt: schema.announcementsTable.updatedAt,
+    })
+    .from(schema.announcementsTable)
+    .orderBy(desc(schema.announcementsTable.pinned), desc(schema.announcementsTable.createdAt));
+  return json(rows);
+});
+
+route("POST", ["announcements"], async (ctx) => {
+  const adminRes = await requireAdmin(ctx);
+  if (adminRes instanceof Response) return adminRes;
+  const { title, body, type, pinned } = ctx.body as any || {};
+  if (!title?.toString().trim() || !body?.toString().trim()) {
+    return error("Title and body are required.", 400);
+  }
+  const [row] = await ctx.db
+    .insert(schema.announcementsTable)
+    .values({
+      title: title.toString().trim(),
+      body: body.toString().trim(),
+      type: type?.toString().trim() || "update",
+      pinned: !!pinned,
+      authorName: adminRes.username || "Admin",
+      authorRole: adminRes.role || "Staff",
+    })
+    .returning();
+  return json(row, 201);
+});
+
+route("PATCH", ["announcements", ":id"], async (ctx) => {
+  const adminRes = await requireAdmin(ctx);
+  if (adminRes instanceof Response) return adminRes;
+  const id = Number(ctx.pathParams.id);
+  const body = ctx.body as any || {};
+  const updates: Record<string, unknown> = {};
+  if (body.title !== undefined) updates.title = body.title;
+  if (body.body !== undefined) updates.body = body.body;
+  if (body.type !== undefined) updates.type = body.type;
+  if (body.pinned !== undefined) updates.pinned = !!body.pinned;
+  updates.updatedAt = new Date();
+  const [row] = await ctx.db.update(schema.announcementsTable).set(updates).where(eq(schema.announcementsTable.id, id)).returning();
+  if (!row) return error("Not found", 404);
+  return json(row);
+});
+
+route("DELETE", ["announcements", ":id"], async (ctx) => {
+  const adminRes = await requireAdmin(ctx);
+  if (adminRes instanceof Response) return adminRes;
+  const id = Number(ctx.pathParams.id);
+  await ctx.db.delete(schema.announcementsTable).where(eq(schema.announcementsTable.id, id));
+  return json({ ok: true });
+});
+
 // ── tier tests ───────────────────────────────────────────────────────────
 route("GET", ["tier-tests"], async (ctx) => {
   const rows = await ctx.db.select().from(schema.tierTestsTable).orderBy(asc(schema.tierTestsTable.id));
