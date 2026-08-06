@@ -85,6 +85,7 @@ const DDL: string[] = [
     ban_appeals_open INTEGER NOT NULL DEFAULT 0,
     ban_form_config TEXT,
     partner_form_config TEXT,
+    role_colors TEXT,
     updated_at INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS store_items (
@@ -309,6 +310,9 @@ export async function initDb(client: Client, db: Db): Promise<void> {
   }
   if (!settingsNames.includes("developer_form_config")) {
     await client.execute(`ALTER TABLE site_settings ADD COLUMN developer_form_config TEXT`);
+  }
+  if (!settingsNames.includes("role_colors")) {
+    await client.execute(`ALTER TABLE site_settings ADD COLUMN role_colors TEXT`);
   }
 
   const adminCols = await client.execute(`PRAGMA table_info("admin_users")`);

@@ -172,10 +172,19 @@ async function requireOwnerOf(ctx: HandlerCtx): Promise<TokenPayload | Response>
 }
 
 const ADMIN_VALID_ROLES = [
-  "apex", "administrator", "supervisor", "associate", "apprentice",
+  "apex", "administrator", "supervisor", "associate", "coordinator", "tier test manager", "apprentice",
   "developer", "developer+", "builder",
   "owner", "co-owner", "admin", "staff",
 ];
+
+function parseRoleColors(raw: string | null): Record<string, { start: string; end: string }> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") return parsed as Record<string, { start: string; end: string }>;
+  } catch {}
+  return {};
+}
 
 async function requirePlayer(ctx: HandlerCtx): Promise<TokenPayload | Response> {
   const authHeader = ctx.request.headers.get("authorization");
@@ -263,6 +272,8 @@ route("GET", ["admin", "me"], async (ctx) => {
 });
 
 route("GET", ["admin", "public-staff"], async (ctx) => {
+  const [settings] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
+  const roleColors = parseRoleColors(settings?.roleColors ?? null);
   const users = await ctx.db
     .select({
       id: schema.adminUsersTable.id,
@@ -274,7 +285,36 @@ route("GET", ["admin", "public-staff"], async (ctx) => {
     })
     .from(schema.adminUsersTable)
     .orderBy(schema.adminUsersTable.id);
-  return json(users);
+  return json(users.map(m => {
+    const rc = roleColors[m.role] ?? roleColors[m.role.toLowerCase()];
+    return {
+      ...m,
+      roleStartColor: rc?.start ?? m.roleStartColor ?? null,
+      roleEndColor: rc?.end ?? m.roleEndColor ?? null,
+    };
+  }));
+});
+
+route("GET", ["admin", "role-colors"], async (ctx) => {
+  const adminRes = await requireOwnerOf(ctx);
+  if (adminRes instanceof Response) return adminRes;
+  const [settings] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
+  return json(parseRoleColors(settings?.roleColors ?? null));
+});
+
+route("PUT", ["admin", "role-colors"], async (ctx) => {
+  const adminRes = await requireOwnerOf(ctx);
+  if (adminRes instanceof Response) return adminRes;
+  const body = (ctx.body as Record<string, { start?: unknown; end?: unknown }>) || {};
+  const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+  const clean: Record<string, { start: string; end: string }> = {};
+  for (const [role, c] of Object.entries(body)) {
+    const start = String(c?.start || "");
+    const end = String(c?.end || "");
+    if (start && end && HEX_RE.test(start) && HEX_RE.test(end)) clean[role] = { start, end };
+  }
+  await ctx.db.update(schema.siteSettingsTable).set({ roleColors: JSON.stringify(clean), updatedAt: new Date() });
+  return json(clean);
 });
 
 route("GET", ["admin", "users"], async (ctx) => {

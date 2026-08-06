@@ -27,6 +27,7 @@ export const siteSettingsTable = sqliteTable("site_settings", {
   banFormConfig: text("ban_form_config"),
   partnerFormConfig: text("partner_form_config"),
   banAppealsOpen: integer("ban_appeals_open", { mode: "boolean" }).default(false),
+  roleColors: text("role_colors"),
   updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 
