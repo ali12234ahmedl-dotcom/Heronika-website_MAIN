@@ -65,7 +65,7 @@ export function Footer() {
           <div>
             <h4 className="font-heading font-bold text-white text-lg uppercase tracking-wider mb-6">Quick Links</h4>
             <ul className="space-y-3">
-              {['Home', 'Store', 'Rules', 'Vote', 'Staff Team'].map(link => (
+              {['Home', 'Store', 'Rules', 'Vote', 'Our Team'].map(link => (
                 <li key={link}>
                   <a href="#" className="text-muted-foreground hover:text-white font-sans text-sm transition-colors flex items-center gap-2 group">
                     <span className="w-1 h-1 rounded-full bg-primary group-hover:scale-150 transition-transform" />

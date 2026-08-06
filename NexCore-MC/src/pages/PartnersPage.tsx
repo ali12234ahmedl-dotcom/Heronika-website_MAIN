@@ -17,21 +17,10 @@ interface Partner {
   description: string;
 }
 
-interface AppForm {
-  name: string;
-  discord: string;
-  channelUrl: string;
-  platform: string;
-  subscriberCount: string;
-  contentType: string;
-  whyPartner: string;
-  additionalInfo: string;
+interface AppFormField {
+  id: string; label: string; type: "text" | "textarea" | "select";
+  placeholder: string; required: boolean; active: boolean; core?: boolean; options?: string[];
 }
-
-const EMPTY_FORM: AppForm = {
-  name: "", discord: "", channelUrl: "", platform: "YouTube",
-  subscriberCount: "", contentType: "", whyPartner: "", additionalInfo: "",
-};
 
 function getPlatformIcon(platform: string) {
   if (platform === "YouTube") return <Youtube className="w-4 h-4 text-red-500" />;
@@ -43,7 +32,8 @@ export default function PartnersPage() {
   const [partners, setPartners] = useState<Partner[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState<AppForm>(EMPTY_FORM);
+  const [formConfig, setFormConfig] = useState<{ fields: AppFormField[] } | null>(null);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -54,7 +44,13 @@ export default function PartnersPage() {
       .then(setPartners)
       .catch(() => setPartners([]))
       .finally(() => setLoading(false));
+    fetch(`${BASE}/api/partners/applications/form`)
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.fields) setFormConfig(d); })
+      .catch(() => null);
   }, []);
+
+  const set = (id: string, v: string) => setAnswers(a => ({ ...a, [id]: v }));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,7 +60,7 @@ export default function PartnersPage() {
       const res = await fetch(`${BASE}/api/partners/applications`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify(answers),
       });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
@@ -72,13 +68,50 @@ export default function PartnersPage() {
       }
       setSubmitted(true);
       setShowForm(false);
-      setForm(EMPTY_FORM);
+      setAnswers({});
     } catch (err: unknown) {
       setSubmitError(err instanceof Error ? err.message : "Failed to submit");
     } finally {
       setSubmitting(false);
     }
   };
+
+  const activeFields = formConfig?.fields.filter(f => f.active) ?? [];
+  const inputCls = "w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60";
+  const renderField = (field: AppFormField) => {
+    const val = answers[field.id] ?? "";
+    const labelEl = (
+      <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">
+        {field.label}
+        {field.required ? <span className="text-red-400 ml-1">*</span> : <span className="text-muted-foreground/50 ml-1">(optional)</span>}
+      </label>
+    );
+    if (field.type === "textarea") return (
+      <div key={field.id}>{labelEl}
+        <textarea required={field.required} value={val} onChange={e => set(field.id, e.target.value)}
+          rows={3} placeholder={field.placeholder} className={`${inputCls} resize-none`} />
+      </div>
+    );
+    if (field.type === "select") return (
+      <div key={field.id}>{labelEl}
+        <select required={field.required} value={val} onChange={e => set(field.id, e.target.value)} className={inputCls}>
+          <option value="">Select an option...</option>
+          {(field.options ?? []).map(o => <option key={o} value={o}>{o}</option>)}
+        </select>
+      </div>
+    );
+    return (
+      <div key={field.id}>{labelEl}
+        <input type="text" required={field.required} value={val} onChange={e => set(field.id, e.target.value)}
+          placeholder={field.placeholder} className={inputCls} />
+      </div>
+    );
+  };
+
+  const pairableFields = activeFields.filter(f => f.type === "text");
+  const textareaFields = activeFields.filter(f => f.type !== "text");
+  const pairedRows: AppFormField[][] = [];
+  for (let i = 0; i < pairableFields.length; i += 2) pairedRows.push(pairableFields.slice(i, i + 2));
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -174,7 +207,7 @@ export default function PartnersPage() {
         </section>
 
         {/* Apply to Partner section */}
-        <section className="max-w-2xl mx-auto px-4 pb-20">
+        <section id="apply" className="max-w-2xl mx-auto px-4 pb-20 scroll-mt-28">
           <div className="bg-card border border-border/40 rounded-2xl p-8 text-center">
             <div className="w-12 h-12 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-4">
               <Send className="w-5 h-5 text-primary" />
@@ -201,45 +234,20 @@ export default function PartnersPage() {
               </button>
             ) : (
               <form onSubmit={handleSubmit} className="text-left space-y-4">
-                {[
-                  { key: "name", label: "Your Name / Channel Name", placeholder: "e.g. CoolMCPlayer", required: true },
-                  { key: "discord", label: "Discord Username", placeholder: "e.g. username#0000", required: false },
-                  { key: "channelUrl", label: "Channel / Profile URL", placeholder: "https://youtube.com/@...", required: true },
-                  { key: "subscriberCount", label: "Subscriber / Follower Count", placeholder: "e.g. 10,000", required: false },
-                  { key: "contentType", label: "Content Type", placeholder: "e.g. Minecraft Survival, PvP, Reviews", required: false },
-                ].map(({ key, label, placeholder, required }) => (
-                  <div key={key}>
-                    <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">{label}</label>
-                    <input
-                      type="text" required={required} placeholder={placeholder}
-                      value={(form as unknown as Record<string, string>)[key]}
-                      onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
-                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
-                    />
+                {formConfig ? (
+                  <>
+                    {pairedRows.map((row, ri) => (
+                      <div key={ri} className={`grid gap-4 ${row.length === 2 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
+                        {row.map(renderField)}
+                      </div>
+                    ))}
+                    {textareaFields.map(renderField)}
+                  </>
+                ) : (
+                  <div className="flex justify-center py-8">
+                    <Loader2 className="w-6 h-6 animate-spin text-primary" />
                   </div>
-                ))}
-
-                <div>
-                  <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Platform</label>
-                  <select value={form.platform} onChange={e => setForm(f => ({ ...f, platform: e.target.value }))}
-                    className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
-                    {["YouTube", "TikTok", "Twitch", "Instagram", "Twitter", "Other"].map(p => <option key={p} value={p}>{p}</option>)}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Why do you want to partner?</label>
-                  <textarea required value={form.whyPartner} onChange={e => setForm(f => ({ ...f, whyPartner: e.target.value }))}
-                    rows={3} placeholder="Tell us about yourself and why you'd be a great partner..."
-                    className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
-                </div>
-
-                <div>
-                  <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Additional Info (optional)</label>
-                  <textarea value={form.additionalInfo} onChange={e => setForm(f => ({ ...f, additionalInfo: e.target.value }))}
-                    rows={2} placeholder="Anything else you'd like us to know..."
-                    className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
-                </div>
+                )}
 
                 {submitError && (
                   <p className="text-red-400 text-sm font-sans flex items-center gap-1.5">

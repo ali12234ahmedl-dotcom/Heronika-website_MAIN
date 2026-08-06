@@ -19,7 +19,13 @@ export const siteSettingsTable = sqliteTable("site_settings", {
   tickerText: text("ticker_text").default(""),
   partnerAppsOpen: integer("partner_apps_open", { mode: "boolean" }).default(false),
   staffAppsOpen: integer("staff_apps_open", { mode: "boolean" }).default(false),
+  builderAppsOpen: integer("builder_apps_open", { mode: "boolean" }).default(false),
+  developerAppsOpen: integer("developer_apps_open", { mode: "boolean" }).default(false),
   staffFormConfig: text("staff_form_config"),
+  builderFormConfig: text("builder_form_config"),
+  developerFormConfig: text("developer_form_config"),
+  banFormConfig: text("ban_form_config"),
+  partnerFormConfig: text("partner_form_config"),
   banAppealsOpen: integer("ban_appeals_open", { mode: "boolean" }).default(false),
   updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });

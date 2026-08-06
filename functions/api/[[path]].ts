@@ -164,11 +164,18 @@ async function requireAdmin(ctx: HandlerCtx): Promise<TokenPayload | Response> {
 async function requireOwnerOf(ctx: HandlerCtx): Promise<TokenPayload | Response> {
   const admin = await requireAdmin(ctx);
   if (admin instanceof Response) return admin;
-  if (admin.role !== "owner" && admin.role !== "co-owner") {
+  const role = String(admin.role || "").toLowerCase();
+  if (role !== "apex" && role !== "owner" && role !== "co-owner") {
     return error("Owner permission required", 403);
   }
   return admin;
 }
+
+const ADMIN_VALID_ROLES = [
+  "apex", "administrator", "supervisor", "associate", "apprentice",
+  "developer", "developer+", "builder",
+  "owner", "co-owner", "admin", "staff",
+];
 
 async function requirePlayer(ctx: HandlerCtx): Promise<TokenPayload | Response> {
   const authHeader = ctx.request.headers.get("authorization");
@@ -191,6 +198,27 @@ function route(method: string, pattern: string[], handler: Handler) {
 // ── health ────────────────────────────────────────────────────────────────
 route("GET", ["healthz"], () => json({ status: "ok" }));
 
+// ── discord live stats ────────────────────────────────────────────────────
+route("GET", ["discord-stats"], async (ctx) => {
+  const url = new URL(ctx.request.url);
+  let invite = String(url.searchParams.get("invite") || "heronika").trim();
+  invite = invite.replace(/^https?:\/\/(?:www\.)?discord(?:app)?\.com\/invite\//, "").replace(/^discord\.gg\//, "");
+  try {
+    const res = await fetch(`https://discord.com/api/v10/invites/${encodeURIComponent(invite)}?with_counts=true`, {
+      headers: { "User-Agent": "HERONIKA-Website/1.0" },
+    });
+    if (!res.ok) return json({ members: null, online: null, cached: false });
+    const d: any = await res.json();
+    return json({
+      members: d.approximate_member_count ?? null,
+      online: d.approximate_presence_count ?? null,
+      cached: false,
+    });
+  } catch {
+    return json({ members: null, online: null, cached: false });
+  }
+});
+
 // ── admin auth ────────────────────────────────────────────────────────────
 route("POST", ["admin", "login"], async (ctx) => {
   const { username, password } = ctx.body as any || {};
@@ -210,15 +238,15 @@ route("POST", ["admin", "login"], async (ctx) => {
 route("POST", ["admin", "register"], async (ctx) => {
   const adminRes = await requireOwnerOf(ctx);
   if (adminRes instanceof Response) return adminRes;
-  const { username, password, role = "staff" } = ctx.body as any || {};
+  const { username, password, role = "staff", roleStartColor, roleEndColor } = ctx.body as any || {};
   if (!username || !password) return error("username and password required", 400);
-  const validRoles = ["owner", "co-owner", "admin", "staff"];
-  if (!validRoles.includes(String(role))) return error("Invalid role", 400);
+  const validRoles = ADMIN_VALID_ROLES;
+  if (!validRoles.includes(String(role).toLowerCase())) return error("Invalid role", 400);
   const hash = await hashPassword(String(password));
   try {
     const [created] = await ctx.db
       .insert(schema.adminUsersTable)
-      .values({ username: String(username), passwordHash: hash, role: String(role) })
+      .values({ username: String(username), passwordHash: hash, role: String(role), roleStartColor: roleStartColor || null, roleEndColor: roleEndColor || null })
       .returning({ id: schema.adminUsersTable.id, username: schema.adminUsersTable.username, role: schema.adminUsersTable.role });
     return json(created, 201);
   } catch (err) {
@@ -241,6 +269,8 @@ route("GET", ["admin", "public-staff"], async (ctx) => {
       username: schema.adminUsersTable.username,
       role: schema.adminUsersTable.role,
       avatarUrl: schema.adminUsersTable.avatarUrl,
+      roleStartColor: schema.adminUsersTable.roleStartColor,
+      roleEndColor: schema.adminUsersTable.roleEndColor,
     })
     .from(schema.adminUsersTable)
     .orderBy(schema.adminUsersTable.id);
@@ -255,6 +285,9 @@ route("GET", ["admin", "users"], async (ctx) => {
       id: schema.adminUsersTable.id,
       username: schema.adminUsersTable.username,
       role: schema.adminUsersTable.role,
+      avatarUrl: schema.adminUsersTable.avatarUrl,
+      roleStartColor: schema.adminUsersTable.roleStartColor,
+      roleEndColor: schema.adminUsersTable.roleEndColor,
       createdAt: schema.adminUsersTable.createdAt,
     })
     .from(schema.adminUsersTable);
@@ -264,11 +297,11 @@ route("GET", ["admin", "users"], async (ctx) => {
 route("PATCH", ["admin", "users", ":id"], async (ctx) => {
   const adminRes = await requireOwnerOf(ctx);
   if (adminRes instanceof Response) return adminRes;
-  const id = Number(ctx.pathParams.id);
+const id = Number(ctx.pathParams.id);
   const body = ctx.body as any || {};
-  const { role, password, username } = body;
-  const validRoles = ["owner", "co-owner", "admin", "staff"];
-  if (role && !validRoles.includes(String(role))) return error("Invalid role", 400);
+  const { role, password, username, roleStartColor, roleEndColor } = body;
+  const validRoles = ADMIN_VALID_ROLES;
+  if (role && !validRoles.includes(String(role).toLowerCase())) return error("Invalid role", 400);
   const updates: Record<string, unknown> = {};
   if (role !== undefined) updates.role = role;
   if (username !== undefined) {
@@ -280,6 +313,8 @@ route("PATCH", ["admin", "users", ":id"], async (ctx) => {
     updates.passwordHash = await hashPassword(String(password));
   }
   if ("avatarUrl" in body) updates.avatarUrl = body.avatarUrl || null;
+  if ("roleStartColor" in body) updates.roleStartColor = String(body.roleStartColor || "") || null;
+  if ("roleEndColor" in body) updates.roleEndColor = String(body.roleEndColor || "") || null;
   const [updated] = await ctx.db
     .update(schema.adminUsersTable)
     .set(updates)
@@ -289,6 +324,8 @@ route("PATCH", ["admin", "users", ":id"], async (ctx) => {
       username: schema.adminUsersTable.username,
       role: schema.adminUsersTable.role,
       avatarUrl: schema.adminUsersTable.avatarUrl,
+      roleStartColor: schema.adminUsersTable.roleStartColor,
+      roleEndColor: schema.adminUsersTable.roleEndColor,
     });
   if (!updated) return error("User not found", 404);
   return json(updated);
@@ -1245,7 +1282,7 @@ const DEFAULT_FORM_CONFIG = {
     { id: "minecraftUsername", label: "Minecraft Username", type: "text", placeholder: "e.g. Steve", required: true, active: true, core: true },
     { id: "discordUsername", label: "Discord Username", type: "text", placeholder: "e.g. steve#0001", required: true, active: true, core: true },
     { id: "age", label: "Age", type: "text", placeholder: "e.g. 16", required: true, active: true, core: false },
-    { id: "timezone", label: "Timezone", type: "select", placeholder: "", required: true, active: true, core: false },
+    { id: "timezone", label: "Timezone", type: "select", placeholder: "", required: true, active: true, core: false, options: ["UTC-12 to UTC-10", "UTC-9 to UTC-7 (US West)", "UTC-6 to UTC-4 (US East)", "UTC-3 to UTC-1", "UTC+0 to UTC+2 (Europe)", "UTC+3 to UTC+5", "UTC+6 to UTC+8 (Asia)", "UTC+9 to UTC+12"] },
     { id: "hoursPerWeek", label: "Hours per week", type: "text", placeholder: "e.g. 10-15 hours", required: false, active: true, core: false },
     { id: "whyApply", label: "Why do you want to be staff?", type: "textarea", placeholder: "Tell us why you want to join the team and what makes you a good fit...", required: true, active: true, core: false },
     { id: "experience", label: "Previous staff experience", type: "textarea", placeholder: "List any previous Minecraft staff experience, server names, roles, etc.", required: false, active: true, core: false },
@@ -1261,6 +1298,248 @@ const FIXED_FIELD_MAP: Record<string, string> = {
   whyApply: "why_apply",
   experience: "experience",
 };
+
+const BAN_APPEAL_DEFAULT_CONFIG = {
+  fields: [
+    { id: "appealType", label: "What are you appealing?", type: "select", placeholder: "", required: true, active: true, options: ["Ban Appeal", "Mute Appeal"] },
+    { id: "minecraftUsername", label: "Minecraft Username", type: "text", placeholder: "The name you were banned on", required: true, active: true, core: true },
+    { id: "discordUsername", label: "Discord Username", type: "text", placeholder: "e.g. steve#0001", required: true, active: true, core: true },
+    { id: "banReason", label: "What were you banned for?", type: "textarea", placeholder: "Describe what happened and the reason you were banned...", required: true, active: true },
+    { id: "appealReason", label: "Why should you be unbanned?", type: "textarea", placeholder: "Explain why you deserve a second chance...", required: true, active: true },
+    { id: "additionalInfo", label: "Additional information", type: "textarea", placeholder: "Any extra context or screenshots...", required: false, active: true },
+  ],
+};
+
+const BAN_APPEAL_FIXED_FIELD_MAP: Record<string, string> = {
+  minecraftUsername: "minecraft_username",
+  discordUsername: "discord_username",
+  banReason: "ban_reason",
+  appealReason: "appeal_reason",
+  additionalInfo: "additional_info",
+};
+
+const PARTNER_FORM_CONFIG = {
+  fields: [
+    { id: "name", label: "Your name / channel", type: "text", placeholder: "e.g. Steve's SMP", required: true, active: true, core: true },
+    { id: "platform", label: "Platform", type: "select", placeholder: "", required: true, active: true, options: ["YouTube", "TikTok", "Twitch", "Instagram", "Twitter", "Other"] },
+    { id: "channelUrl", label: "Channel / social URL", type: "text", placeholder: "https://youtube.com/@you", required: true, active: true, core: true },
+    { id: "discord", label: "Discord Username", type: "text", placeholder: "e.g. steve#0001", required: true, active: true },
+    { id: "subscriberCount", label: "Subscribers / followers", type: "text", placeholder: "e.g. 10,000", required: false, active: true },
+    { id: "contentType", label: "Content type", type: "text", placeholder: "e.g. BedWars montages, LifeSteal series", required: false, active: true },
+    { id: "whyPartner", label: "Why do you want to partner?", type: "textarea", placeholder: "Tell us why you want to partner with HERONIKA...", required: true, active: true },
+    { id: "additionalInfo", label: "Additional information", type: "textarea", placeholder: "Anything else we should know...", required: false, active: true },
+  ],
+};
+
+const PARTNER_FIXED_FIELD_MAP: Record<string, string> = {
+  name: "name",
+  platform: "platform",
+  channelUrl: "channel_url",
+  discord: "discord",
+  subscriberCount: "subscriber_count",
+  contentType: "content_type",
+  whyPartner: "why_partner",
+  additionalInfo: "additional_info",
+};
+
+function parseStoredConfig(raw: string | null | undefined, fallback: any): any {
+  if (raw) {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      // fall through
+    }
+  }
+  return fallback;
+}
+
+/* Appeal type select is always first — merge it into any stored config that predates it */
+function ensureAppealTypeField(config: any): any {
+  const fields = Array.isArray(config?.fields) ? config.fields : [];
+  if (!fields.some((f: any) => f.id === "appealType")) {
+    return {
+      ...config,
+      fields: [
+        { id: "appealType", label: "What are you appealing?", type: "select", placeholder: "", required: true, active: true, options: ["Ban Appeal", "Mute Appeal"] },
+        ...fields,
+      ],
+    };
+  }
+  return config;
+}
+
+const BUILDER_FORM_CONFIG = {
+  fields: [
+    { id: "minecraftUsername", label: "Minecraft Username", type: "text", placeholder: "e.g. Steve", required: true, active: true, core: true },
+    { id: "discordUsername", label: "Discord Username", type: "text", placeholder: "e.g. steve#0001", required: true, active: true, core: true },
+    { id: "buildExperience", label: "What can you build?", type: "textarea", placeholder: "Tell us about your building style, areas of expertise (medieval, modern, redstone...)...", required: true, active: true },
+    { id: "portfolio", label: "Portfolio / screenshots", type: "textarea", placeholder: "Paste links to your builds (Imgur, Planet Minecraft, Discord screenshots...) or describe them.", required: false, active: true },
+    { id: "hoursPerWeek", label: "Hours per week", type: "text", placeholder: "e.g. 10-15 hours", required: false, active: true },
+    { id: "whyJoin", label: "Why do you want to join the build team?", type: "textarea", placeholder: "Tell us why you want to help build our worlds...", required: true, active: true },
+  ],
+};
+
+const DEVELOPER_FORM_CONFIG = {
+  fields: [
+    { id: "minecraftUsername", label: "Minecraft Username", type: "text", placeholder: "e.g. Steve", required: true, active: true, core: true },
+    { id: "discordUsername", label: "Discord Username", type: "text", placeholder: "e.g. steve#0001", required: true, active: true, core: true },
+    { id: "devExperience", label: "Developer experience", type: "textarea", placeholder: "Languages, plugins, past projects — tell us what you can do...", required: true, active: true },
+    { id: "portfolio", label: "GitHub / portfolio", type: "text", placeholder: "https://github.com/you or other links", required: false, active: true },
+    { id: "hoursPerWeek", label: "Hours per week", type: "text", placeholder: "e.g. 10-15 hours", required: false, active: true },
+    { id: "whyJoin", label: "Why do you want to join the development team?", type: "textarea", placeholder: "Tell us why you want to help develop our server...", required: true, active: true },
+  ],
+};
+
+const TEAM_FIXED_FIELD_MAP: Record<string, string> = {
+  minecraftUsername: "minecraft_username",
+  discordUsername: "discord_username",
+};
+
+/* ── team applications factory (builder / developer) ────────────────────── */
+function registerTeamApplicationRoutes(
+  prefix: string,
+  table: any,
+  openCol: any,
+  openColName: string,
+  configCol: any,
+  configColName: string,
+  defaultConfig: any,
+  teamLabel: string,
+) {
+  route("GET", [prefix, "status"], async (ctx) => {
+    const [row] = await ctx.db.select({ open: openCol }).from(schema.siteSettingsTable).limit(1);
+    return json({ open: row?.open ?? false });
+  });
+
+  route("GET", [prefix, "form"], async (ctx) => {
+    const [row] = await ctx.db.select({ config: configCol }).from(schema.siteSettingsTable).limit(1);
+    return json(parseStoredConfig(row?.config, defaultConfig));
+  });
+
+  route("PUT", [prefix, "form"], async (ctx) => {
+    const adminRes = await requireOwnerOf(ctx);
+    if (adminRes instanceof Response) return adminRes;
+    await ctx.db.update(schema.siteSettingsTable).set({ [configColName]: JSON.stringify(ctx.body) });
+    return json({ ok: true });
+  });
+
+  route("GET", [prefix, "check"], async (ctx) => {
+    const url = new URL(ctx.request.url);
+    const username = url.searchParams.get("username")?.trim();
+    if (!username) return error("Username required", 400);
+    const [row] = await ctx.db
+      .select({ id: table.id, status: table.status, submittedAt: table.submittedAt })
+      .from(table)
+      .where(sql`LOWER(${table.minecraftUsername}) = LOWER(${username})`)
+      .orderBy(desc(table.submittedAt))
+      .limit(1);
+    if (!row) return json({ found: false });
+    return json({ found: true, status: row.status, submittedAt: row.submittedAt });
+  });
+
+  route("POST", [prefix], async (ctx) => {
+    const [cfg] = await ctx.db
+      .select({ open: openCol, config: configCol })
+      .from(schema.siteSettingsTable)
+      .limit(1);
+    if (!cfg?.open) return error(`${teamLabel} applications are currently closed.`, 403);
+
+    const body = ctx.body as any || {};
+    const formConfig = parseStoredConfig(cfg.config, defaultConfig);
+    let collected: { fixed: Record<string, string>; custom: Record<string, string> };
+    try {
+      collected = collectAnswers(body, formConfig, TEAM_FIXED_FIELD_MAP);
+    } catch (err) {
+      return error(err instanceof Error ? err.message : "Please fill in all required fields.", 400);
+    }
+    const minecraftUsername = collected.fixed.minecraft_username || "";
+    const discordUsername = collected.fixed.discord_username || "";
+    if (!minecraftUsername || !discordUsername) {
+      return error("Minecraft username and Discord username are required.", 400);
+    }
+
+    const [existing] = await ctx.db
+      .select({ status: table.status })
+      .from(table)
+      .where(sql`LOWER(${table.minecraftUsername}) = LOWER(${minecraftUsername})`)
+      .limit(1);
+    if (existing) {
+      return json({ error: `An application for this Minecraft username already exists.`, existingStatus: existing.status }, 409);
+    }
+
+    await ctx.db.insert(table).values({
+      minecraftUsername,
+      discordUsername,
+      customAnswers: JSON.stringify(collected.custom),
+    });
+    return json({ ok: true });
+  });
+
+  route("GET", [prefix], async (ctx) => {
+    const adminRes = await requireAdmin(ctx);
+    if (adminRes instanceof Response) return adminRes;
+    const rows = await ctx.db.select().from(table).orderBy(desc(table.submittedAt));
+    return json(rows);
+  });
+
+  route("PATCH", [prefix, ":id"], async (ctx) => {
+    const adminRes = await requireAdmin(ctx);
+    if (adminRes instanceof Response) return adminRes;
+    const id = Number(ctx.pathParams.id);
+    const { status, adminNotes } = ctx.body as any || {};
+    const updates: Record<string, unknown> = {};
+    if (status !== undefined) updates.status = status;
+    if (adminNotes !== undefined) updates.adminNotes = adminNotes;
+    const rows = (await ctx.db.update(table).set(updates).where(eq(table.id, id)).returning()) as any[];
+    return json(rows[0]);
+  });
+
+  route("POST", [prefix, "toggle"], async (ctx) => {
+    const adminRes = await requireOwnerOf(ctx);
+    if (adminRes instanceof Response) return adminRes;
+    const { open } = ctx.body as any || {};
+    await ctx.db.update(schema.siteSettingsTable).set({ [openColName]: !!open });
+    return json({ ok: true, open: !!open });
+  });
+}
+
+registerTeamApplicationRoutes(
+  "builder-applications",
+  schema.builderApplicationsTable,
+  schema.siteSettingsTable.builderAppsOpen,
+  "builder_apps_open",
+  schema.siteSettingsTable.builderFormConfig,
+  "builder_form_config",
+  BUILDER_FORM_CONFIG,
+  "Builder",
+);
+
+registerTeamApplicationRoutes(
+  "developer-applications",
+  schema.developerApplicationsTable,
+  schema.siteSettingsTable.developerAppsOpen,
+  "developer_apps_open",
+  schema.siteSettingsTable.developerFormConfig,
+  "developer_form_config",
+  DEVELOPER_FORM_CONFIG,
+  "Developer",
+);
+
+function collectAnswers(body: any, formConfig: any, fixedMap: Record<string, string>): { fixed: Record<string, string>; custom: Record<string, string> } {
+  const fixed: Record<string, string> = {};
+  const custom: Record<string, string> = {};
+  for (const field of (formConfig as { fields: Array<{ id: string; label: string; required?: boolean; active?: boolean }> }).fields ?? []) {
+    if (field.active === false) continue;
+    if (field.required && !body[field.id]?.toString().trim()) {
+      throw new Error(`"${field.label}" is required.`);
+    }
+    const value = body[field.id]?.toString().trim() || "";
+    const col = fixedMap[field.id];
+    if (col) fixed[col] = value;
+    else custom[field.id] = value;
+  }
+  return { fixed, custom };
+}
 
 route("GET", ["staff-applications", "status"], async (ctx) => {
   const [row] = await ctx.db.select({ open: schema.siteSettingsTable.staffAppsOpen }).from(schema.siteSettingsTable).limit(1);
@@ -1390,6 +1669,18 @@ route("GET", ["ban-appeals", "status"], async (ctx) => {
   return json({ open: row?.open ?? false });
 });
 
+route("GET", ["ban-appeals", "form"], async (ctx) => {
+  const [row] = await ctx.db.select({ config: schema.siteSettingsTable.banFormConfig }).from(schema.siteSettingsTable).limit(1);
+  return json(ensureAppealTypeField(parseStoredConfig(row?.config, BAN_APPEAL_DEFAULT_CONFIG)));
+});
+
+route("PUT", ["ban-appeals", "form"], async (ctx) => {
+  const adminRes = await requireOwnerOf(ctx);
+  if (adminRes instanceof Response) return adminRes;
+  await ctx.db.update(schema.siteSettingsTable).set({ banFormConfig: JSON.stringify(ctx.body) });
+  return json({ ok: true });
+});
+
 route("GET", ["ban-appeals", "check"], async (ctx) => {
   const url = new URL(ctx.request.url);
   const username = url.searchParams.get("username")?.trim();
@@ -1405,16 +1696,19 @@ route("GET", ["ban-appeals", "check"], async (ctx) => {
 });
 
 route("POST", ["ban-appeals"], async (ctx) => {
-  const [cfg] = await ctx.db.select({ open: schema.siteSettingsTable.banAppealsOpen }).from(schema.siteSettingsTable).limit(1);
+  const [cfg] = await ctx.db.select({ open: schema.siteSettingsTable.banAppealsOpen, config: schema.siteSettingsTable.banFormConfig }).from(schema.siteSettingsTable).limit(1);
   if (!cfg?.open) return error("Ban appeals are currently closed.", 403);
   const body = ctx.body as any || {};
-  const minecraftUsername = body.minecraftUsername?.toString().trim() || "";
-  const discordUsername = body.discordUsername?.toString().trim() || "";
+  const formConfig = ensureAppealTypeField(parseStoredConfig(cfg.config, BAN_APPEAL_DEFAULT_CONFIG));
+  let collected: { fixed: Record<string, string>; custom: Record<string, string> };
+  try {
+    collected = collectAnswers(body, formConfig, BAN_APPEAL_FIXED_FIELD_MAP);
+  } catch (err) {
+    return error(err instanceof Error ? err.message : "Please fill in all required fields.", 400);
+  }
+  const minecraftUsername = collected.fixed.minecraft_username || body.minecraftUsername?.toString().trim() || "";
   if (!minecraftUsername) return error("Minecraft username is required.", 400);
-  if (!discordUsername) return error("Discord username is required.", 400);
-  if (!body.banReason?.toString().trim()) return error("Please describe what you were banned for.", 400);
-  if (!body.appealReason?.toString().trim()) return error("Please explain why you should be unbanned.", 400);
-  const [existing] = await ctx.db
+const [existing] = await ctx.db
     .select({ status: schema.banAppealsTable.status })
     .from(schema.banAppealsTable)
     .where(sql`LOWER(${schema.banAppealsTable.minecraftUsername}) = LOWER(${minecraftUsername})`)
@@ -1424,10 +1718,11 @@ route("POST", ["ban-appeals"], async (ctx) => {
   }
   await ctx.db.insert(schema.banAppealsTable).values({
     minecraftUsername,
-    discordUsername,
-    banReason: body.banReason.toString().trim(),
-    appealReason: body.appealReason.toString().trim(),
-    additionalInfo: body.additionalInfo?.toString().trim() || "",
+    discordUsername: collected.fixed.discord_username || body.discordUsername?.toString().trim() || "",
+    banReason: collected.fixed.ban_reason || "",
+    appealReason: collected.fixed.appeal_reason || "",
+    additionalInfo: collected.fixed.additional_info || "",
+    customAnswers: JSON.stringify(collected.custom),
   });
   return json({ ok: true });
 });
@@ -1590,22 +1885,44 @@ route("GET", ["partners", "applications", "status"], async (ctx) => {
   return json({ open: row?.open ?? false });
 });
 
+route("GET", ["partners", "applications", "form"], async (ctx) => {
+  const [row] = await ctx.db.select({ config: schema.siteSettingsTable.partnerFormConfig }).from(schema.siteSettingsTable).limit(1);
+  return json(parseStoredConfig(row?.config, PARTNER_FORM_CONFIG));
+});
+
+route("PUT", ["partners", "applications", "form"], async (ctx) => {
+  const adminRes = await requireOwnerOf(ctx);
+  if (adminRes instanceof Response) return adminRes;
+  await ctx.db.update(schema.siteSettingsTable).set({ partnerFormConfig: JSON.stringify(ctx.body) });
+  return json({ ok: true });
+});
+
 route("POST", ["partners", "applications"], async (ctx) => {
-  const body = ctx.body as any || {};
-  if (!body.name || !body.channelUrl) return error("name and channelUrl required", 400);
-  const [st] = await ctx.db.select({ open: schema.siteSettingsTable.partnerAppsOpen }).from(schema.siteSettingsTable).limit(1);
+  const [st] = await ctx.db.select({ open: schema.siteSettingsTable.partnerAppsOpen, config: schema.siteSettingsTable.partnerFormConfig }).from(schema.siteSettingsTable).limit(1);
   if (!st?.open) return error("Applications are currently closed", 403);
+  const body = ctx.body as any || {};
+  const formConfig = parseStoredConfig(st.config, PARTNER_FORM_CONFIG);
+  let collected: { fixed: Record<string, string>; custom: Record<string, string> };
+  try {
+    collected = collectAnswers(body, formConfig, PARTNER_FIXED_FIELD_MAP);
+  } catch (err) {
+    return error(err instanceof Error ? err.message : "Invalid input.", 400);
+  }
+  const name = collected.fixed.name || body.name?.toString().trim() || "";
+  const channelUrl = collected.fixed.channel_url || body.channelUrl?.toString().trim() || "";
+  if (!name || !channelUrl) return error("Name and channel URL are required", 400);
   const [row] = await ctx.db
     .insert(schema.partnerApplicationsTable)
     .values({
-      name: String(body.name),
-      discord: body.discord || "",
-      channelUrl: String(body.channelUrl),
-      platform: body.platform || "YouTube",
-      subscriberCount: body.subscriberCount || "",
-      contentType: body.contentType || "",
-      whyPartner: body.whyPartner || "",
-      additionalInfo: body.additionalInfo || "",
+      name,
+      discord: collected.fixed.discord || "",
+      channelUrl,
+      platform: collected.fixed.platform || "YouTube",
+      subscriberCount: collected.fixed.subscriber_count || "",
+      contentType: collected.fixed.content_type || "",
+      whyPartner: collected.fixed.why_partner || "",
+      additionalInfo: collected.fixed.additional_info || "",
+      customAnswers: JSON.stringify(collected.custom),
     })
     .returning({ id: schema.partnerApplicationsTable.id, submittedAt: schema.partnerApplicationsTable.submittedAt });
   return json(row, 201);

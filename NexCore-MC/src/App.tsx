@@ -14,6 +14,9 @@ import AdminPage from "@/pages/AdminPage";
 import FaqPage from "@/pages/FaqPage";
 import MaintenancePage from "@/pages/MaintenancePage";
 import StaffApplyPage from "@/pages/StaffApplyPage";
+import BuilderApplyPage from "@/pages/BuilderApplyPage";
+import DeveloperApplyPage from "@/pages/DeveloperApplyPage";
+import ApplyPage from "@/pages/ApplyPage";
 import RulesPage from "@/pages/RulesPage";
 import BanAppealPage from "@/pages/BanAppealPage";
 import PartnersPage from "@/pages/PartnersPage";
@@ -55,6 +58,9 @@ function AnimatedRoutes() {
           <Route path="/faq" component={FaqPage} />
           <Route path="/rules" component={RulesPage} />
           <Route path="/staff-apply" component={StaffApplyPage} />
+          <Route path="/builder-apply" component={BuilderApplyPage} />
+          <Route path="/developer-apply" component={DeveloperApplyPage} />
+          <Route path="/apply" component={ApplyPage} />
           <Route path="/ban-appeal" component={BanAppealPage} />
           <Route path="/partners" component={PartnersPage} />
           <Route path="/tier-test" component={TierTestPage} />

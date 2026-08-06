@@ -6,6 +6,8 @@ export const adminUsersTable = sqliteTable("admin_users", {
   passwordHash: text("password_hash").notNull(),
   role: text("role").notNull().default("staff"),
   avatarUrl: text("avatar_url"),
+  roleStartColor: text("role_start_color"),
+  roleEndColor: text("role_end_color"),
   createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 

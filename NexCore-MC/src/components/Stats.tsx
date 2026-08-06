@@ -1,7 +1,11 @@
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import CountUp from "react-countup";
 import { Users, MessageCircle, Gamepad2, Shield } from "lucide-react";
 import { useServerStatus } from "@/hooks/useServerStatus";
+import { useServerSettings } from "@/contexts/ServerSettingsContext";
+
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 const colorMap: Record<string, { icon: string; number: string; bar: string; glow: string }> = {
   red:     { icon: "text-primary",    number: "text-primary",    bar: "bg-primary",    glow: "hsl(var(--primary) / 0.15)" },
@@ -12,7 +16,37 @@ const colorMap: Record<string, { icon: string; number: string; bar: string; glow
 
 export function Stats() {
   const server = useServerStatus();
+  const { discordUrl } = useServerSettings();
   const livePlayerCount = server.online && server.players ? server.players.online : null;
+
+  const invite =
+    (discordUrl || "").match(/discord(?:\.[a-z]+)?\.(?:gg|com)\/invite\/([\w-]+)/)?.[1] ||
+    (discordUrl || "").match(/discord\.gg\/([\w-]+)/)?.[1] ||
+    "heronika";
+
+  const [discord, setDiscord] = useState<{ members: number | null; online: number | null }>({ members: null, online: null });
+  const [discordLoading, setDiscordLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch(`${BASE}/api/discord-stats?invite=${encodeURIComponent(invite)}`);
+        const d = await res.json();
+        if (!alive) return;
+        if (typeof d.members === "number") {
+          setDiscord({ members: d.members, online: typeof d.online === "number" ? d.online : null });
+        }
+      } catch {
+        // keep last known numbers
+      } finally {
+        if (alive) setDiscordLoading(false);
+      }
+    };
+    load();
+    const t = setInterval(load, 30000);
+    return () => { alive = false; clearInterval(t); };
+  }, [invite]);
 
   const stats = [
     {
@@ -24,7 +58,16 @@ export function Stats() {
       live: true,
       isLoading: server.loading,
     },
-    { icon: <MessageCircle className="w-6 h-6" />, value: 100, suffix: "+", label: "Discord Members",  color: "orange",  live: false, isLoading: false },
+    {
+      icon: <MessageCircle className="w-6 h-6" />,
+      value: discord.members,
+      suffix: "+",
+      label: "Discord Members",
+      sub: discord.online != null ? `${discord.online} online now` : null,
+      color: "orange",
+      live: discord.online != null,
+      isLoading: discordLoading,
+    },
     { icon: <Gamepad2 className="w-6 h-6" />,      value: 2,   suffix: " Live", label: "Active Gamemodes",  color: "blue",    live: false, isLoading: false },
     { icon: <Shield className="w-6 h-6" />,         value: 24,  suffix: "/7", label: "Active Protection", color: "emerald", live: false, isLoading: false },
   ];
@@ -69,18 +112,30 @@ export function Stats() {
                   </div>
                 ) : (
                   <div className={`font-display font-black text-4xl ${c.number} flex items-baseline leading-none`}>
-                    <CountUp end={stat.value} duration={2} enableScrollSpy scrollSpyOnce />
-                    <span className="text-2xl ml-0.5 opacity-80">{stat.suffix}</span>
+                    {stat.value != null ? (
+                      <>
+                        <CountUp end={stat.value} duration={2} enableScrollSpy scrollSpyOnce />
+                        <span className="text-2xl ml-0.5 opacity-80">{stat.suffix}</span>
+                      </>
+                    ) : (
+                      <span className="text-2xl opacity-50">—</span>
+                    )}
                   </div>
                 )}
 
                 {/* Label */}
                 <p className="text-xs font-heading uppercase tracking-widest text-white/40 flex items-center gap-1.5">
-                  {stat.live && server.online && (
+                  {stat.live && (server.online || discord.online != null) && (
                     <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse inline-block" />
                   )}
                   {stat.label}
                 </p>
+                {"sub" in stat && stat.sub && (
+                  <p className="text-[10px] text-white/30 font-sans flex items-center gap-1.5 -mt-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse inline-block" />
+                    {stat.sub}
+                  </p>
+                )}
               </div>
             </motion.div>
           );

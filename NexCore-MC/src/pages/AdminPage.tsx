@@ -9,12 +9,13 @@ import {
   TrendingUp, Package, Megaphone, UserCheck, Edit2, Ban, KeySquare, Save, ChevronLeft, ImageIcon,
   Swords, Store, ExternalLink, Palette, Globe, HelpCircle, Ticket, Tag, Wrench,
   ToggleLeft, ToggleRight, Star, ClipboardList, BookOpen, Send, FileText, Trophy, Upload, ImageOff,
+  Hammer, Code2,
 } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 /* ── Types ────────────────────────────────────────────────── */
-interface AdminUser { id: number; username: string; role: string; avatarUrl?: string | null; createdAt: string; }
+interface AdminUser { id: number; username: string; role: string; avatarUrl?: string | null; roleStartColor?: string | null; roleEndColor?: string | null; createdAt: string; }
 interface PlayerAccount { id: number; username: string; minecraftUsername: string; email: string | null; suspended: boolean; role: string; createdAt: string; }
 interface Order {
   id: number; playerUsername: string; minecraftUsername: string;
@@ -27,7 +28,7 @@ interface Stats {
   recentOrders: Order[]; recentPlayers: PlayerAccount[];
 }
 
-type TabId = "dashboard" | "announcements" | "orders" | "players" | "store" | "gamemodes" | "vote-sites" | "faq" | "coupons" | "staff" | "settings" | "staff-apps" | "rules" | "ban-appeals" | "partners" | "partner-apps" | "tier-tests";
+type TabId = "dashboard" | "announcements" | "orders" | "players" | "store" | "gamemodes" | "vote-sites" | "faq" | "coupons" | "staff" | "settings" | "staff-apps" | "builder-apps" | "developer-apps" | "rules" | "ban-appeals" | "partners" | "partner-apps" | "tier-tests";
 
 interface Partner {
   id: number; name: string; platform: string; channelUrl: string;
@@ -38,26 +39,31 @@ const BLANK_PARTNER_FORM: PartnerForm = { name: "", platform: "YouTube", channel
 interface PartnerApplication {
   id: number; name: string; discord: string; channelUrl: string; platform: string;
   subscriberCount: string; contentType: string; whyPartner: string; additionalInfo: string;
-  status: string; adminNotes: string; submittedAt: string;
+  status: string; adminNotes: string; customAnswers: Record<string, string> | string; submittedAt: string;
 }
 
 interface BanAppeal {
-  id: number; minecraft_username: string; discord_username: string;
-  ban_reason: string; appeal_reason: string; additional_info: string;
-  status: string; admin_notes: string; submitted_at: string;
+  id: number; minecraftUsername: string; discordUsername: string;
+  banReason: string; appealReason: string; additionalInfo: string;
+  status: string; adminNotes: string; customAnswers: Record<string, string> | string; submittedAt: string;
 }
 
 interface StaffApp {
-  id: number; minecraft_username: string; discord_username: string; age: string; timezone: string;
-  why_apply: string; experience: string; hours_per_week: string;
-  status: string; admin_notes: string; submitted_at: string;
+  id: number; minecraftUsername: string; discordUsername: string; age: string; timezone: string;
+  whyApply: string; experience: string; hoursPerWeek: string;
+  status: string; adminNotes: string; customAnswers: Record<string, string> | string; submittedAt: string;
+}
+
+interface TeamApp {
+  id: number; minecraftUsername: string; discordUsername: string;
+  status: string; adminNotes: string; customAnswers: Record<string, string> | string; submittedAt: string;
 }
 interface RuleAdmin {
   id: number; category: string; rule: string; displayOrder: number; active: boolean;
 }
 interface FormField {
   id: string; label: string; type: "text" | "textarea" | "select";
-  placeholder: string; required: boolean; active: boolean; core?: boolean;
+  placeholder: string; required: boolean; active: boolean; core?: boolean; options?: string[];
 }
 interface FormConfig { fields: FormField[]; }
 type AnnouncementForm = { title: string; body: string; type: AnnouncementType; pinned: boolean };
@@ -104,8 +110,10 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode; ownerOnly?: boole
   { id: "vote-sites",    label: "Vote Sites",     icon: <Globe className="w-4 h-4" />, ownerOnly: true },
   { id: "faq",           label: "FAQ",            icon: <HelpCircle className="w-4 h-4" />, ownerOnly: true },
   { id: "coupons",       label: "Coupons",        icon: <Ticket className="w-4 h-4" />, ownerOnly: true },
-  { id: "staff",         label: "Staff",          icon: <Shield className="w-4 h-4" />, ownerOnly: true },
+  { id: "staff",         label: "Team Members",   icon: <Shield className="w-4 h-4" />, ownerOnly: true },
   { id: "staff-apps",   label: "Staff Apps",     icon: <ClipboardList className="w-4 h-4" />, ownerOnly: true },
+  { id: "builder-apps", label: "Builder Apps",   icon: <Hammer className="w-4 h-4" />, ownerOnly: true },
+  { id: "developer-apps", label: "Developer Apps", icon: <Code2 className="w-4 h-4" />, ownerOnly: true },
   { id: "rules",        label: "Rules",          icon: <BookOpen className="w-4 h-4" />, ownerOnly: true },
   { id: "ban-appeals",   label: "Ban Appeals",    icon: <Ban className="w-4 h-4" />, ownerOnly: true },
   { id: "partners",      label: "Partners",       icon: <Star className="w-4 h-4" />, ownerOnly: true },
@@ -155,7 +163,7 @@ const COLOR_PRESETS = [
   { name: "Teal / Sky",      primary: "180 85% 42%",  secondary: "200 90% 50%", preview: ["#14b8a6", "#38bdf8"] },
 ];
 
-const ROLES = ["owner", "co-owner", "admin", "staff"] as const;
+const ROLES = ["Apprentice", "Associate", "Supervisor", "Administrator", "Apex", "Developer", "Developer+", "Builder"] as const;
 const TYPES: AnnouncementType[] = ["announcement", "update", "maintenance", "event"];
 
 const typeColors: Record<AnnouncementType, string> = {
@@ -165,12 +173,180 @@ const typeColors: Record<AnnouncementType, string> = {
   event: "text-purple-400 border-purple-400/40 bg-purple-400/10",
 };
 
-const roleColors: Record<string, string> = {
-  owner: "text-yellow-400 bg-yellow-400/10 border-yellow-400/30",
-  "co-owner": "text-orange-400 bg-orange-400/10 border-orange-400/30",
-  admin: "text-primary bg-primary/10 border-primary/30",
-  staff: "text-sky-400 bg-sky-400/10 border-sky-400/30",
+/* ── Role badge gradients (Discord-style start + end colors) ── */
+const ROLE_GRADIENTS: Record<string, { start: string; end: string }> = {
+  Apex:          { start: "#f59e0b", end: "#ef4444" },
+  Administrator: { start: "#a855f7", end: "#6366f1" },
+  Supervisor:    { start: "#3b82f6", end: "#06b6d4" },
+  Associate:     { start: "#06b6d4", end: "#22d3ee" },
+  Apprentice:    { start: "#38bdf8", end: "#14b8a6" },
+  "Developer+":  { start: "#8b5cf6", end: "#d946ef" },
+  Developer:     { start: "#d946ef", end: "#f472b6" },
+  Builder:       { start: "#10b981", end: "#84cc16" },
+  owner:         { start: "#f59e0b", end: "#ef4444" },
+  "co-owner":    { start: "#fb923c", end: "#f59e0b" },
+  admin:         { start: "#a855f7", end: "#6366f1" },
+  staff:         { start: "#38bdf8", end: "#14b8a6" },
 };
+const DEFAULT_GRADIENT = { start: "#94a3b8", end: "#64748b" };
+
+const gradientFor = (role: string, start?: string | null, end?: string | null) => {
+  const def = ROLE_GRADIENTS[role] ?? DEFAULT_GRADIENT;
+  return { start: start || def.start, end: end || def.end };
+};
+
+const gradientStyle = (role: string, start?: string | null, end?: string | null) => {
+  const g = gradientFor(role, start, end);
+  return { background: `linear-gradient(135deg, ${g.start}, ${g.end})` };
+};
+
+const GRADIENT_PRESETS: { start: string; end: string }[] = [
+  { start: "#f59e0b", end: "#ef4444" },
+  { start: "#a855f7", end: "#6366f1" },
+  { start: "#3b82f6", end: "#06b6d4" },
+  { start: "#06b6d4", end: "#22d3ee" },
+  { start: "#38bdf8", end: "#14b8a6" },
+  { start: "#10b981", end: "#84cc16" },
+  { start: "#d946ef", end: "#f472b6" },
+  { start: "#8b5cf6", end: "#d946ef" },
+  { start: "#ef4444", end: "#f97316" },
+  { start: "#64748b", end: "#334155" },
+];
+
+function GradientBadge({ role, start, end, className = "" }: { role: string; start?: string | null; end?: string | null; className?: string }) {
+  return (
+    <span
+      className={`inline-block px-3 py-1 rounded-full text-xs font-heading font-bold uppercase tracking-widest text-white shadow-sm ${className}`}
+      style={gradientStyle(role, start, end)}
+    >
+      {role}
+    </span>
+  );
+}
+
+function GradientPicker({ start, end, onStart, onEnd }: {
+  start: string; end: string; onStart: (c: string) => void; onEnd: (c: string) => void;
+}) {
+  const [customStart, setCustomStart] = useState(start);
+  const [customEnd, setCustomEnd] = useState(end);
+  return (
+    <div className="space-y-2.5">
+      <div className="flex items-center gap-3">
+        <span className={`flex-1 px-3 py-1.5 rounded-full text-center text-xs font-heading font-bold uppercase tracking-widest text-white`}
+          style={{ background: `linear-gradient(135deg, ${customStart}, ${customEnd})` }}>
+          Preview
+        </span>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="flex items-center gap-2 text-xs font-heading uppercase tracking-wider text-muted-foreground">
+          <input type="color" value={customStart} onChange={e => { setCustomStart(e.target.value); onStart(e.target.value); }}
+            className="w-9 h-9 rounded-lg border border-border/50 bg-background cursor-pointer" />
+          Start color
+        </label>
+        <label className="flex items-center gap-2 text-xs font-heading uppercase tracking-wider text-muted-foreground">
+          <input type="color" value={customEnd} onChange={e => { setCustomEnd(e.target.value); onEnd(e.target.value); }}
+            className="w-9 h-9 rounded-lg border border-border/50 bg-background cursor-pointer" />
+          End color
+        </label>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {GRADIENT_PRESETS.map((p, i) => (
+          <button key={i} type="button" title={`${p.start} → ${p.end}`}
+            onClick={() => { setCustomStart(p.start); setCustomEnd(p.end); onStart(p.start); onEnd(p.end); }}
+            className={`w-8 h-8 rounded-lg border border-border/50 hover:scale-110 transition-transform ${customStart === p.start && customEnd === p.end ? "ring-2 ring-white/70" : ""}`}
+            style={{ background: `linear-gradient(135deg, ${p.start}, ${p.end})` }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ── Generic team application review modal (Builder / Developer) ── */
+function TeamAppReviewModal({ app, status, notes, saving, teamLabel, onStatus, onNotes, onClose, onSave }: {
+  app: TeamApp;
+  status: string;
+  notes: string;
+  saving: boolean;
+  teamLabel: string;
+  onStatus: (s: string) => void;
+  onNotes: (n: string) => void;
+  onClose: () => void;
+  onSave: () => void;
+}) {
+  const answers = typeof app.customAnswers === "string" ? JSON.parse(app.customAnswers || "{}") : app.customAnswers;
+  const entries = Object.entries((answers as Record<string, string>) || {}).filter(([, v]) => v?.trim()) as [string, string][];
+  return (
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
+      onClick={e => e.target === e.currentTarget && onClose()}>
+      <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+        className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
+        <div className="h-1 bg-gradient-to-r from-primary to-accent" />
+        <div className="p-6 space-y-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-display font-bold text-white uppercase">Review {teamLabel} Application</h2>
+            <button onClick={onClose} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              ["Minecraft IGN", app.minecraftUsername],
+              ["Discord", app.discordUsername],
+              ["Submitted", new Date(app.submittedAt).toLocaleDateString()],
+              ["Status", app.status],
+            ].map(([k, v]) => (
+              <div key={k} className="bg-background/60 rounded-xl p-3">
+                <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p>
+                <p className="text-white font-sans text-sm font-semibold capitalize">{v}</p>
+              </div>
+            ))}
+          </div>
+
+          {entries.length > 0 && (
+            <div>
+              <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Answers</p>
+              <div className="space-y-3">
+                {entries.map(([k, v]) => (
+                  <div key={k} className="bg-background/60 rounded-xl p-3">
+                    <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p>
+                    <p className="text-white font-sans text-sm whitespace-pre-wrap">{v}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Status</label>
+              <select value={status} onChange={e => onStatus(e.target.value)}
+                className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                <option value="pending">Pending</option>
+                <option value="accepted">Accepted</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Admin Notes</label>
+              <input value={notes} onChange={e => onNotes(e.target.value)} placeholder="Internal notes..."
+                className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+            </div>
+          </div>
+
+          <div className="flex gap-3">
+            <button onClick={onClose}
+              className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-colors">Close</button>
+            <button onClick={onSave} disabled={saving}
+              className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              Save
+            </button>
+          </div>
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
 
 const ORDER_STATUSES = ["pending", "confirmed", "completed", "cancelled"] as const;
 const orderStatusCfg: Record<string, { color: string; icon: React.ReactNode; label: string }> = {
@@ -433,13 +609,15 @@ export default function AdminPage() {
   const [staffList, setStaffList] = useState<AdminUser[]>([]);
   const [staffLoading, setStaffLoading] = useState(false);
   const [showAddStaff, setShowAddStaff] = useState(false);
-  const [staffForm, setStaffForm] = useState({ username: "", password: "", role: "staff" });
+  const [staffForm, setStaffForm] = useState({ username: "", password: "", role: "staff", roleStartColor: "", roleEndColor: "" });
   const [staffError, setStaffError] = useState("");
   const [staffSuccess, setStaffSuccess] = useState("");
   const [editingStaff, setEditingStaff] = useState<AdminUser | null>(null);
   const [staffEditRole, setStaffEditRole] = useState("");
   const [staffEditUsername, setStaffEditUsername] = useState("");
   const [staffEditAvatarUrl, setStaffEditAvatarUrl] = useState("");
+  const [staffEditStartColor, setStaffEditStartColor] = useState("");
+  const [staffEditEndColor, setStaffEditEndColor] = useState("");
   const [deleteStaffConfirm, setDeleteStaffConfirm] = useState<number | null>(null);
 
   /* Settings */
@@ -545,6 +723,26 @@ export default function AdminPage() {
   const [appStatus, setAppStatus] = useState("pending");
   const [appSaving, setAppSaving] = useState(false);
 
+  /* Builder Applications */
+  const [builderApps, setBuilderApps] = useState<TeamApp[]>([]);
+  const [builderAppsLoading, setBuilderAppsLoading] = useState(false);
+  const [builderAppsOpen, setBuilderAppsOpen] = useState(false);
+  const [builderAppsToggling, setBuilderAppsToggling] = useState(false);
+  const [selectedBuilderApp, setSelectedBuilderApp] = useState<TeamApp | null>(null);
+  const [builderAppNotes, setBuilderAppNotes] = useState("");
+  const [builderAppStatus, setBuilderAppStatus] = useState("pending");
+  const [builderAppSaving, setBuilderAppSaving] = useState(false);
+
+  /* Developer Applications */
+  const [developerApps, setDeveloperApps] = useState<TeamApp[]>([]);
+  const [developerAppsLoading, setDeveloperAppsLoading] = useState(false);
+  const [developerAppsOpen, setDeveloperAppsOpen] = useState(false);
+  const [developerAppsToggling, setDeveloperAppsToggling] = useState(false);
+  const [selectedDeveloperApp, setSelectedDeveloperApp] = useState<TeamApp | null>(null);
+  const [developerAppNotes, setDeveloperAppNotes] = useState("");
+  const [developerAppStatus, setDeveloperAppStatus] = useState("pending");
+  const [developerAppSaving, setDeveloperAppSaving] = useState(false);
+
   /* Rules */
   const [rulesList, setRulesList] = useState<RuleAdmin[]>([]);
   const [rulesLoading, setRulesLoading] = useState(false);
@@ -567,15 +765,20 @@ export default function AdminPage() {
 
   /* Form Builder */
   const [formConfig, setFormConfig] = useState<FormConfig | null>(null);
+  const [banFormConfig, setBanFormConfig] = useState<FormConfig | null>(null);
+  const [partnerFormConfig, setPartnerFormConfig] = useState<FormConfig | null>(null);
+  const [builderFormConfig, setBuilderFormConfig] = useState<FormConfig | null>(null);
+  const [developerFormConfig, setDeveloperFormConfig] = useState<FormConfig | null>(null);
   const [formBuilderOpen, setFormBuilderOpen] = useState(false);
   const [formDraft, setFormDraft] = useState<FormConfig | null>(null);
   const [formSaving, setFormSaving] = useState(false);
+  const [builderTarget, setBuilderTarget] = useState<"staff" | "ban" | "partner" | "builder" | "developer">("staff");
 
   /* Color Theme */
   const [colorSaving, setColorSaving] = useState(false);
   const [colorSuccess, setColorSuccess] = useState("");
 
-  const isOwner = admin?.role === "owner" || admin?.role === "co-owner";
+  const isOwner = admin?.role === "Apex" || admin?.role === "owner" || admin?.role === "co-owner";
   const { serverName } = useServerSettings();
 
   /* ── Fetchers ───────────────────────────────────────────── */
@@ -752,11 +955,13 @@ export default function AdminPage() {
     if (activeTab === "faq" && isOwner) fetchFaqItems();
     if (activeTab === "coupons" && isOwner) fetchCoupons();
     if (activeTab === "staff" && isOwner) fetchStaff();
-    if (activeTab === "staff-apps" && isOwner) { fetchStaffApps(); fetchStaffAppsStatus(); fetchFormConfig(); }
-    if (activeTab === "ban-appeals" && isOwner) { fetchBanAppeals(); fetchBanAppealsStatus(); }
+    if (activeTab === "staff-apps" && isOwner) { fetchStaffApps(); fetchStaffAppsStatus(); fetchFormConfig("staff"); }
+    if (activeTab === "builder-apps" && isOwner) { fetchBuilderApps(); fetchBuilderAppsStatus(); fetchFormConfig("builder"); }
+    if (activeTab === "developer-apps" && isOwner) { fetchDeveloperApps(); fetchDeveloperAppsStatus(); fetchFormConfig("developer"); }
+    if (activeTab === "ban-appeals" && isOwner) { fetchBanAppeals(); fetchBanAppealsStatus(); fetchFormConfig("ban"); }
     if (activeTab === "rules" && isOwner) fetchRules();
     if (activeTab === "partners" && isOwner) fetchPartners();
-    if (activeTab === "partner-apps" && isOwner) { fetchPartnerApps(); fetchPartnerAppsStatus(); }
+    if (activeTab === "partner-apps" && isOwner) { fetchPartnerApps(); fetchPartnerAppsStatus(); fetchFormConfig("partner"); }
     if (activeTab === "settings") loadSiteSettings();
   }, [activeTab, token]);
 
@@ -928,20 +1133,20 @@ export default function AdminPage() {
       const d = await r.json();
       if (!r.ok) { setStaffError(d.error || "Failed"); return; }
       setStaffSuccess(`Account "${staffForm.username}" created!`);
-      setStaffForm({ username: "", password: "", role: "staff" });
+      setStaffForm({ username: "", password: "", role: "staff", roleStartColor: "", roleEndColor: "" });
       fetchStaff();
     } catch { setStaffError("Network error"); }
   };
 
-  const updateStaff = async (id: number, role: string, username: string, avatarUrl: string) => {
+  const updateStaff = async (id: number, role: string, username: string, avatarUrl: string, startColor: string, endColor: string) => {
     const r = await fetch(`${BASE}/api/admin/users/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ role, username: username.trim() || undefined, avatarUrl: avatarUrl.trim() || null }),
+      body: JSON.stringify({ role, username: username.trim() || undefined, avatarUrl: avatarUrl.trim() || null, roleStartColor: startColor || null, roleEndColor: endColor || null }),
     });
     if (r.ok) {
       const updated = await r.json();
-      setStaffList(prev => prev.map(s => s.id === id ? { ...s, role: updated.role, username: updated.username, avatarUrl: updated.avatarUrl } : s));
+      setStaffList(prev => prev.map(s => s.id === id ? { ...s, role: updated.role, username: updated.username, avatarUrl: updated.avatarUrl, roleStartColor: updated.roleStartColor, roleEndColor: updated.roleEndColor } : s));
       setEditingStaff(null);
     }
   };
@@ -1194,6 +1399,89 @@ export default function AdminPage() {
     } finally { setAppSaving(false); }
   };
 
+  /* ── Builder / Developer Applications ───────────────────── */
+  const fetchBuilderApps = useCallback(async () => {
+    if (!token) return;
+    setBuilderAppsLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/builder-applications`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setBuilderApps(await r.json());
+    } finally { setBuilderAppsLoading(false); }
+  }, [token]);
+
+  const fetchBuilderAppsStatus = useCallback(async () => {
+    try {
+      const r = await fetch(`${BASE}/api/builder-applications/status`);
+      if (r.ok) { const d = await r.json(); setBuilderAppsOpen(d.open); }
+    } catch {}
+  }, []);
+
+  const toggleBuilderApps = async (open: boolean) => {
+    if (!token) return;
+    setBuilderAppsToggling(true);
+    try {
+      await fetch(`${BASE}/api/builder-applications/toggle`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ open }),
+      });
+      setBuilderAppsOpen(open);
+    } finally { setBuilderAppsToggling(false); }
+  };
+
+  const updateBuilderApp = async (id: number, status: string, notes: string) => {
+    if (!token) return;
+    setBuilderAppSaving(true);
+    try {
+      await fetch(`${BASE}/api/builder-applications/${id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status, adminNotes: notes }),
+      });
+      setSelectedBuilderApp(null);
+      fetchBuilderApps();
+    } finally { setBuilderAppSaving(false); }
+  };
+
+  const fetchDeveloperApps = useCallback(async () => {
+    if (!token) return;
+    setDeveloperAppsLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/developer-applications`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setDeveloperApps(await r.json());
+    } finally { setDeveloperAppsLoading(false); }
+  }, [token]);
+
+  const fetchDeveloperAppsStatus = useCallback(async () => {
+    try {
+      const r = await fetch(`${BASE}/api/developer-applications/status`);
+      if (r.ok) { const d = await r.json(); setDeveloperAppsOpen(d.open); }
+    } catch {}
+  }, []);
+
+  const toggleDeveloperApps = async (open: boolean) => {
+    if (!token) return;
+    setDeveloperAppsToggling(true);
+    try {
+      await fetch(`${BASE}/api/developer-applications/toggle`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ open }),
+      });
+      setDeveloperAppsOpen(open);
+    } finally { setDeveloperAppsToggling(false); }
+  };
+
+  const updateDeveloperApp = async (id: number, status: string, notes: string) => {
+    if (!token) return;
+    setDeveloperAppSaving(true);
+    try {
+      await fetch(`${BASE}/api/developer-applications/${id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status, adminNotes: notes }),
+      });
+      setSelectedDeveloperApp(null);
+      fetchDeveloperApps();
+    } finally { setDeveloperAppSaving(false); }
+  };
+
   /* ── Ban Appeals ─────────────────────────────────────────── */
   const fetchBanAppeals = useCallback(async () => {
     if (!token) return;
@@ -1331,15 +1619,34 @@ export default function AdminPage() {
   };
 
   /* ── Form Config ────────────────────────────────────────── */
-  const fetchFormConfig = useCallback(async () => {
+  const formEndpoint = (target: "staff" | "ban" | "partner" | "builder" | "developer") =>
+    target === "ban" ? "ban-appeals"
+      : target === "partner" ? "partners/applications"
+      : target === "builder" ? "builder-applications"
+      : target === "developer" ? "developer-applications"
+      : "staff-applications";
+
+  const fetchFormConfig = useCallback(async (target: "staff" | "ban" | "partner" | "builder" | "developer" = "staff") => {
     try {
-      const r = await fetch(`${BASE}/api/staff-applications/form`);
-      if (r.ok) setFormConfig(await r.json());
+      const r = await fetch(`${BASE}/api/${formEndpoint(target)}/form`);
+      if (!r.ok) return;
+      const cfg = await r.json();
+      if (target === "ban") setBanFormConfig(cfg);
+      else if (target === "partner") setPartnerFormConfig(cfg);
+      else if (target === "builder") setBuilderFormConfig(cfg);
+      else if (target === "developer") setDeveloperFormConfig(cfg);
+      else setFormConfig(cfg);
     } catch {}
   }, []);
 
-  const openFormBuilder = () => {
-    if (formConfig) setFormDraft(JSON.parse(JSON.stringify(formConfig)));
+  const openFormBuilder = (target: "staff" | "ban" | "partner" | "builder" | "developer" = "staff") => {
+    const cfg = target === "ban" ? banFormConfig
+      : target === "partner" ? partnerFormConfig
+      : target === "builder" ? builderFormConfig
+      : target === "developer" ? developerFormConfig
+      : formConfig;
+    if (cfg) setFormDraft(JSON.parse(JSON.stringify(cfg)));
+    setBuilderTarget(target);
     setFormBuilderOpen(true);
   };
 
@@ -1359,12 +1666,16 @@ export default function AdminPage() {
     if (!token || !formDraft) return;
     setFormSaving(true);
     try {
-      const r = await fetch(`${BASE}/api/staff-applications/form`, {
+      const r = await fetch(`${BASE}/api/${formEndpoint(builderTarget)}/form`, {
         method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify(formDraft),
       });
       if (r.ok) {
-        setFormConfig(formDraft);
+        if (builderTarget === "ban") setBanFormConfig(formDraft);
+        else if (builderTarget === "partner") setPartnerFormConfig(formDraft);
+        else if (builderTarget === "builder") setBuilderFormConfig(formDraft);
+        else if (builderTarget === "developer") setDeveloperFormConfig(formDraft);
+        else setFormConfig(formDraft);
         setFormBuilderOpen(false);
       }
     } finally { setFormSaving(false); }
@@ -1554,7 +1865,7 @@ export default function AdminPage() {
         {/* User */}
         <div className="p-3 border-t border-border/30">
           <div className="flex items-center gap-2.5 px-3 py-2 mb-2">
-            <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border text-xs ${roleColors[admin.role] ?? roleColors.staff}`}>
+            <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border text-xs text-white" style={gradientStyle(admin.role, admin.roleStartColor, admin.roleEndColor)}>
               {admin.role === "owner" || admin.role === "co-owner" ? <Crown className="w-3.5 h-3.5" /> : <User className="w-3.5 h-3.5" />}
             </div>
             <div className="min-w-0">
@@ -2380,12 +2691,12 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             <div>
               <div className="flex items-center justify-between mb-6">
                 <div>
-                  <h1 className="font-display font-black text-white text-2xl uppercase">Staff Management</h1>
-                  <p className="text-muted-foreground text-sm font-sans">{staffList.length} staff members</p>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Team Management</h1>
+                  <p className="text-muted-foreground text-sm font-sans">{staffList.length} team members</p>
                 </div>
                 <button onClick={() => setShowAddStaff(v => !v)}
                   className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white shadow-[0_0_15px_hsl(var(--primary)_/_0.3)] hover:scale-105 transition-all">
-                  <Plus className="w-4 h-4" /> Add Staff
+                  <Plus className="w-4 h-4" /> Add Member
                 </button>
               </div>
 
@@ -2395,7 +2706,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     className="mb-6 bg-card border border-primary/20 rounded-2xl overflow-hidden">
                     <div className="h-0.5 bg-gradient-to-r from-primary to-accent" />
                     <form onSubmit={addStaff} className="p-5">
-                      <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4">Create Staff Account</h3>
+                      <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4">Create Team Account</h3>
                       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                         <input type="text" placeholder="Username" required value={staffForm.username}
                           onChange={e => setStaffForm(f => ({ ...f, username: e.target.value }))}
@@ -2403,13 +2714,19 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         <input type="password" placeholder="Password" required value={staffForm.password}
                           onChange={e => setStaffForm(f => ({ ...f, password: e.target.value }))}
                           className="bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
-                        <select value={staffForm.role} onChange={e => setStaffForm(f => ({ ...f, role: e.target.value }))}
+                        <select value={staffForm.role} onChange={e => { const d = ROLE_GRADIENTS[e.target.value] ?? DEFAULT_GRADIENT; setStaffForm(f => ({ ...f, role: e.target.value, roleStartColor: d.start, roleEndColor: d.end })); }}
                           className="bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
                           {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
                         </select>
                         <button type="submit" className="px-4 py-2.5 rounded-xl bg-primary text-white font-heading font-bold uppercase text-sm hover:bg-primary/90 transition-colors">
                           Create
                         </button>
+                      </div>
+                      <div className="mt-4 max-w-md">
+                        <p className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Role badge colors</p>
+                        <GradientPicker start={staffForm.roleStartColor || gradientFor(staffForm.role).start} end={staffForm.roleEndColor || gradientFor(staffForm.role).end}
+                          onStart={c => setStaffForm(f => ({ ...f, roleStartColor: c }))}
+                          onEnd={c => setStaffForm(f => ({ ...f, roleEndColor: c }))} />
                       </div>
                       {staffError && <p className="text-red-400 text-sm font-sans mt-3">{staffError}</p>}
                       {staffSuccess && <p className="text-green-400 text-sm font-sans mt-3">✓ {staffSuccess}</p>}
@@ -2464,20 +2781,25 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                               )}
                             </div>
                             <div className="flex items-center gap-2">
-                              <select value={staffEditRole} onChange={e => setStaffEditRole(e.target.value)}
+                              <select value={staffEditRole} onChange={e => { const d = ROLE_GRADIENTS[e.target.value] ?? DEFAULT_GRADIENT; setStaffEditRole(e.target.value); setStaffEditStartColor(d.start); setStaffEditEndColor(d.end); }}
                                 className="bg-background border border-border/50 rounded-lg px-3 py-1.5 text-white text-xs font-sans focus:outline-none flex-1">
                                 {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
                               </select>
-                              <button onClick={() => updateStaff(s.id, staffEditRole, staffEditUsername, staffEditAvatarUrl)} className="p-1.5 rounded-lg text-green-400 hover:bg-green-400/10"><Check className="w-4 h-4" /></button>
+                              <button onClick={() => updateStaff(s.id, staffEditRole, staffEditUsername, staffEditAvatarUrl, staffEditStartColor, staffEditEndColor)} className="p-1.5 rounded-lg text-green-400 hover:bg-green-400/10"><Check className="w-4 h-4" /></button>
                               <button onClick={() => setEditingStaff(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5"><X className="w-4 h-4" /></button>
+                            </div>
+                            <div className="w-64">
+                              <GradientPicker start={staffEditStartColor || gradientFor(staffEditRole).start} end={staffEditEndColor || gradientFor(staffEditRole).end}
+                                onStart={setStaffEditStartColor}
+                                onEnd={setStaffEditEndColor} />
                             </div>
                           </div>
                         ) : (
-                          <span className={`px-2.5 py-1 rounded-lg border text-xs font-heading font-bold uppercase ${roleColors[s.role] ?? roleColors.staff}`}>{s.role}</span>
+                          <GradientBadge role={s.role} start={s.roleStartColor} end={s.roleEndColor} />
                         )}
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <button onClick={() => { setEditingStaff(s); setStaffEditRole(s.role); setStaffEditUsername(s.username); setStaffEditAvatarUrl(s.avatarUrl ?? ""); }}
+                        <button onClick={() => { setEditingStaff(s); setStaffEditRole(s.role); setStaffEditUsername(s.username); setStaffEditAvatarUrl(s.avatarUrl ?? ""); setStaffEditStartColor(s.roleStartColor ?? ""); setStaffEditEndColor(s.roleEndColor ?? ""); }}
                           className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors">
                           <Edit2 className="w-4 h-4" />
                         </button>
@@ -2751,7 +3073,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   </div>
                   <div className="flex justify-between items-center py-2">
                     <span className="text-xs font-heading uppercase tracking-wider text-muted-foreground">Role</span>
-                    <span className={`px-2.5 py-1 rounded-lg border text-xs font-heading font-bold uppercase ${roleColors[admin.role] ?? roleColors.staff}`}>{admin.role}</span>
+                    <GradientBadge role={admin.role} start={admin.roleStartColor} end={admin.roleEndColor} />
                   </div>
                 </div>
               </div>
@@ -3049,7 +3371,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   <span className={`text-xs font-heading font-bold uppercase tracking-wider px-3 py-1.5 rounded-full border ${staffAppsOpen ? "text-green-400 bg-green-500/10 border-green-500/30" : "text-red-400 bg-red-500/10 border-red-500/30"}`}>
                     {staffAppsOpen ? "Open" : "Closed"}
                   </span>
-                  <button onClick={openFormBuilder}
+                  <button onClick={() => openFormBuilder("staff")}
                     className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white hover:border-primary/40 transition-all">
                     <FileText className="w-4 h-4" /> Edit Form
                   </button>
@@ -3086,15 +3408,155 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                              <span className="text-white font-heading font-bold">{app.minecraft_username}</span>
+                              <span className="text-white font-heading font-bold">{app.minecraftUsername}</span>
                               <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${statusCfg.color}`}>{statusCfg.label}</span>
                             </div>
-                            <p className="text-muted-foreground text-xs font-sans">Discord: {app.discord_username} · Age: {app.age} · {app.timezone}</p>
-                            <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(app.submitted_at).toLocaleDateString()}</p>
+                            <p className="text-muted-foreground text-xs font-sans">Discord: {app.discordUsername} · Age: {app.age} · {app.timezone}</p>
+                            <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(app.submittedAt).toLocaleDateString()}</p>
                           </div>
                         </div>
                         <button
-                          onClick={() => { setSelectedApp(app); setAppStatus(app.status); setAppNotes(app.admin_notes || ""); }}
+                          onClick={() => { setSelectedApp(app); setAppStatus(app.status); setAppNotes(app.adminNotes || ""); }}
+                          className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all"
+                        >
+                          <Eye className="w-3.5 h-3.5" /> Review
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Builder Applications ───────────────────────────── */}
+          {activeTab === "builder-apps" && isOwner && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Builder Applications</h1>
+                  <p className="text-muted-foreground text-sm font-sans">Review submitted build team applications and toggle whether new ones are accepted</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className={`text-xs font-heading font-bold uppercase tracking-wider px-3 py-1.5 rounded-full border ${builderAppsOpen ? "text-green-400 bg-green-500/10 border-green-500/30" : "text-red-400 bg-red-500/10 border-red-500/30"}`}>
+                    {builderAppsOpen ? "Open" : "Closed"}
+                  </span>
+                  <button onClick={() => openFormBuilder("builder")}
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white hover:border-primary/40 transition-all">
+                    <FileText className="w-4 h-4" /> Edit Form
+                  </button>
+                  <button
+                    onClick={() => toggleBuilderApps(!builderAppsOpen)} disabled={builderAppsToggling}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm transition-all ${builderAppsOpen ? "border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20" : "bg-gradient-to-r from-green-500 to-emerald-600 text-white hover:scale-105"}`}
+                  >
+                    {builderAppsToggling ? <Loader2 className="w-4 h-4 animate-spin" /> : builderAppsOpen ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
+                    {builderAppsOpen ? "Close Applications" : "Open Applications"}
+                  </button>
+                </div>
+              </div>
+
+              {builderAppsLoading ? (
+                <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+              ) : builderApps.length === 0 ? (
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
+                  <Hammer className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                  <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">No applications yet</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {builderApps.map(app => {
+                    const statusCfg = app.status === "accepted"
+                      ? { color: "text-green-400 bg-green-500/10 border-green-500/30", label: "Accepted" }
+                      : app.status === "rejected"
+                      ? { color: "text-red-400 bg-red-500/10 border-red-500/30", label: "Rejected" }
+                      : { color: "text-amber-400 bg-amber-500/10 border-amber-500/30", label: "Pending" };
+                    return (
+                      <div key={app.id} className="bg-card border border-border/40 rounded-2xl p-5 flex items-start justify-between gap-4">
+                        <div className="flex items-start gap-4 min-w-0">
+                          <div className="w-10 h-10 rounded-xl bg-emerald-400/10 border border-emerald-400/20 flex items-center justify-center shrink-0">
+                            <Hammer className="w-5 h-5 text-emerald-400" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                              <span className="text-white font-heading font-bold">{app.minecraftUsername}</span>
+                              <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${statusCfg.color}`}>{statusCfg.label}</span>
+                            </div>
+                            <p className="text-muted-foreground text-xs font-sans">Discord: {app.discordUsername}</p>
+                            <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(app.submittedAt).toLocaleDateString()}</p>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => { setSelectedBuilderApp(app); setBuilderAppStatus(app.status); setBuilderAppNotes(app.adminNotes || ""); }}
+                          className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all"
+                        >
+                          <Eye className="w-3.5 h-3.5" /> Review
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Developer Applications ─────────────────────────── */}
+          {activeTab === "developer-apps" && isOwner && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Developer Applications</h1>
+                  <p className="text-muted-foreground text-sm font-sans">Review submitted development team applications and toggle whether new ones are accepted</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className={`text-xs font-heading font-bold uppercase tracking-wider px-3 py-1.5 rounded-full border ${developerAppsOpen ? "text-green-400 bg-green-500/10 border-green-500/30" : "text-red-400 bg-red-500/10 border-red-500/30"}`}>
+                    {developerAppsOpen ? "Open" : "Closed"}
+                  </span>
+                  <button onClick={() => openFormBuilder("developer")}
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white hover:border-primary/40 transition-all">
+                    <FileText className="w-4 h-4" /> Edit Form
+                  </button>
+                  <button
+                    onClick={() => toggleDeveloperApps(!developerAppsOpen)} disabled={developerAppsToggling}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm transition-all ${developerAppsOpen ? "border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20" : "bg-gradient-to-r from-green-500 to-emerald-600 text-white hover:scale-105"}`}
+                  >
+                    {developerAppsToggling ? <Loader2 className="w-4 h-4 animate-spin" /> : developerAppsOpen ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
+                    {developerAppsOpen ? "Close Applications" : "Open Applications"}
+                  </button>
+                </div>
+              </div>
+
+              {developerAppsLoading ? (
+                <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+              ) : developerApps.length === 0 ? (
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
+                  <Code2 className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                  <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">No applications yet</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {developerApps.map(app => {
+                    const statusCfg = app.status === "accepted"
+                      ? { color: "text-green-400 bg-green-500/10 border-green-500/30", label: "Accepted" }
+                      : app.status === "rejected"
+                      ? { color: "text-red-400 bg-red-500/10 border-red-500/30", label: "Rejected" }
+                      : { color: "text-amber-400 bg-amber-500/10 border-amber-500/30", label: "Pending" };
+                    return (
+                      <div key={app.id} className="bg-card border border-border/40 rounded-2xl p-5 flex items-start justify-between gap-4">
+                        <div className="flex items-start gap-4 min-w-0">
+                          <div className="w-10 h-10 rounded-xl bg-violet-400/10 border border-violet-400/20 flex items-center justify-center shrink-0">
+                            <Code2 className="w-5 h-5 text-violet-400" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                              <span className="text-white font-heading font-bold">{app.minecraftUsername}</span>
+                              <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${statusCfg.color}`}>{statusCfg.label}</span>
+                            </div>
+                            <p className="text-muted-foreground text-xs font-sans">Discord: {app.discordUsername}</p>
+                            <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(app.submittedAt).toLocaleDateString()}</p>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => { setSelectedDeveloperApp(app); setDeveloperAppStatus(app.status); setDeveloperAppNotes(app.adminNotes || ""); }}
                           className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all"
                         >
                           <Eye className="w-3.5 h-3.5" /> Review
@@ -3119,6 +3581,10 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   <span className={`text-xs font-heading font-bold uppercase tracking-wider px-3 py-1.5 rounded-full border ${banAppealsOpen ? "text-green-400 bg-green-500/10 border-green-500/30" : "text-red-400 bg-red-500/10 border-red-500/30"}`}>
                     {banAppealsOpen ? "Open" : "Closed"}
                   </span>
+                  <button onClick={() => openFormBuilder("ban")}
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white hover:border-primary/40 transition-all">
+                    <FileText className="w-4 h-4" /> Edit Form
+                  </button>
                   <button
                     onClick={() => toggleBanAppeals(!banAppealsOpen)} disabled={banAppealsToggling}
                     className={`flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm transition-all ${banAppealsOpen ? "border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20" : "bg-gradient-to-r from-green-500 to-emerald-600 text-white hover:scale-105"}`}
@@ -3152,15 +3618,15 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                              <span className="text-white font-heading font-bold">{appeal.minecraft_username}</span>
+                              <span className="text-white font-heading font-bold">{appeal.minecraftUsername}</span>
                               <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${statusCfg.color}`}>{statusCfg.label}</span>
                             </div>
-                            <p className="text-muted-foreground text-xs font-sans">Discord: {appeal.discord_username}</p>
-                            <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(appeal.submitted_at).toLocaleDateString()}</p>
+                            <p className="text-muted-foreground text-xs font-sans">Discord: {appeal.discordUsername}</p>
+                            <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(appeal.submittedAt).toLocaleDateString()}</p>
                           </div>
                         </div>
                         <button
-                          onClick={() => { setSelectedAppeal(appeal); setAppealStatus(appeal.status); setAppealNotes(appeal.admin_notes || ""); }}
+                          onClick={() => { setSelectedAppeal(appeal); setAppealStatus(appeal.status); setAppealNotes(appeal.adminNotes || ""); }}
                           className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all"
                         >
                           <Eye className="w-3.5 h-3.5" /> Review
@@ -3313,6 +3779,10 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   <span className={`text-xs font-heading font-bold uppercase tracking-wider px-3 py-1.5 rounded-full border ${partnerAppsOpen ? "text-green-400 bg-green-500/10 border-green-500/30" : "text-red-400 bg-red-500/10 border-red-500/30"}`}>
                     {partnerAppsOpen ? "Open" : "Closed"}
                   </span>
+                  <button onClick={() => openFormBuilder("partner")}
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white hover:border-primary/40 transition-all">
+                    <FileText className="w-4 h-4" /> Edit Form
+                  </button>
                   <button onClick={() => togglePartnerApps(!partnerAppsOpen)} disabled={partnerAppsToggling}
                     className={`flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm transition-all ${partnerAppsOpen ? "border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20" : "bg-gradient-to-r from-green-500 to-emerald-600 text-white hover:scale-105"}`}>
                     {partnerAppsToggling ? <Loader2 className="w-4 h-4 animate-spin" /> : partnerAppsOpen ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
@@ -3397,6 +3867,19 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           <div><p className="text-xs font-heading uppercase tracking-wider text-muted-foreground mb-1">Additional Info</p>
                             <p className="text-white text-sm font-sans whitespace-pre-wrap">{selectedPartnerApp.additionalInfo}</p></div>
                         )}
+                        {selectedPartnerApp.customAnswers && (() => {
+                          const answers = typeof selectedPartnerApp.customAnswers === "string" ? JSON.parse(selectedPartnerApp.customAnswers || "{}") : selectedPartnerApp.customAnswers;
+                          const entries = Object.entries(answers as Record<string, string>).filter(([, v]) => v?.trim());
+                          if (entries.length === 0) return null;
+                          return (
+                            <>
+                              {entries.map(([k, v]) => (
+                                <div key={k}><p className="text-xs font-heading uppercase tracking-wider text-muted-foreground mb-1">{k}</p>
+                                  <p className="text-white text-sm font-sans whitespace-pre-wrap">{v}</p></div>
+                              ))}
+                            </>
+                          );
+                        })()}
                       </div>
                       <div className="space-y-3">
                         <div>
@@ -3506,12 +3989,12 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
 
                 <div className="grid grid-cols-2 gap-3">
                   {[
-                    ["Minecraft IGN", selectedApp.minecraft_username],
-                    ["Discord", selectedApp.discord_username],
+                    ["Minecraft IGN", selectedApp.minecraftUsername],
+                    ["Discord", selectedApp.discordUsername],
                     ["Age", selectedApp.age],
                     ["Timezone", selectedApp.timezone],
-                    ["Hours/Week", selectedApp.hours_per_week || "Not specified"],
-                    ["Submitted", new Date(selectedApp.submitted_at).toLocaleDateString()],
+                    ["Hours/Week", selectedApp.hoursPerWeek || "Not specified"],
+                    ["Submitted", new Date(selectedApp.submittedAt).toLocaleDateString()],
                   ].map(([k, v]) => (
                     <div key={k} className="bg-background/60 rounded-xl p-3">
                       <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p>
@@ -3522,7 +4005,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
 
                 <div>
                   <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Why they want to be staff</p>
-                  <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedApp.why_apply}</div>
+                  <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedApp.whyApply}</div>
                 </div>
 
                 {selectedApp.experience && (
@@ -3531,6 +4014,25 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedApp.experience}</div>
                   </div>
                 )}
+
+                {selectedApp.customAnswers && (() => {
+                  const answers = typeof selectedApp.customAnswers === "string" ? JSON.parse(selectedApp.customAnswers || "{}") : selectedApp.customAnswers;
+                  const entries = Object.entries(answers as Record<string, string>).filter(([, v]) => v?.trim());
+                  if (entries.length === 0) return null;
+                  return (
+                    <div>
+                      <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Custom Answers</p>
+                      <div className="space-y-3">
+                        {entries.map(([k, v]) => (
+                          <div key={k} className="bg-background/60 rounded-xl p-3">
+                            <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p>
+                            <p className="text-white font-sans text-sm whitespace-pre-wrap">{v}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -3564,6 +4066,40 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
         )}
       </AnimatePresence>
 
+      {/* Builder App Review Modal */}
+      <AnimatePresence>
+        {selectedBuilderApp && (
+          <TeamAppReviewModal
+            app={selectedBuilderApp}
+            status={builderAppStatus}
+            notes={builderAppNotes}
+            saving={builderAppSaving}
+            teamLabel="Builder"
+            onStatus={setBuilderAppStatus}
+            onNotes={setBuilderAppNotes}
+            onClose={() => setSelectedBuilderApp(null)}
+            onSave={() => updateBuilderApp(selectedBuilderApp.id, builderAppStatus, builderAppNotes)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Developer App Review Modal */}
+      <AnimatePresence>
+        {selectedDeveloperApp && (
+          <TeamAppReviewModal
+            app={selectedDeveloperApp}
+            status={developerAppStatus}
+            notes={developerAppNotes}
+            saving={developerAppSaving}
+            teamLabel="Developer"
+            onStatus={setDeveloperAppStatus}
+            onNotes={setDeveloperAppNotes}
+            onClose={() => setSelectedDeveloperApp(null)}
+            onSave={() => updateDeveloperApp(selectedDeveloperApp.id, developerAppStatus, developerAppNotes)}
+          />
+        )}
+      </AnimatePresence>
+
       {/* Ban Appeal Review Modal */}
       <AnimatePresence>
         {selectedAppeal && (
@@ -3581,9 +4117,9 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
 
                 <div className="grid grid-cols-2 gap-3">
                   {[
-                    ["Minecraft IGN", selectedAppeal.minecraft_username],
-                    ["Discord", selectedAppeal.discord_username],
-                    ["Submitted", new Date(selectedAppeal.submitted_at).toLocaleDateString()],
+                    ["Minecraft IGN", selectedAppeal.minecraftUsername],
+                    ["Discord", selectedAppeal.discordUsername],
+                    ["Submitted", new Date(selectedAppeal.submittedAt).toLocaleDateString()],
                     ["Status", selectedAppeal.status],
                   ].map(([k, v]) => (
                     <div key={k} className="bg-background/60 rounded-xl p-3">
@@ -3595,20 +4131,39 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
 
                 <div>
                   <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">What they were banned for</p>
-                  <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedAppeal.ban_reason}</div>
+                  <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedAppeal.banReason}</div>
                 </div>
 
                 <div>
                   <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Why they should be unbanned</p>
-                  <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedAppeal.appeal_reason}</div>
+                  <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedAppeal.appealReason}</div>
                 </div>
 
-                {selectedAppeal.additional_info && (
+                {selectedAppeal.additionalInfo && (
                   <div>
                     <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Additional Information</p>
-                    <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedAppeal.additional_info}</div>
+                    <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedAppeal.additionalInfo}</div>
                   </div>
                 )}
+
+                {selectedAppeal.customAnswers && (() => {
+                  const answers = typeof selectedAppeal.customAnswers === "string" ? JSON.parse(selectedAppeal.customAnswers || "{}") : selectedAppeal.customAnswers;
+                  const entries = Object.entries(answers as Record<string, string>).filter(([, v]) => v?.trim());
+                  if (entries.length === 0) return null;
+                  return (
+                    <div>
+                      <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Custom Answers</p>
+                      <div className="space-y-3">
+                        {entries.map(([k, v]) => (
+                          <div key={k} className="bg-background/60 rounded-xl p-3">
+                            <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p>
+                            <p className="text-white font-sans text-sm whitespace-pre-wrap">{v}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -3704,7 +4259,9 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   <h2 className="text-lg font-display font-bold text-white uppercase">Form Builder</h2>
                   <button onClick={() => setFormBuilderOpen(false)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
                 </div>
-                <p className="text-muted-foreground text-xs font-sans mb-5">Edit question labels, toggle required/optional, show/hide fields, or add custom questions.</p>
+                <p className="text-muted-foreground text-xs font-sans mb-5">
+                  Editing the <span className="text-white font-semibold">{builderTarget === "ban" ? "Ban Appeal" : builderTarget === "partner" ? "Partner Application" : builderTarget === "builder" ? "Builder Application" : builderTarget === "developer" ? "Developer Application" : "Staff Application"}</span> form. Edit question labels, toggle required/optional, show/hide fields, or add custom questions.
+                </p>
 
                 <div className="space-y-2 mb-4 max-h-[55vh] overflow-y-auto pr-1">
                   {formDraft.fields.map((field) => (
@@ -3746,6 +4303,13 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           <div>
                             <label className="block text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Placeholder</label>
                             <input value={field.placeholder} onChange={e => updateDraftField(field.id, { placeholder: e.target.value })}
+                              className="w-full bg-card border border-border/50 rounded-lg px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                          </div>
+                        )}
+                        {field.type === "select" && (
+                          <div>
+                            <label className="block text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Options (comma separated)</label>
+                            <input value={(field.options ?? []).join(", ")} onChange={e => updateDraftField(field.id, { options: e.target.value.split(",").map(o => o.trim()).filter(Boolean) })}
                               className="w-full bg-card border border-border/50 rounded-lg px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
                           </div>
                         )}

@@ -10,6 +10,8 @@ export * from "./votes";
 export * from "./faqItems";
 export * from "./coupons";
 export * from "./staffApplications";
+export * from "./builderApplications";
+export * from "./developerApplications";
 export * from "./banAppeals";
 export * from "./partners";
 export * from "./partnerApplications";

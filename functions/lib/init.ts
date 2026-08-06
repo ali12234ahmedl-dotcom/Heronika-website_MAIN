@@ -18,6 +18,8 @@ const DDL: string[] = [
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'staff',
     avatar_url TEXT,
+    role_start_color TEXT,
+    role_end_color TEXT,
     created_at INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS announcements (
@@ -75,8 +77,14 @@ const DDL: string[] = [
     ticker_text TEXT NOT NULL DEFAULT '',
     partner_apps_open INTEGER NOT NULL DEFAULT 0,
     staff_apps_open INTEGER NOT NULL DEFAULT 0,
+    builder_apps_open INTEGER NOT NULL DEFAULT 0,
+    developer_apps_open INTEGER NOT NULL DEFAULT 0,
     staff_form_config TEXT,
+    builder_form_config TEXT,
+    developer_form_config TEXT,
     ban_appeals_open INTEGER NOT NULL DEFAULT 0,
+    ban_form_config TEXT,
+    partner_form_config TEXT,
     updated_at INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS store_items (
@@ -184,6 +192,24 @@ const DDL: string[] = [
     custom_answers TEXT NOT NULL DEFAULT '{}',
     submitted_at INTEGER
   )`,
+  `CREATE TABLE IF NOT EXISTS builder_applications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    minecraft_username TEXT NOT NULL,
+    discord_username TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    admin_notes TEXT NOT NULL DEFAULT '',
+    custom_answers TEXT NOT NULL DEFAULT '{}',
+    submitted_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS developer_applications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    minecraft_username TEXT NOT NULL,
+    discord_username TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    admin_notes TEXT NOT NULL DEFAULT '',
+    custom_answers TEXT NOT NULL DEFAULT '{}',
+    submitted_at INTEGER
+  )`,
   `CREATE TABLE IF NOT EXISTS ban_appeals (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     minecraft_username TEXT NOT NULL,
@@ -193,6 +219,7 @@ const DDL: string[] = [
     additional_info TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'pending',
     admin_notes TEXT NOT NULL DEFAULT '',
+    custom_answers TEXT NOT NULL DEFAULT '{}',
     submitted_at INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS partners (
@@ -219,6 +246,7 @@ const DDL: string[] = [
     additional_info TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'pending',
     admin_notes TEXT NOT NULL DEFAULT '',
+    custom_answers TEXT NOT NULL DEFAULT '{}',
     submitted_at INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS rules (
@@ -260,6 +288,46 @@ export async function initDb(client: Client, db: Db): Promise<void> {
   }
   if (!ruleNames.includes("created_at")) {
     await client.execute(`ALTER TABLE rules ADD COLUMN created_at INTEGER`);
+  }
+
+  const settingsCols = await client.execute(`PRAGMA table_info("site_settings")`);
+  const settingsNames = settingsCols.rows.map((r: any) => r.name);
+  if (!settingsNames.includes("ban_form_config")) {
+    await client.execute(`ALTER TABLE site_settings ADD COLUMN ban_form_config TEXT`);
+  }
+  if (!settingsNames.includes("partner_form_config")) {
+    await client.execute(`ALTER TABLE site_settings ADD COLUMN partner_form_config TEXT`);
+  }
+  if (!settingsNames.includes("builder_apps_open")) {
+    await client.execute(`ALTER TABLE site_settings ADD COLUMN builder_apps_open INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!settingsNames.includes("developer_apps_open")) {
+    await client.execute(`ALTER TABLE site_settings ADD COLUMN developer_apps_open INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!settingsNames.includes("builder_form_config")) {
+    await client.execute(`ALTER TABLE site_settings ADD COLUMN builder_form_config TEXT`);
+  }
+  if (!settingsNames.includes("developer_form_config")) {
+    await client.execute(`ALTER TABLE site_settings ADD COLUMN developer_form_config TEXT`);
+  }
+
+  const adminCols = await client.execute(`PRAGMA table_info("admin_users")`);
+  const adminNames = adminCols.rows.map((r: any) => r.name);
+  if (!adminNames.includes("role_start_color")) {
+    await client.execute(`ALTER TABLE admin_users ADD COLUMN role_start_color TEXT`);
+  }
+  if (!adminNames.includes("role_end_color")) {
+    await client.execute(`ALTER TABLE admin_users ADD COLUMN role_end_color TEXT`);
+  }
+
+  const banCols = await client.execute(`PRAGMA table_info("ban_appeals")`);
+  if (!banCols.rows.some((r: any) => r.name === "custom_answers")) {
+    await client.execute(`ALTER TABLE ban_appeals ADD COLUMN custom_answers TEXT NOT NULL DEFAULT '{}'`);
+  }
+
+  const partnerAppCols = await client.execute(`PRAGMA table_info("partner_applications")`);
+  if (!partnerAppCols.rows.some((r: any) => r.name === "custom_answers")) {
+    await client.execute(`ALTER TABLE partner_applications ADD COLUMN custom_answers TEXT NOT NULL DEFAULT '{}'`);
   }
 
   const settings = await db.select().from(siteSettingsTable).limit(1);

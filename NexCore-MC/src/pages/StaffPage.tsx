@@ -2,7 +2,8 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { Staff } from "@/components/Staff";
 import { motion } from "framer-motion";
-import { Shield, Lock } from "lucide-react";
+import { Shield, ArrowRight } from "lucide-react";
+import { Link } from "wouter";
 
 export default function StaffPage() {
   return (
@@ -29,9 +30,9 @@ export default function StaffPage() {
             transition={{ duration: 0.6, delay: 0.1 }}
             className="text-5xl md:text-7xl font-display font-black text-white uppercase mb-4"
           >
-            Meet The <br />
+            Meet Our <br />
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-accent">
-              Staff Team
+              Team
             </span>
           </motion.h1>
           <motion.p
@@ -40,17 +41,20 @@ export default function StaffPage() {
             transition={{ duration: 0.6, delay: 0.2 }}
             className="text-muted-foreground font-heading text-xl max-w-2xl mx-auto mb-8"
           >
-            Our dedicated team works around the clock to keep the server fun, fair, and running smoothly.
+            Our dedicated staff, builders and developers work around the clock to keep the server fun, fair, and running smoothly.
           </motion.p>
 
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.3 }}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-full font-heading font-bold uppercase tracking-wider text-sm border border-red-500/40 bg-red-500/10 text-red-400 cursor-not-allowed select-none"
           >
-            <Lock className="w-4 h-4" />
-            Staff Applications Closed
+            <Link href="/apply">
+              <span className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full font-heading font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all shadow-[0_0_25px_hsl(var(--primary)_/_0.35)] cursor-pointer">
+                Join The Team
+                <ArrowRight className="w-4 h-4" />
+              </span>
+            </Link>
           </motion.div>
         </div>
       </section>

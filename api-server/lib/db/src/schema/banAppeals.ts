@@ -9,6 +9,7 @@ export const banAppealsTable = sqliteTable("ban_appeals", {
   additionalInfo: text("additional_info").default(""),
   status: text("status").notNull().default("pending"),
   adminNotes: text("admin_notes").default(""),
+  customAnswers: text("custom_answers").notNull().default("{}"),
   submittedAt: integer("submitted_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 

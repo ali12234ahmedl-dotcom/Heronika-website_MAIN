@@ -11,6 +11,10 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const LS_KEY = "nexcore_ban_appeal_ign";
 
 interface StatusResult { found: boolean; status: string; submittedAt?: string; }
+interface FormField {
+  id: string; label: string; type: "text" | "textarea" | "select";
+  placeholder: string; required: boolean; active: boolean; core?: boolean; options?: string[];
+}
 
 /* ── Status badge ───────────────────────────────────────────── */
 function StatusBadge({ status, ign, submittedAt }: { status: string; ign: string; submittedAt?: string }) {
@@ -125,21 +129,23 @@ export default function BanAppealPage() {
   const [showLookup, setShowLookup] = useState(false);
   const [pageReady, setPageReady] = useState(false);
 
-  const [form, setForm] = useState({ minecraftUsername: "", discordUsername: "", banReason: "", appealReason: "", additionalInfo: "" });
+  const [formConfig, setFormConfig] = useState<{ fields: FormField[] } | null>(null);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-    setForm(f => ({ ...f, [k]: e.target.value }));
+  const set = (id: string, v: string) => setAnswers(a => ({ ...a, [id]: v }));
 
   useEffect(() => {
     const savedIgn = localStorage.getItem(LS_KEY);
     Promise.all([
       fetch(`${BASE}/api/ban-appeals/status`).then(r => r.json()).catch(() => ({ open: false })),
+      fetch(`${BASE}/api/ban-appeals/form`).then(r => r.json()).catch(() => null),
       savedIgn
         ? fetch(`${BASE}/api/ban-appeals/check?username=${encodeURIComponent(savedIgn)}`).then(r => r.json()).catch(() => null)
         : Promise.resolve(null),
-    ]).then(([status, checkData]) => {
+    ]).then(([status, config, checkData]) => {
+      if (config?.fields) setFormConfig(config);
       setAppealsOpen(status.open ?? false);
       if (savedIgn && checkData?.found) {
         setMyIgn(savedIgn);
@@ -156,10 +162,10 @@ export default function BanAppealPage() {
       const r = await fetch(`${BASE}/api/ban-appeals`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify(answers),
       });
       const d = await r.json();
-      const ign = form.minecraftUsername.trim();
+      const ign = answers.minecraftUsername?.trim() || "";
 
       if (r.status === 409) {
         localStorage.setItem(LS_KEY, ign);
@@ -174,6 +180,42 @@ export default function BanAppealPage() {
     } catch { setError("Network error. Please try again."); }
     finally { setLoading(false); }
   };
+
+  const activeFields = formConfig?.fields.filter(f => f.active) ?? [];
+  const renderField = (field: FormField) => {
+    const val = answers[field.id] ?? "";
+    const labelEl = (
+      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">
+        {field.label}
+        {field.required ? <span className="text-red-400 ml-1">*</span> : <span className="text-muted-foreground/50 ml-1">(optional)</span>}
+      </label>
+    );
+    if (field.type === "textarea") return (
+      <div key={field.id}>{labelEl}
+        <textarea required={field.required} value={val} onChange={e => set(field.id, e.target.value)}
+          rows={4} placeholder={field.placeholder} className={`${inputCls} resize-none`} style={{ minHeight: "96px" }} />
+      </div>
+    );
+    if (field.type === "select") return (
+      <div key={field.id}>{labelEl}
+        <select required={field.required} value={val} onChange={e => set(field.id, e.target.value)} className={inputCls}>
+          <option value="">Select an option...</option>
+          {(field.options ?? []).map(o => <option key={o} value={o}>{o}</option>)}
+        </select>
+      </div>
+    );
+    return (
+      <div key={field.id}>{labelEl}
+        <input required={field.required} value={val} onChange={e => set(field.id, e.target.value)}
+          placeholder={field.placeholder} className={inputCls} />
+      </div>
+    );
+  };
+
+  const pairableFields = activeFields.filter(f => f.type === "text");
+  const textareaFields = activeFields.filter(f => f.type !== "text");
+  const pairedRows: FormField[][] = [];
+  for (let i = 0; i < pairableFields.length; i += 2) pairedRows.push(pairableFields.slice(i, i + 2));
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -262,65 +304,33 @@ export default function BanAppealPage() {
                 {/* Appeal form */}
                 {appealsOpen && (
                   <>
-                    <form onSubmit={handleSubmit} className="bg-card border border-border/40 rounded-2xl overflow-hidden">
-                      <div className="h-1 bg-gradient-to-r from-primary to-accent" />
-                      <div className="p-8 space-y-6">
+                    {formConfig ? (
+                      <form onSubmit={handleSubmit} className="bg-card border border-border/40 rounded-2xl overflow-hidden">
+                        <div className="h-1 bg-gradient-to-r from-primary to-accent" />
+                        <div className="p-8 space-y-6">
+                          {pairedRows.map((row, ri) => (
+                            <div key={ri} className={`grid gap-5 ${row.length === 2 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
+                              {row.map(renderField)}
+                            </div>
+                          ))}
+                          {textareaFields.map(renderField)}
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                          <div>
-                            <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">
-                              Minecraft Username <span className="text-red-400">*</span>
-                            </label>
-                            <input required value={form.minecraftUsername} onChange={set("minecraftUsername")}
-                              placeholder="e.g. Steve" className={inputCls} />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">
-                              Discord Username <span className="text-red-400">*</span>
-                            </label>
-                            <input required value={form.discordUsername} onChange={set("discordUsername")}
-                              placeholder="e.g. steve#0001" className={inputCls} />
-                          </div>
+                          {error && (
+                            <p className="text-red-400 text-sm font-sans bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">{error}</p>
+                          )}
+
+                          <button type="submit" disabled={loading}
+                            className="w-full flex items-center justify-center gap-2 py-4 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60 shadow-[0_0_20px_hsl(var(--primary)_/_0.3)]">
+                            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                            {loading ? "Submitting..." : "Submit Appeal"}
+                          </button>
                         </div>
-
-                        <div>
-                          <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">
-                            What were you banned for? <span className="text-red-400">*</span>
-                          </label>
-                          <textarea required value={form.banReason} onChange={set("banReason")} rows={3}
-                            placeholder="Explain what you were banned for, including the ban reason shown to you..."
-                            className={`${inputCls} resize-none`} style={{ minHeight: "80px" }} />
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">
-                            Why should you be unbanned? <span className="text-red-400">*</span>
-                          </label>
-                          <textarea required value={form.appealReason} onChange={set("appealReason")} rows={4}
-                            placeholder="Explain why you believe your ban was unfair or why you deserve a second chance..."
-                            className={`${inputCls} resize-none`} style={{ minHeight: "96px" }} />
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">
-                            Additional Information <span className="text-muted-foreground/50">(optional)</span>
-                          </label>
-                          <textarea value={form.additionalInfo} onChange={set("additionalInfo")} rows={3}
-                            placeholder="Any extra context, evidence, or information you'd like to share..."
-                            className={`${inputCls} resize-none`} style={{ minHeight: "72px" }} />
-                        </div>
-
-                        {error && (
-                          <p className="text-red-400 text-sm font-sans bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">{error}</p>
-                        )}
-
-                        <button type="submit" disabled={loading}
-                          className="w-full flex items-center justify-center gap-2 py-4 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60 shadow-[0_0_20px_hsl(var(--primary)_/_0.3)]">
-                          {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                          {loading ? "Submitting..." : "Submit Appeal"}
-                        </button>
+                      </form>
+                    ) : (
+                      <div className="flex justify-center py-20">
+                        <Loader2 className="w-8 h-8 animate-spin text-primary" />
                       </div>
-                    </form>
+                    )}
 
                     <div className="mt-4 text-center">
                       <button onClick={() => setShowLookup(v => !v)}

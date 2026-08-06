@@ -12,6 +12,7 @@ export const partnerApplicationsTable = sqliteTable("partner_applications", {
   additionalInfo: text("additional_info").notNull().default(""),
   status: text("status").notNull().default("pending"),
   adminNotes: text("admin_notes").notNull().default(""),
+  customAnswers: text("custom_answers").notNull().default("{}"),
   submittedAt: integer("submitted_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 
