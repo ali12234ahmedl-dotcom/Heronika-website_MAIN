@@ -14,6 +14,8 @@ interface Env {
   BREVO_API_KEY?: string;
   BREVO_SENDER_EMAIL?: string;
   BREVO_SENDER_NAME?: string;
+  DISCORD_BOT_TOKEN?: string;
+  DISCORD_GUILD_ID?: string;
 }
 
 interface HandlerCtx {
@@ -212,7 +214,32 @@ route("GET", ["discord-stats"], async (ctx) => {
   const url = new URL(ctx.request.url);
   let invite = String(url.searchParams.get("invite") || "heronika").trim();
   invite = invite.replace(/^https?:\/\/(?:www\.)?discord(?:app)?\.com\/invite\//, "").replace(/^discord\.gg\//, "");
+  const token = ctx.env.DISCORD_BOT_TOKEN;
   try {
+    if (token) {
+      const authHeaders = { Authorization: `Bot ${token}`, "User-Agent": "HERONIKA-Website/1.0" };
+      const guildsRes = await fetch("https://discord.com/api/v10/users/@me/guilds?with_counts=true", { headers: authHeaders });
+      if (guildsRes.ok) {
+        const guilds: any[] = await guildsRes.json();
+        if (guilds.length > 0) {
+          const target = ctx.env.DISCORD_GUILD_ID;
+          const guild = guilds.find(g => String(g.id) === target) ?? guilds[0];
+          let online: number | null = guild.approximate_presence_count ?? null;
+          try {
+            const w = await fetch(`https://discord.com/api/v10/guilds/${guild.id}/widget.json`);
+            if (w.ok) {
+              const wd: any = await w.json();
+              if (typeof wd.presence_count === "number") online = wd.presence_count;
+            }
+          } catch {}
+          return json({
+            members: guild.member_count ?? guild.approximate_member_count ?? null,
+            online,
+            cached: false,
+          });
+        }
+      }
+    }
     const res = await fetch(`https://discord.com/api/v10/invites/${encodeURIComponent(invite)}?with_counts=true`, {
       headers: { "User-Agent": "HERONIKA-Website/1.0" },
     });
@@ -1818,11 +1845,18 @@ route("POST", ["rules"], async (ctx) => {
   if (!category?.toString().trim() || !rule?.toString().trim()) {
     return error("Category and rule are required.", 400);
   }
-  const [row] = await ctx.db
-    .insert(schema.rulesTable)
-    .values({ category: category.toString().trim(), rule: rule.toString().trim(), displayOrder: displayOrder ?? 0 })
-    .returning();
-  return json(row);
+  const order = Number(displayOrder);
+  const safeOrder = Number.isFinite(order) ? Math.trunc(order) : 0;
+  try {
+    const [row] = await ctx.db
+      .insert(schema.rulesTable)
+      .values({ category: category.toString().trim(), rule: rule.toString().trim(), displayOrder: safeOrder })
+      .returning();
+    return json(row);
+  } catch (err) {
+    console.error("rules insert failed:", err);
+    return error(`Failed to save rule: ${err instanceof Error ? err.message : "unknown error"}`, 500);
+  }
 });
 
 route("PATCH", ["rules", ":id"], async (ctx) => {
@@ -1833,10 +1867,19 @@ route("PATCH", ["rules", ":id"], async (ctx) => {
   const updates: Record<string, unknown> = {};
   if (body.category !== undefined) updates.category = body.category;
   if (body.rule !== undefined) updates.rule = body.rule;
-  if (body.displayOrder !== undefined) updates.displayOrder = body.displayOrder;
+  if (body.displayOrder !== undefined) {
+    const order = Number(body.displayOrder);
+    updates.displayOrder = Number.isFinite(order) ? Math.trunc(order) : 0;
+  }
   if (body.active !== undefined) updates.active = body.active;
-  const [row] = await ctx.db.update(schema.rulesTable).set(updates).where(eq(schema.rulesTable.id, id)).returning();
-  return json(row);
+  try {
+    const [row] = await ctx.db.update(schema.rulesTable).set(updates).where(eq(schema.rulesTable.id, id)).returning();
+    if (!row) return error("Rule not found", 404);
+    return json(row);
+  } catch (err) {
+    console.error("rules update failed:", err);
+    return error(`Failed to update rule: ${err instanceof Error ? err.message : "unknown error"}`, 500);
+  }
 });
 
 route("DELETE", ["rules", ":id"], async (ctx) => {

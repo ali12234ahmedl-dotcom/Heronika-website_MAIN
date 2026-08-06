@@ -3,9 +3,34 @@ import CountUp from "react-countup";
 import { useEffect, useState } from "react";
 import { useServerSettings } from "@/contexts/ServerSettingsContext";
 
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+
 export function Discord() {
   const { discordUrl } = useServerSettings();
   const [inView, setInView] = useState(false);
+  const [live, setLive] = useState<{ members: number | null; online: number | null }>({ members: null, online: null });
+
+  useEffect(() => {
+    const invite =
+      (discordUrl || "").match(/discord\.gg\/([\w-]+)/)?.[1] ||
+      (discordUrl || "").match(/discord(?:\.[a-z]+)?\.(?:gg|com)\/invite\/([\w-]+)/)?.[1] ||
+      "heronika";
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch(`${BASE}/api/discord-stats?invite=${encodeURIComponent(invite)}`);
+        const d = await res.json();
+        if (!alive) return;
+        setLive({ members: typeof d.members === "number" ? d.members : null, online: typeof d.online === "number" ? d.online : null });
+      } catch {
+      }
+    };
+    load();
+    const t = setInterval(load, 30000);
+    return () => { alive = false; clearInterval(t); };
+  }, [discordUrl]);
+
+  const liveOnline = live.online != null ? live.online : live.members;
 
   return (
     <section className="py-32 relative overflow-hidden bg-background">
@@ -49,7 +74,11 @@ export function Discord() {
                 <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
               </span>
               <span className="text-xl font-display font-bold text-white tracking-wide">
-                {inView ? <CountUp end={100} duration={2} separator="," /> : "100"}+ Members Online
+                {liveOnline != null ? (
+                  <>{inView ? <CountUp end={liveOnline} duration={2} separator="," /> : liveOnline.toLocaleString()}{live.online != null ? " Online" : " Members"}</>
+                ) : (
+                  <>Join The Community</>
+                )}
               </span>
             </div>
 
