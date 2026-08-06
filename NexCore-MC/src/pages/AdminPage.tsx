@@ -659,19 +659,16 @@ export default function AdminPage() {
   const [staffList, setStaffList] = useState<AdminUser[]>([]);
   const [staffLoading, setStaffLoading] = useState(false);
   const [showAddStaff, setShowAddStaff] = useState(false);
-  const [staffForm, setStaffForm] = useState({ username: "", password: "", role: "staff", roleStartColor: "", roleEndColor: "" });
+  const [staffForm, setStaffForm] = useState({ username: "", password: "", role: "staff" });
   const [staffError, setStaffError] = useState("");
   const [staffSuccess, setStaffSuccess] = useState("");
   const [editingStaff, setEditingStaff] = useState<AdminUser | null>(null);
   const [staffEditRole, setStaffEditRole] = useState("");
   const [staffEditUsername, setStaffEditUsername] = useState("");
   const [staffEditAvatarUrl, setStaffEditAvatarUrl] = useState("");
-  const [staffEditStartColor, setStaffEditStartColor] = useState("");
-  const [staffEditEndColor, setStaffEditEndColor] = useState("");
   const [deleteStaffConfirm, setDeleteStaffConfirm] = useState<number | null>(null);
   const [roleColors, setRoleColors] = useState<Record<string, { start: string; end: string }>>({});
   const [roleColorsDraft, setRoleColorsDraft] = useState<Record<string, { start: string; end: string }>>({});
-  const [showRoleColors, setShowRoleColors] = useState(false);
   const [roleColorsSaving, setRoleColorsSaving] = useState(false);
 
   /* Settings */
@@ -870,7 +867,11 @@ export default function AdminPage() {
       const r = await fetch(`${BASE}/api/admin/users`, { headers: { Authorization: `Bearer ${token}` } });
       if (r.ok) setStaffList(await r.json());
       const rc = await fetch(`${BASE}/api/admin/role-colors`, { headers: { Authorization: `Bearer ${token}` } });
-      if (rc.ok) setRoleColors(await rc.json());
+      if (rc.ok) {
+        const data = await rc.json();
+        setRoleColors(data);
+        setRoleColorsDraft(JSON.parse(JSON.stringify(data)));
+      }
     } finally { setStaffLoading(false); }
   }, [token]);
 
@@ -1189,20 +1190,20 @@ export default function AdminPage() {
       const d = await r.json();
       if (!r.ok) { setStaffError(d.error || "Failed"); return; }
       setStaffSuccess(`Account "${staffForm.username}" created!`);
-      setStaffForm({ username: "", password: "", role: "staff", roleStartColor: "", roleEndColor: "" });
+      setStaffForm({ username: "", password: "", role: "staff" });
       fetchStaff();
     } catch { setStaffError("Network error"); }
   };
 
-  const updateStaff = async (id: number, role: string, username: string, avatarUrl: string, startColor: string, endColor: string) => {
+  const updateStaff = async (id: number, role: string, username: string, avatarUrl: string) => {
     const r = await fetch(`${BASE}/api/admin/users/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ role, username: username.trim() || undefined, avatarUrl: avatarUrl.trim() || null, roleStartColor: startColor || null, roleEndColor: endColor || null }),
+      body: JSON.stringify({ role, username: username.trim() || undefined, avatarUrl: avatarUrl.trim() || null }),
     });
     if (r.ok) {
       const updated = await r.json();
-      setStaffList(prev => prev.map(s => s.id === id ? { ...s, role: updated.role, username: updated.username, avatarUrl: updated.avatarUrl, roleStartColor: updated.roleStartColor, roleEndColor: updated.roleEndColor } : s));
+      setStaffList(prev => prev.map(s => s.id === id ? { ...s, role: updated.role, username: updated.username, avatarUrl: updated.avatarUrl } : s));
       setEditingStaff(null);
     }
   };
@@ -1220,7 +1221,7 @@ export default function AdminPage() {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify(roleColorsDraft),
       });
-      if (r.ok) { setRoleColors(roleColorsDraft); setShowRoleColors(false); }
+      if (r.ok) { setRoleColors(roleColorsDraft); }
     } finally { setRoleColorsSaving(false); }
   };
 
@@ -1229,8 +1230,6 @@ export default function AdminPage() {
     if (rc?.start && rc?.end) return { start: rc.start, end: rc.end };
     return gradientFor(role, start, end);
   };
-
-  const roleColorFor = (role: string) => roleColors[role] ?? roleColors[role.toLowerCase()] ?? ROLE_GRADIENTS[role.toLowerCase()] ?? ROLE_GRADIENTS[role] ?? DEFAULT_GRADIENT;
 
   /* ── Settings ────────────────────────────────────────────── */
   const changePassword = async (e: React.FormEvent) => {
@@ -2771,10 +2770,6 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   <p className="text-muted-foreground text-sm font-sans">{staffList.length} team members</p>
                 </div>
                 <div className="flex items-center gap-3">
-                  <button onClick={() => { setRoleColorsDraft(JSON.parse(JSON.stringify(roleColors))); setShowRoleColors(true); }}
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white hover:border-primary/40 transition-all">
-                    <Palette className="w-4 h-4" /> Role Colors
-                  </button>
                   <button onClick={() => setShowAddStaff(v => !v)}
                     className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white shadow-[0_0_15px_hsl(var(--primary)_/_0.3)] hover:scale-105 transition-all">
                     <Plus className="w-4 h-4" /> Add Member
@@ -2796,7 +2791,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         <input type="password" placeholder="Password" required value={staffForm.password}
                           onChange={e => setStaffForm(f => ({ ...f, password: e.target.value }))}
                           className="bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
-                        <select value={staffForm.role} onChange={e => { const d = roleColorFor(e.target.value); setStaffForm(f => ({ ...f, role: e.target.value, roleStartColor: d.start, roleEndColor: d.end })); }}
+                        <select value={staffForm.role} onChange={e => setStaffForm(f => ({ ...f, role: e.target.value }))}
                           className="bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
                           {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
                         </select>
@@ -2804,12 +2799,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           Create
                         </button>
                       </div>
-                      <div className="mt-4 max-w-md">
-                        <p className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Role badge colors <span className="normal-case font-sans">(auto-filled from Role Colors — saved per member, role colors win)</span></p>
-                        <GradientPicker start={staffForm.roleStartColor || roleColorFor(staffForm.role).start} end={staffForm.roleEndColor || roleColorFor(staffForm.role).end}
-                          onStart={c => setStaffForm(f => ({ ...f, roleStartColor: c }))}
-                          onEnd={c => setStaffForm(f => ({ ...f, roleEndColor: c }))} />
-                      </div>
+                      <p className="mt-3 text-xs font-sans text-muted-foreground">Badge colors are locked to the role — change them in <button type="button" onClick={() => setActiveTab("settings")} className="text-primary underline hover:text-white">Settings → Role Badge Colors</button>.</p>
                       {staffError && <p className="text-red-400 text-sm font-sans mt-3">{staffError}</p>}
                       {staffSuccess && <p className="text-green-400 text-sm font-sans mt-3">✓ {staffSuccess}</p>}
                     </form>
@@ -2863,17 +2853,12 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                               )}
                             </div>
                             <div className="flex items-center gap-2">
-                              <select value={staffEditRole} onChange={e => { const d = roleColorFor(e.target.value); setStaffEditRole(e.target.value); setStaffEditStartColor(d.start); setStaffEditEndColor(d.end); }}
+                              <select value={staffEditRole} onChange={e => setStaffEditRole(e.target.value)}
                                 className="bg-background border border-border/50 rounded-lg px-3 py-1.5 text-white text-xs font-sans focus:outline-none flex-1">
                                 {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
                               </select>
-                              <button onClick={() => updateStaff(s.id, staffEditRole, staffEditUsername, staffEditAvatarUrl, staffEditStartColor, staffEditEndColor)} className="p-1.5 rounded-lg text-green-400 hover:bg-green-400/10"><Check className="w-4 h-4" /></button>
+                              <button onClick={() => updateStaff(s.id, staffEditRole, staffEditUsername, staffEditAvatarUrl)} className="p-1.5 rounded-lg text-green-400 hover:bg-green-400/10"><Check className="w-4 h-4" /></button>
                               <button onClick={() => setEditingStaff(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5"><X className="w-4 h-4" /></button>
-                            </div>
-                            <div className="w-64">
-                              <GradientPicker start={staffEditStartColor || roleColorFor(staffEditRole).start} end={staffEditEndColor || roleColorFor(staffEditRole).end}
-                                onStart={setStaffEditStartColor}
-                                onEnd={setStaffEditEndColor} />
                             </div>
                           </div>
                         ) : (
@@ -2881,7 +2866,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         )}
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <button onClick={() => { setEditingStaff(s); setStaffEditRole(s.role); setStaffEditUsername(s.username); setStaffEditAvatarUrl(s.avatarUrl ?? ""); setStaffEditStartColor(s.roleStartColor ?? ""); setStaffEditEndColor(s.roleEndColor ?? ""); }}
+                        <button onClick={() => { setEditingStaff(s); setStaffEditRole(s.role); setStaffEditUsername(s.username); setStaffEditAvatarUrl(s.avatarUrl ?? ""); }}
                           className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors">
                           <Edit2 className="w-4 h-4" />
                         </button>
@@ -2920,7 +2905,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
 
           {/* ── Settings ──────────────────────────────────── */}
           {activeTab === "settings" && (
-            <div className="max-w-md">
+            <div className="max-w-3xl">
               <div className="mb-6">
                 <h1 className="font-display font-black text-white text-2xl uppercase">Settings</h1>
                 <p className="text-muted-foreground text-sm font-sans">Manage your account</p>
@@ -2956,6 +2941,52 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     })}
                   </div>
                   {colorSuccess && <p className="text-green-400 text-sm font-sans mt-3">✓ {colorSuccess}</p>}
+                </div>
+              )}
+
+              {/* Role Badge Colors (owner only) */}
+              {isOwner && (
+                <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
+                  <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-1 flex items-center gap-2">
+                    <Shield className="w-4 h-4 text-primary" /> Role Badge Colors
+                  </h3>
+                  <p className="text-muted-foreground text-xs font-sans mb-4">
+                    Set each role's badge colors once — every member with that role shows these colors, everywhere.
+                    Paste a Discord color code (hex like <span className="font-mono">#5865f2</span> or the number Discord shows) and it just works.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {ROLES.map(role => {
+                      const c = roleColorsDraft[role] ?? roleColorsDraft[role.toLowerCase()] ?? ROLE_GRADIENTS[role] ?? ROLE_GRADIENTS[role.toLowerCase()] ?? DEFAULT_GRADIENT;
+                      return (
+                        <div key={role} className="bg-background/60 border border-border/40 rounded-xl p-4">
+                          <div className="flex items-center justify-between gap-2 mb-2.5">
+                            <span className="px-2.5 py-1 rounded-full text-xs font-heading font-bold text-white"
+                              style={{ background: `linear-gradient(135deg, ${c.start}, ${c.end})` }}>
+                              {role}
+                            </span>
+                            <span className="text-[10px] font-mono text-muted-foreground/70">{c.start} → {c.end}</span>
+                          </div>
+                          <GradientPicker
+                            start={c.start}
+                            end={c.end}
+                            onStart={v => setRoleColorsDraft(d => ({ ...d, [role]: { ...(d[role] ?? c), start: v } }))}
+                            onEnd={v => setRoleColorsDraft(d => ({ ...d, [role]: { ...(d[role] ?? c), end: v } }))}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="flex items-center justify-between gap-3 mt-4">
+                    {roleColorsSaving ? (
+                      <p className="text-xs font-sans text-muted-foreground flex items-center gap-2"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving...</p>
+                    ) : (
+                      <p className="text-xs font-sans text-muted-foreground">Saved colors apply to all members with the role automatically.</p>
+                    )}
+                    <button onClick={saveRoleColors} disabled={roleColorsSaving}
+                      className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all disabled:opacity-60">
+                      <Save className="w-4 h-4" /> Save Role Colors
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -4179,60 +4210,6 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             onClose={() => setSelectedDeveloperApp(null)}
             onSave={() => updateDeveloperApp(selectedDeveloperApp.id, developerAppStatus, developerAppNotes)}
           />
-        )}
-      </AnimatePresence>
-
-      {/* Role Colors Modal */}
-      <AnimatePresence>
-        {showRoleColors && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
-            onClick={e => e.target === e.currentTarget && setShowRoleColors(false)}>
-            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
-              className="w-full max-w-2xl bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
-              <div className="h-1 bg-gradient-to-r from-primary to-accent" />
-              <div className="p-6 space-y-5">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-display font-bold text-white uppercase">Role Colors</h2>
-                  <button onClick={() => setShowRoleColors(false)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
-                </div>
-                <p className="text-sm font-sans text-muted-foreground -mt-3">
-                  Set each role's badge colors once — every member with that role updates automatically. Paste Discord color codes directly.
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[60vh] overflow-y-auto pr-1">
-                  {ROLES.map(role => {
-                    const c = roleColorsDraft[role] ?? roleColorsDraft[role.toLowerCase()] ?? ROLE_GRADIENTS[role] ?? ROLE_GRADIENTS[role.toLowerCase()] ?? DEFAULT_GRADIENT;
-                    return (
-                      <div key={role} className="bg-background/60 border border-border/40 rounded-xl p-4">
-                        <div className="flex items-center gap-2 mb-2.5">
-                          <span className="px-2.5 py-1 rounded-full text-xs font-heading font-bold text-white"
-                            style={{ background: `linear-gradient(135deg, ${c.start}, ${c.end})` }}>
-                            {role}
-                          </span>
-                          <span className="text-[10px] font-mono text-muted-foreground/70">{c.start} → {c.end}</span>
-                        </div>
-                        <GradientPicker
-                          start={c.start}
-                          end={c.end}
-                          onStart={v => setRoleColorsDraft(d => ({ ...d, [role]: { ...(d[role] ?? c), start: v } }))}
-                          onEnd={v => setRoleColorsDraft(d => ({ ...d, [role]: { ...(d[role] ?? c), end: v } }))}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-                <div className="flex gap-3">
-                  <button onClick={() => setShowRoleColors(false)}
-                    className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-colors">Cancel</button>
-                  <button onClick={saveRoleColors} disabled={roleColorsSaving}
-                    className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
-                    {roleColorsSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                    Save Role Colors
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
         )}
       </AnimatePresence>
 
