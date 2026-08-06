@@ -328,31 +328,43 @@ route("POST", ["admin", "change-password"], async (ctx) => {
 
 // ── players ───────────────────────────────────────────────────────────────
 route("POST", ["players", "send-code"], async (ctx) => {
-  const { email, username, turnstile } = ctx.body as any || {};
-  const em = String(email || "").trim().toLowerCase();
-  if (!em) return error("Email is required", 400);
-  if (!EMAIL_RE.test(em)) return error("Please enter a valid email address", 400);
+  const { email, username, turnstile, mode } = ctx.body as any || {};
+  let em = String(email || "").trim().toLowerCase();
+
+  if (mode === "reset") {
+    const payload = await requirePlayer(ctx);
+    if (payload instanceof Response) return payload;
+    const [row] = await ctx.db.select().from(schema.playersTable).where(eq(schema.playersTable.id, payload.id)).limit(1);
+    if (!row) return error("Account not found", 404);
+    if (!em) em = String(row.email || "").trim().toLowerCase();
+    if (!em) return error("Your account has no email yet. Add one in your Profile first.", 400);
+    if (!EMAIL_RE.test(em)) return error("Please enter a valid email address", 400);
+    if (String(row.email || "").trim().toLowerCase() !== em) return error("This email is not attached to your account", 400);
+  } else {
+    if (!em) return error("Email is required", 400);
+    if (!EMAIL_RE.test(em)) return error("Please enter a valid email address", 400);
+
+    const uname = String(username || "").trim();
+    if (uname) {
+      if (uname.length < 3 || uname.length > 50) return error("Username must be 3–50 characters", 400);
+      const [taken] = await ctx.db
+        .select({ id: schema.playersTable.id })
+        .from(schema.playersTable)
+        .where(sql`lower(username) = ${uname.toLowerCase()}`)
+        .limit(1);
+      if (taken) return error("This username is already taken. Try another one.", 409);
+    }
+
+    const [existingEmail] = await ctx.db
+      .select({ id: schema.playersTable.id })
+      .from(schema.playersTable)
+      .where(sql`lower(email) = ${em}`)
+      .limit(1);
+    if (existingEmail) return error("An account with this email already exists. Sign in instead.", 409);
+  }
 
   const ok = await verifyTurnstile(turnstile, ctx.env);
   if (!ok) return error("Bot verification failed. Please try again.", 403);
-
-  const uname = String(username || "").trim();
-  if (uname) {
-    if (uname.length < 3 || uname.length > 50) return error("Username must be 3–50 characters", 400);
-    const [taken] = await ctx.db
-      .select({ id: schema.playersTable.id })
-      .from(schema.playersTable)
-      .where(sql`lower(username) = ${uname.toLowerCase()}`)
-      .limit(1);
-    if (taken) return error("This username is already taken. Try another one.", 409);
-  }
-
-  const [existingEmail] = await ctx.db
-    .select({ id: schema.playersTable.id })
-    .from(schema.playersTable)
-    .where(sql`lower(email) = ${em}`)
-    .limit(1);
-  if (existingEmail) return error("An account with this email already exists. Sign in instead.", 409);
 
   const recent = await ctx.db
     .select({ id: schema.emailCodesTable.id, createdAt: schema.emailCodesTable.createdAt })
@@ -423,7 +435,7 @@ route("POST", ["players", "register"], async (ctx) => {
       getSecret(ctx.env),
       2592000,
     );
-    return json({ token, username: created.username, minecraftUsername: created.minecraftUsername, role: created.role ?? "player" }, 201);
+    return json({ token, username: created.username, minecraftUsername: created.minecraftUsername, email: created.email ?? null, role: created.role ?? "player" }, 201);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.toLowerCase().includes("unique")) return error("Username already taken", 409);
@@ -451,13 +463,126 @@ route("POST", ["players", "login"], async (ctx) => {
     getSecret(ctx.env),
     2592000,
   );
-  return json({ token, username: player.username, minecraftUsername: player.minecraftUsername, role });
+  return json({ token, username: player.username, minecraftUsername: player.minecraftUsername, email: player.email ?? null, role });
 });
 
 route("GET", ["players", "me"], async (ctx) => {
-  const player = await requirePlayer(ctx);
-  if (player instanceof Response) return player;
-  return json({ id: player.id, username: player.username, minecraftUsername: player.minecraftUsername, role: player.role });
+  const payload = await requirePlayer(ctx);
+  if (payload instanceof Response) return payload;
+  const [row] = await ctx.db.select().from(schema.playersTable).where(eq(schema.playersTable.id, payload.id)).limit(1);
+  if (!row) return error("Account not found", 404);
+  return json({ id: row.id, username: row.username, minecraftUsername: row.minecraftUsername, email: row.email, role: row.role });
+});
+
+route("PATCH", ["players", "me"], async (ctx) => {
+  const payload = await requirePlayer(ctx);
+  if (payload instanceof Response) return payload;
+  const { username, minecraftUsername, email } = ctx.body as any || {};
+  const [row] = await ctx.db.select().from(schema.playersTable).where(eq(schema.playersTable.id, payload.id)).limit(1);
+  if (!row) return error("Account not found", 404);
+
+  const update: Record<string, string> = {};
+
+  if (username !== undefined) {
+    const uname = String(username).trim();
+    if (uname.length < 3 || uname.length > 50) return error("Username must be 3–50 characters", 400);
+    if (uname.toLowerCase() !== row.username.toLowerCase()) {
+      const [taken] = await ctx.db
+        .select({ id: schema.playersTable.id })
+        .from(schema.playersTable)
+        .where(sql`lower(username) = ${uname.toLowerCase()}`)
+        .limit(1);
+      if (taken) return error("This username is already taken.", 409);
+    }
+    update.username = uname;
+  }
+
+  if (minecraftUsername !== undefined) {
+    const mc = String(minecraftUsername).trim();
+    if (!mc || mc.length > 50) return error("Minecraft username is required", 400);
+    update.minecraftUsername = mc;
+  }
+
+  if (email !== undefined) {
+    const em = String(email).trim().toLowerCase();
+    if (!em) return error("Email is required", 400);
+    if (!EMAIL_RE.test(em)) return error("Please enter a valid email address", 400);
+    if (em !== String(row.email || "").toLowerCase()) {
+      const [taken] = await ctx.db
+        .select({ id: schema.playersTable.id })
+        .from(schema.playersTable)
+        .where(sql`lower(email) = ${em}`)
+        .limit(1);
+      if (taken) return error("This email is already used by another account.", 409);
+      const codeInput = String(ctx.body?.code || "").trim();
+      if (!codeInput) return error("A verification code is required to change your email.", 400);
+      const [verification] = await ctx.db
+        .select()
+        .from(schema.emailCodesTable)
+        .where(and(sql`lower(email) = ${em}`, eq(schema.emailCodesTable.used, false)))
+        .orderBy(desc(schema.emailCodesTable.createdAt))
+        .limit(1);
+      if (!verification) return error("No verification code found for this email. Request a new one.", 400);
+      if (verification.expiresAt < Date.now()) return error("Verification code expired. Request a new one.", 400);
+      if (verification.code !== codeInput) return error("Invalid verification code.", 400);
+      await ctx.db.update(schema.emailCodesTable).set({ used: true }).where(eq(schema.emailCodesTable.id, verification.id));
+    }
+    update.email = em;
+  }
+
+  if (Object.keys(update).length === 0) return error("Nothing to update", 400);
+
+  await ctx.db.update(schema.playersTable).set(update).where(eq(schema.playersTable.id, row.id));
+  const fresh = { ...row, ...update };
+  const token = await signToken(
+    { id: fresh.id, username: fresh.username, minecraftUsername: fresh.minecraftUsername, role: fresh.role ?? "player", type: "player" },
+    getSecret(ctx.env),
+    2592000,
+  );
+  return json({ token, username: fresh.username, minecraftUsername: fresh.minecraftUsername, email: fresh.email ?? null, role: fresh.role ?? "player" });
+});
+
+route("POST", ["players", "change-password"], async (ctx) => {
+  const payload = await requirePlayer(ctx);
+  if (payload instanceof Response) return payload;
+  const { via, currentPassword, email, code, newPassword } = ctx.body as any || {};
+  const pw = String(newPassword || "");
+  if (pw.length < 6) return error("New password must be at least 6 characters", 400);
+
+  const [row] = await ctx.db.select().from(schema.playersTable).where(eq(schema.playersTable.id, payload.id)).limit(1);
+  if (!row) return error("Account not found", 404);
+
+  if (via === "code") {
+    const em = String(email || row.email || "").trim().toLowerCase();
+    if (!em) return error("Add an email to your account first", 400);
+    if (String(row.email || "").trim().toLowerCase() !== em) return error("This email is not attached to your account", 400);
+    if (!code) return error("Verification code is required", 400);
+    const [verification] = await ctx.db
+      .select()
+      .from(schema.emailCodesTable)
+      .where(and(sql`lower(email) = ${em}`, eq(schema.emailCodesTable.used, false)))
+      .orderBy(desc(schema.emailCodesTable.createdAt))
+      .limit(1);
+    if (!verification) return error("No verification code found for this email. Request a new one.", 400);
+    if (verification.expiresAt < Date.now()) return error("Verification code expired. Request a new one.", 400);
+    if (verification.code !== String(code).trim()) return error("Invalid verification code.", 400);
+    await ctx.db.update(schema.emailCodesTable).set({ used: true }).where(eq(schema.emailCodesTable.id, verification.id));
+  } else {
+    if (!currentPassword) return error("Current password is required", 400);
+    const valid = await verifyPassword(String(currentPassword), row.passwordHash);
+    if (!valid) return error("Current password is incorrect", 401);
+  }
+
+  const hash = await hashPassword(pw);
+  await ctx.db.update(schema.playersTable).set({ passwordHash: hash }).where(eq(schema.playersTable.id, row.id));
+  return json({ ok: true });
+});
+
+route("DELETE", ["players", "me"], async (ctx) => {
+  const payload = await requirePlayer(ctx);
+  if (payload instanceof Response) return payload;
+  await ctx.db.delete(schema.playersTable).where(eq(schema.playersTable.id, payload.id));
+  return json({ ok: true });
 });
 
 route("POST", ["players", "claim-admin"], async (ctx) => {

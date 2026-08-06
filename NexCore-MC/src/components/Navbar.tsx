@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 import { Link, useLocation } from "wouter";
-import { Menu, X, LogIn, LogOut, Package, ShieldCheck, ChevronDown, ShoppingCart } from "lucide-react";
+import { Menu, X, LogIn, LogOut, Package, ShieldCheck, ChevronDown, ShoppingCart, UserRound } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
 import { useServerSettings } from "@/contexts/ServerSettingsContext";
@@ -226,6 +226,13 @@ export function Navbar() {
                             <div className="text-muted-foreground text-xs font-sans truncate">⛏ {player.minecraftUsername}</div>
                           </div>
                         </div>
+                        <Link
+                          href="/profile"
+                          onClick={() => setUserMenuOpen(false)}
+                          className="w-full flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground hover:text-white hover:bg-white/5 transition-colors font-sans"
+                        >
+                          <UserRound className="w-4 h-4" /> Profile
+                        </Link>
                         <button
                           onClick={() => { setShowOrders(true); setUserMenuOpen(false); }}
                           className="w-full flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground hover:text-white hover:bg-white/5 transition-colors font-sans"
@@ -365,6 +372,13 @@ export function Navbar() {
                         <div className="text-muted-foreground text-sm font-sans">⛏ {player.minecraftUsername}</div>
                       </div>
                     </div>
+                    <Link
+                      href="/profile"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="w-full flex items-center gap-2 px-4 py-3 rounded-xl border border-white/10 text-sm text-muted-foreground hover:text-white font-sans transition-colors"
+                    >
+                      <UserRound className="w-4 h-4" /> Profile
+                    </Link>
                     <button
                       onClick={() => { setShowOrders(true); setMobileMenuOpen(false); }}
                       className="w-full flex items-center gap-2 px-4 py-3 rounded-xl border border-white/10 text-sm text-muted-foreground hover:text-white font-sans transition-colors"

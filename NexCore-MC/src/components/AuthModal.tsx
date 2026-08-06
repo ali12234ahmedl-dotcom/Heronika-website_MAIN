@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, LogIn, UserPlus, Eye, EyeOff, Loader2, User, Shield, MailCheck, ArrowLeft, RotateCcw } from "lucide-react";
 import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
@@ -18,13 +18,14 @@ interface AuthFields {
   email: string;
 }
 
-function CodeStep({ code, setCode, email, onBack, onResend, isLoading }: {
+function CodeStep({ code, setCode, email, onBack, onResend, isLoading, resendIn }: {
   code: string;
   setCode: (v: string) => void;
   email: string;
   onBack: () => void;
   onResend: () => void;
   isLoading: boolean;
+  resendIn: number;
 }) {
   return (
     <div>
@@ -61,10 +62,10 @@ function CodeStep({ code, setCode, email, onBack, onResend, isLoading }: {
         <button
           type="button"
           onClick={onResend}
-          disabled={isLoading}
-          className="inline-flex items-center gap-1.5 text-xs text-primary hover:text-primary/80 transition-colors font-heading uppercase tracking-wider disabled:opacity-50"
+          disabled={isLoading || resendIn > 0}
+          className="inline-flex items-center gap-1.5 text-xs text-primary hover:text-primary/80 transition-colors font-heading uppercase tracking-wider disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          <RotateCcw className="w-3.5 h-3.5" /> Resend Code
+          <RotateCcw className="w-3.5 h-3.5" /> {resendIn > 0 ? `Resend in ${resendIn}s` : "Resend Code"}
         </button>
       </div>
     </div>
@@ -172,7 +173,14 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
   const [code, setCode] = useState("");
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileTick, setTurnstileTick] = useState(0);
+  const [resendIn, setResendIn] = useState(0);
   const { login, register, sendRegisterCode, isLoading } = usePlayerAuth();
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setInterval(() => setResendIn((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(t);
+  }, [resendIn]);
 
   const [form, setForm] = useState({
     username: "", password: "", minecraftUsername: "", email: "",
@@ -200,6 +208,7 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
         if (!form.email.trim()) throw new Error("Email is required to register.");
         if (TURNSTILE_SITE_KEY && !turnstileToken) throw new Error("Please complete the security check.");
         await sendRegisterCode(form.email.trim(), form.username, turnstileToken ?? undefined);
+        setResendIn(45);
         setStep("code");
         setError("");
       }
@@ -222,9 +231,11 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
   };
 
   const handleResend = async () => {
+    if (resendIn > 0) return;
     setError("");
     try {
       await sendRegisterCode(form.email.trim());
+      setResendIn(45);
       setError("");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Something went wrong");
@@ -312,6 +323,7 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
                   onBack={() => { setStep("form"); setError(""); }}
                   onResend={handleResend}
                   isLoading={isLoading}
+                  resendIn={resendIn}
                 />
               ) : (
                 <>

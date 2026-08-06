@@ -4,6 +4,7 @@ interface PlayerUser {
   id?: number;
   username: string;
   minecraftUsername: string;
+  email?: string | null;
   role: string;
   token: string;
 }
@@ -13,6 +14,11 @@ interface PlayerAuthContextType {
   login: (usernameOrEmail: string, password: string, turnstile?: string) => Promise<void>;
   register: (username: string, password: string, minecraftUsername: string, email: string, code: string) => Promise<void>;
   sendRegisterCode: (email: string, username?: string, turnstile?: string) => Promise<void>;
+  refreshProfile: () => Promise<void>;
+  updateProfile: (data: { username?: string; minecraftUsername?: string; email?: string; code?: string }) => Promise<void>;
+  changePassword: (args: { via: "current" | "code"; currentPassword?: string; email?: string; code?: string; newPassword: string }) => Promise<void>;
+  sendAccountCode: (turnstile?: string) => Promise<void>;
+  deleteAccount: () => Promise<void>;
   logout: () => void;
   isLoading: boolean;
 }
@@ -47,6 +53,12 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
   });
   const [isLoading, setIsLoading] = useState(false);
 
+  const persist = (user: PlayerUser) => {
+    setPlayer(user);
+    localStorage.setItem("server_player", JSON.stringify(user));
+    return user;
+  };
+
   const login = useCallback(async (usernameOrEmail: string, password: string, turnstile?: string) => {
     setIsLoading(true);
     try {
@@ -57,15 +69,14 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Login failed");
-      const user: PlayerUser = {
+      persist({
         username: data.username,
         minecraftUsername: data.minecraftUsername,
+        email: data.email ?? null,
         role: data.role ?? "player",
         token: data.token,
-      };
-      setPlayer(user);
-      localStorage.setItem("server_player", JSON.stringify(user));
-      await maybeClaimAdminToken(data.token, user.role);
+      });
+      await maybeClaimAdminToken(data.token, data.role ?? "player");
     } finally {
       setIsLoading(false);
     }
@@ -81,15 +92,14 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Registration failed");
-      const user: PlayerUser = {
+      persist({
         username: data.username,
         minecraftUsername: data.minecraftUsername,
+        email: data.email ?? null,
         role: data.role ?? "player",
         token: data.token,
-      };
-      setPlayer(user);
-      localStorage.setItem("server_player", JSON.stringify(user));
-      await maybeClaimAdminToken(data.token, user.role);
+      });
+      await maybeClaimAdminToken(data.token, data.role ?? "player");
     } finally {
       setIsLoading(false);
     }
@@ -110,6 +120,84 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const refreshProfile = useCallback(async () => {
+    if (!player?.token) return;
+    const res = await fetch(`${BASE}/api/players/me`, {
+      headers: { Authorization: `Bearer ${player.token}` },
+    });
+    if (!res.ok) return;
+    const d = await res.json();
+    persist({ ...player, username: d.username, minecraftUsername: d.minecraftUsername, email: d.email ?? null, role: d.role ?? "player" });
+  }, [player]);
+
+  const updateProfile = useCallback(async (data: { username?: string; minecraftUsername?: string; email?: string; code?: string }) => {
+    if (!player?.token) throw new Error("Not signed in");
+    setIsLoading(true);
+    try {
+      const res = await fetch(`${BASE}/api/players/me`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${player.token}` },
+        body: JSON.stringify(data),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "Update failed");
+      persist({ ...player, username: d.username, minecraftUsername: d.minecraftUsername, email: d.email ?? null, role: d.role ?? "player", token: d.token });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [player]);
+
+  const changePassword = useCallback(async (args: { via: "current" | "code"; currentPassword?: string; email?: string; code?: string; newPassword: string }) => {
+    if (!player?.token) throw new Error("Not signed in");
+    setIsLoading(true);
+    try {
+      const res = await fetch(`${BASE}/api/players/change-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${player.token}` },
+        body: JSON.stringify(args),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "Password change failed");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [player]);
+
+  const sendAccountCode = useCallback(async (turnstile?: string) => {
+    if (!player?.token) throw new Error("Not signed in");
+    setIsLoading(true);
+    try {
+      const res = await fetch(`${BASE}/api/players/send-code`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${player.token}` },
+        body: JSON.stringify({ mode: "reset", turnstile }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "Failed to send the code");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [player]);
+
+  const deleteAccount = useCallback(async () => {
+    if (!player?.token) throw new Error("Not signed in");
+    setIsLoading(true);
+    try {
+      const res = await fetch(`${BASE}/api/players/me`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${player.token}` },
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || "Failed to delete account");
+      localStorage.removeItem("server_player");
+      localStorage.removeItem("admin_token");
+      setPlayer(null);
+      window.dispatchEvent(new Event("storage"));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [player]);
+
   const logout = useCallback(() => {
     setPlayer(null);
     localStorage.removeItem("server_player");
@@ -118,7 +206,7 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <PlayerAuthContext.Provider value={{ player, login, register, sendRegisterCode, logout, isLoading }}>
+    <PlayerAuthContext.Provider value={{ player, login, register, sendRegisterCode, refreshProfile, updateProfile, changePassword, sendAccountCode, deleteAccount, logout, isLoading }}>
       {children}
     </PlayerAuthContext.Provider>
   );
