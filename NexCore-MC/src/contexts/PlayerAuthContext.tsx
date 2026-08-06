@@ -70,6 +70,7 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Login failed");
       persist({
+        id: data.id,
         username: data.username,
         minecraftUsername: data.minecraftUsername,
         email: data.email ?? null,
@@ -93,6 +94,7 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Registration failed");
       persist({
+        id: data.id,
         username: data.username,
         minecraftUsername: data.minecraftUsername,
         email: data.email ?? null,
@@ -141,7 +143,7 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "Update failed");
-      persist({ ...player, username: d.username, minecraftUsername: d.minecraftUsername, email: d.email ?? null, role: d.role ?? "player", token: d.token });
+      persist({ ...player, id: d.id ?? player.id, username: d.username, minecraftUsername: d.minecraftUsername, email: d.email ?? null, role: d.role ?? "player", token: d.token });
     } finally {
       setIsLoading(false);
     }

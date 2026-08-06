@@ -92,7 +92,7 @@ function Message({ msg }: { msg: string | null }) {
 }
 
 export function ProfilePage() {
-  const { player, updateProfile, changePassword, sendAccountCode, sendRegisterCode, deleteAccount, logout } = usePlayerAuth();
+  const { player, updateProfile, changePassword, sendAccountCode, sendRegisterCode, deleteAccount, logout, refreshProfile } = usePlayerAuth();
   const [showAuth, setShowAuth] = useState(false);
 
   const [username, setUsername] = useState("");
@@ -122,6 +122,11 @@ export function ProfilePage() {
   const [deleteText, setDeleteText] = useState("");
   const [delMsg, setDelMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    refreshProfile();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!player) return;

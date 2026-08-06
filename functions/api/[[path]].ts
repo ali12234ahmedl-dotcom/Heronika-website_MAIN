@@ -425,6 +425,7 @@ route("POST", ["players", "register"], async (ctx) => {
         username: schema.playersTable.username,
         minecraftUsername: schema.playersTable.minecraftUsername,
         role: schema.playersTable.role,
+        email: schema.playersTable.email,
       });
     await ctx.db
       .update(schema.emailCodesTable)
@@ -435,7 +436,7 @@ route("POST", ["players", "register"], async (ctx) => {
       getSecret(ctx.env),
       2592000,
     );
-    return json({ token, username: created.username, minecraftUsername: created.minecraftUsername, email: created.email ?? null, role: created.role ?? "player" }, 201);
+    return json({ token, id: created.id, username: created.username, minecraftUsername: created.minecraftUsername, email: created.email ?? null, role: created.role ?? "player" }, 201);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.toLowerCase().includes("unique")) return error("Username already taken", 409);
@@ -463,7 +464,7 @@ route("POST", ["players", "login"], async (ctx) => {
     getSecret(ctx.env),
     2592000,
   );
-  return json({ token, username: player.username, minecraftUsername: player.minecraftUsername, email: player.email ?? null, role });
+  return json({ token, id: player.id, username: player.username, minecraftUsername: player.minecraftUsername, email: player.email ?? null, role });
 });
 
 route("GET", ["players", "me"], async (ctx) => {
@@ -539,7 +540,7 @@ route("PATCH", ["players", "me"], async (ctx) => {
     getSecret(ctx.env),
     2592000,
   );
-  return json({ token, username: fresh.username, minecraftUsername: fresh.minecraftUsername, email: fresh.email ?? null, role: fresh.role ?? "player" });
+  return json({ token, id: fresh.id, username: fresh.username, minecraftUsername: fresh.minecraftUsername, email: fresh.email ?? null, role: fresh.role ?? "player" });
 });
 
 route("POST", ["players", "change-password"], async (ctx) => {
@@ -581,7 +582,14 @@ route("POST", ["players", "change-password"], async (ctx) => {
 route("DELETE", ["players", "me"], async (ctx) => {
   const payload = await requirePlayer(ctx);
   if (payload instanceof Response) return payload;
-  await ctx.db.delete(schema.playersTable).where(eq(schema.playersTable.id, payload.id));
+  const [row] = await ctx.db.select().from(schema.playersTable).where(eq(schema.playersTable.id, payload.id)).limit(1);
+  if (!row) return error("Account not found", 404);
+  if (row.email) {
+    await ctx.db.delete(schema.emailCodesTable).where(eq(schema.emailCodesTable.email, row.email));
+  }
+  await ctx.db.delete(schema.ordersTable).where(eq(schema.ordersTable.playerId, row.id));
+  await ctx.db.delete(schema.votesTable).where(eq(schema.votesTable.playerUsername, row.username));
+  await ctx.db.delete(schema.playersTable).where(eq(schema.playersTable.id, row.id));
   return json({ ok: true });
 });
 
