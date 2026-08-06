@@ -131,7 +131,7 @@ export default function TierTestPage() {
     <div className="min-h-screen bg-background text-foreground">
       <Navbar />
 
-      {/* Page Header */}
+      {}
       <section className="relative pt-36 pb-12 overflow-hidden">
         <div className="absolute inset-0 bg-hex-pattern opacity-30 pointer-events-none" />
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-primary/10 blur-[100px] rounded-full pointer-events-none" />
@@ -166,7 +166,7 @@ export default function TierTestPage() {
         </div>
       </section>
 
-      {/* Controls */}
+      {}
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 mb-10">
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} className="flex flex-col md:flex-row gap-4 items-stretch md:items-center justify-between">
           <div className="relative w-full md:w-72">
@@ -214,7 +214,7 @@ export default function TierTestPage() {
 
         {!loading && sorted.length > 0 && (
           <>
-            {/* Top 3 */}
+            {}
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -248,7 +248,7 @@ export default function TierTestPage() {
               </div>
             </motion.div>
 
-            {/* Table */}
+            {}
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
               <div className="flex items-center gap-3 mb-5">
                 <Trophy className="w-5 h-5 text-primary" />
@@ -314,7 +314,7 @@ export default function TierTestPage() {
         )}
       </section>
 
-      {/* Certificate Modal */}
+      {}
       <AnimatePresence>
         {showCert && (
           <motion.div

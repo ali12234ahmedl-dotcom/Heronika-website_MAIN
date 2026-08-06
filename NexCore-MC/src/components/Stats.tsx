@@ -38,7 +38,7 @@ export function Stats() {
           setDiscord({ members: d.members, online: typeof d.online === "number" ? d.online : null });
         }
       } catch {
-        // keep last known numbers
+        
       } finally {
         if (alive) setDiscordLoading(false);
       }
@@ -88,22 +88,22 @@ export function Stats() {
               style={{ background: "#111111", border: "1px solid rgba(255,255,255,0.06)" }}
               whileHover={{ borderColor: "rgba(255,255,255,0.12)", y: -3 }}
             >
-              {/* Top colour accent bar */}
+              {}
               <div className={`h-[3px] w-full ${c.bar}`} />
 
-              {/* Subtle colour wash on hover */}
+              {}
               <div
                 className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
                 style={{ background: `radial-gradient(ellipse at 50% 0%, ${c.glow} 0%, transparent 70%)` }}
               />
 
               <div className="relative p-6 flex flex-col gap-3">
-                {/* Icon */}
+                {}
                 <div className={`${c.icon} w-fit`}>
                   {stat.icon}
                 </div>
 
-                {/* Number */}
+                {}
                 {stat.isLoading ? (
                   <div className="flex items-center gap-1 h-10">
                     {[0, 150, 300].map((d) => (
@@ -123,7 +123,7 @@ export function Stats() {
                   </div>
                 )}
 
-                {/* Label */}
+                {}
                 <p className="text-xs font-heading uppercase tracking-widest text-white/40 flex items-center gap-1.5">
                   {stat.live && (server.online || discord.online != null) && (
                     <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse inline-block" />

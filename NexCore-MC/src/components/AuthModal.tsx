@@ -261,7 +261,7 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
         className="relative z-10 w-full max-w-md bg-[#111] border border-white/10 rounded-2xl overflow-hidden shadow-2xl"
         onClick={e => e.stopPropagation()}
       >
-        {/* Header */}
+        {}
         <div className="relative bg-gradient-to-br from-primary/20 via-transparent to-accent/10 p-6 pb-4">
           <button
             onClick={onClose}
@@ -285,7 +285,7 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
             </div>
           </div>
 
-          {/* Tab switcher */}
+          {}
           <div className="flex gap-1 bg-black/40 rounded-xl p-1">
             {(["login", "register"] as const).map(t => (
               <button
@@ -304,7 +304,7 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
           </div>
         </div>
 
-        {/* Form */}
+        {}
         <form onSubmit={verifying ? handleVerify : handleSubmit} className="p-6 pt-4 space-y-4">
           <AnimatePresence mode="wait">
             <motion.div

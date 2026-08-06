@@ -30,7 +30,7 @@ export function Particles() {
 
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
-      {/* Drifting Orbs */}
+      {}
       <motion.div
         animate={{ x: [0, 50, 0], y: [0, -50, 0] }}
         transition={{ duration: 20, repeat: Infinity, ease: "easeInOut" }}

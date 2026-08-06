@@ -14,7 +14,7 @@ import {
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
-/* ── Types ────────────────────────────────────────────────── */
+
 interface AdminUser { id: number; username: string; role: string; avatarUrl?: string | null; roleStartColor?: string | null; roleEndColor?: string | null; createdAt: string; }
 interface PlayerAccount { id: number; username: string; minecraftUsername: string; email: string | null; suspended: boolean; role: string; createdAt: string; }
 interface Order {
@@ -99,7 +99,7 @@ type GmForm = {
   description: string; features: string[]; colorTheme: string; displayOrder: number;
 };
 
-/* ── Config ───────────────────────────────────────────────── */
+
 const TABS: { id: TabId; label: string; icon: React.ReactNode; ownerOnly?: boolean }[] = [
   { id: "dashboard",     label: "Dashboard",      icon: <BarChart3 className="w-4 h-4" /> },
   { id: "announcements", label: "Announcements",  icon: <Megaphone className="w-4 h-4" /> },
@@ -173,7 +173,7 @@ const typeColors: Record<AnnouncementType, string> = {
   event: "text-purple-400 border-purple-400/40 bg-purple-400/10",
 };
 
-/* ── Role badge gradients (Discord-style start + end colors) ── */
+
 const ROLE_GRADIENTS: Record<string, { start: string; end: string }> = {
   Apex:                { start: "#f59e0b", end: "#ef4444" },
   Administrator:       { start: "#a855f7", end: "#6366f1" },
@@ -226,7 +226,7 @@ function GradientBadge({ role, start, end, className = "" }: { role: string; sta
   );
 }
 
-/* Accepts #RRGGBB, RRGGBB, 3-digit hex, or Discord's decimal color number (e.g. 5793266). Returns normalized #rrggbb or null. */
+
 function parseDiscordColor(raw: string): string | null {
   let s = raw.trim().toLowerCase();
   if (s.startsWith("#")) s = s.slice(1);
@@ -311,7 +311,7 @@ function GradientPicker({ start, end, onStart, onEnd }: {
   );
 }
 
-/* ── Generic team application review modal (Builder / Developer) ── */
+
 function TeamAppReviewModal({ app, status, notes, saving, teamLabel, onStatus, onNotes, onClose, onSave }: {
   app: TeamApp;
   status: string;
@@ -406,7 +406,7 @@ const orderStatusCfg: Record<string, { color: string; icon: React.ReactNode; lab
   cancelled: { icon: <XCircle className="w-3 h-3" />,       color: "text-red-400 bg-red-400/10 border-red-400/30",       label: "Cancelled" },
 };
 
-/* ── Stat Card ─────────────────────────────────────────────── */
+
 function StatCard({ label, value, icon, color, sub }: {
   label: string; value: number | string; icon: React.ReactNode; color: string; sub?: string;
 }) {
@@ -428,7 +428,7 @@ function StatCard({ label, value, icon, color, sub }: {
   );
 }
 
-/* ── Main Component ─────────────────────────────────────────── */
+
 interface TierTestAdmin {
   id: number; ign: string; tester: string; tier: string; photo: string | null; createdAt: number;
 }
@@ -627,7 +627,7 @@ export default function AdminPage() {
     return urlTab || "dashboard";
   });
 
-  /* Announcements */
+  
   const { announcements, loading: annLoading, refetch } = useAnnouncements();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Announcement | null>(null);
@@ -636,13 +636,13 @@ export default function AdminPage() {
   const [saveError, setSaveError] = useState("");
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
 
-  /* Orders */
+  
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [orderFilter, setOrderFilter] = useState<string>("all");
   const [orderNotes, setOrderNotes] = useState<Record<number, string>>({});
 
-  /* Players */
+  
   const [players, setPlayers] = useState<PlayerAccount[]>([]);
   const [playersLoading, setPlayersLoading] = useState(false);
   const [playerSearch, setPlayerSearch] = useState("");
@@ -655,7 +655,7 @@ export default function AdminPage() {
   const [resetPwForm, setResetPwForm] = useState({ newPassword: "", confirm: "" });
   const [playerRoleDraft, setPlayerRoleDraft] = useState("player");
 
-  /* Staff */
+  
   const [staffList, setStaffList] = useState<AdminUser[]>([]);
   const [staffLoading, setStaffLoading] = useState(false);
   const [showAddStaff, setShowAddStaff] = useState(false);
@@ -671,7 +671,7 @@ export default function AdminPage() {
   const [roleColorsDraft, setRoleColorsDraft] = useState<Record<string, { start: string; end: string }>>({});
   const [roleColorsSaving, setRoleColorsSaving] = useState(false);
 
-  /* Settings */
+  
   const [pwForm, setPwForm] = useState({ current: "", newPw: "", confirm: "" });
   const [pwError, setPwError] = useState("");
   const [pwSuccess, setPwSuccess] = useState("");
@@ -681,7 +681,7 @@ export default function AdminPage() {
   const [avatarLoading, setAvatarLoading] = useState(false);
   const [avatarError, setAvatarError] = useState("");
 
-  /* Site Settings */
+  
   const [siteForm, setSiteForm] = useState({
     serverName: "HERONIKA NETWORK", serverIp: "Play.heronika.com", discordUrl: "https://discord.gg/heronika", primaryColor: "265 84% 58%", secondaryColor: "45 97% 54%",
     bannerEnabled: false, bannerText: "", bannerColor: "primary", bannerLink: "",
@@ -689,7 +689,7 @@ export default function AdminPage() {
     faviconUrl: "/images/heronika-favicon.png", logoUrl: "/images/heronika-logo.png", tickerText: "",
   });
 
-  /* Partners */
+  
   const [partnersList, setPartnersList] = useState<Partner[]>([]);
   const [partnersLoading, setPartnersLoading] = useState(false);
   const [partnerFormOpen, setPartnerFormOpen] = useState(false);
@@ -706,7 +706,7 @@ export default function AdminPage() {
   const [partnerAppsOpen, setPartnerAppsOpen] = useState(false);
   const [partnerAppsToggling, setPartnerAppsToggling] = useState(false);
 
-  /* FAQ */
+  
   const [faqList, setFaqList] = useState<FaqItemAdmin[]>([]);
   const [faqLoading, setFaqLoading] = useState(false);
   const [faqFormOpen, setFaqFormOpen] = useState(false);
@@ -716,7 +716,7 @@ export default function AdminPage() {
   const [faqError, setFaqError] = useState("");
   const [faqDeleteConfirm, setFaqDeleteConfirm] = useState<number | null>(null);
 
-  /* Coupons */
+  
   const [couponsList, setCouponsList] = useState<CouponAdmin[]>([]);
   const [couponsLoading, setCouponsLoading] = useState(false);
   const [couponFormOpen, setCouponFormOpen] = useState(false);
@@ -730,11 +730,11 @@ export default function AdminPage() {
   const [siteSuccess, setSiteSuccess] = useState("");
   const [avatarSuccess, setAvatarSuccess] = useState("");
 
-  /* Stats */
+  
   const [stats, setStats] = useState<Stats | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
 
-  /* Store Items */
+  
   const [storeItems, setStoreItems] = useState<StoreItemAdmin[]>([]);
   const [storeLoading, setStoreLoading] = useState(false);
   const [storeFormOpen, setStoreFormOpen] = useState(false);
@@ -744,7 +744,7 @@ export default function AdminPage() {
   const [storeError, setStoreError] = useState("");
   const [storeDeleteConfirm, setStoreDeleteConfirm] = useState<number | null>(null);
 
-  /* Gamemodes */
+  
   const [gamemodesList, setGamemodesList] = useState<GamemodeAdmin[]>([]);
   const [gmsLoading, setGmsLoading] = useState(false);
   const [gmFormOpen, setGmFormOpen] = useState(false);
@@ -754,7 +754,7 @@ export default function AdminPage() {
   const [gmError, setGmError] = useState("");
   const [gmDeleteConfirm, setGmDeleteConfirm] = useState<number | null>(null);
 
-  /* Vote Sites */
+  
   const [voteSitesList, setVoteSitesList] = useState<VoteSiteAdmin[]>([]);
   const [vsLoading, setVsLoading] = useState(false);
   const [vsFormOpen, setVsFormOpen] = useState(false);
@@ -764,7 +764,7 @@ export default function AdminPage() {
   const [vsError, setVsError] = useState("");
   const [vsDeleteConfirm, setVsDeleteConfirm] = useState<number | null>(null);
 
-  /* Staff Applications */
+  
   const [staffApps, setStaffApps] = useState<StaffApp[]>([]);
   const [staffAppsLoading, setStaffAppsLoading] = useState(false);
   const [staffAppsOpen, setStaffAppsOpen] = useState(false);
@@ -774,7 +774,7 @@ export default function AdminPage() {
   const [appStatus, setAppStatus] = useState("pending");
   const [appSaving, setAppSaving] = useState(false);
 
-  /* Builder Applications */
+  
   const [builderApps, setBuilderApps] = useState<TeamApp[]>([]);
   const [builderAppsLoading, setBuilderAppsLoading] = useState(false);
   const [builderAppsOpen, setBuilderAppsOpen] = useState(false);
@@ -784,7 +784,7 @@ export default function AdminPage() {
   const [builderAppStatus, setBuilderAppStatus] = useState("pending");
   const [builderAppSaving, setBuilderAppSaving] = useState(false);
 
-  /* Developer Applications */
+  
   const [developerApps, setDeveloperApps] = useState<TeamApp[]>([]);
   const [developerAppsLoading, setDeveloperAppsLoading] = useState(false);
   const [developerAppsOpen, setDeveloperAppsOpen] = useState(false);
@@ -794,7 +794,7 @@ export default function AdminPage() {
   const [developerAppStatus, setDeveloperAppStatus] = useState("pending");
   const [developerAppSaving, setDeveloperAppSaving] = useState(false);
 
-  /* Rules */
+  
   const [rulesList, setRulesList] = useState<RuleAdmin[]>([]);
   const [rulesLoading, setRulesLoading] = useState(false);
   const [ruleFormOpen, setRuleFormOpen] = useState(false);
@@ -804,7 +804,7 @@ export default function AdminPage() {
   const [ruleError, setRuleError] = useState("");
   const [ruleDeleteConfirm, setRuleDeleteConfirm] = useState<number | null>(null);
 
-  /* Ban Appeals */
+  
   const [banAppeals, setBanAppeals] = useState<BanAppeal[]>([]);
   const [banAppealsLoading, setBanAppealsLoading] = useState(false);
   const [banAppealsOpen, setBanAppealsOpen] = useState(false);
@@ -814,7 +814,7 @@ export default function AdminPage() {
   const [appealStatus, setAppealStatus] = useState("pending");
   const [appealSaving, setAppealSaving] = useState(false);
 
-  /* Form Builder */
+  
   const [formConfig, setFormConfig] = useState<FormConfig | null>(null);
   const [banFormConfig, setBanFormConfig] = useState<FormConfig | null>(null);
   const [partnerFormConfig, setPartnerFormConfig] = useState<FormConfig | null>(null);
@@ -825,14 +825,14 @@ export default function AdminPage() {
   const [formSaving, setFormSaving] = useState(false);
   const [builderTarget, setBuilderTarget] = useState<"staff" | "ban" | "partner" | "builder" | "developer">("staff");
 
-  /* Color Theme */
+  
   const [colorSaving, setColorSaving] = useState(false);
   const [colorSuccess, setColorSuccess] = useState("");
 
   const isOwner = admin?.role === "Apex" || admin?.role === "owner" || admin?.role === "co-owner";
   const { serverName } = useServerSettings();
 
-  /* ── Fetchers ───────────────────────────────────────────── */
+  
   const fetchStats = useCallback(async () => {
     if (!token) return;
     setStatsLoading(true);
@@ -992,7 +992,7 @@ export default function AdminPage() {
     fetchGamemodes();
   };
 
-  /* ── Effects ────────────────────────────────────────────── */
+  
   useEffect(() => {
     if (!token) return;
     fetch(`${BASE}/api/admin/me`, { headers: { Authorization: `Bearer ${token}` } })
@@ -1022,7 +1022,7 @@ export default function AdminPage() {
     if (activeTab === "settings") loadSiteSettings();
   }, [activeTab, token]);
 
-  /* ── Auth ───────────────────────────────────────────────── */
+  
   const login = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginLoading(true);
@@ -1043,7 +1043,7 @@ export default function AdminPage() {
 
   const logout = () => { localStorage.removeItem("admin_token"); setToken(null); setAdmin(null); };
 
-  /* ── Announcements ──────────────────────────────────────── */
+  
   const openCreate = () => { setEditing(null); setForm({ title: "", body: "", type: "update", pinned: false }); setSaveError(""); setShowForm(true); };
   const openEdit = (a: Announcement) => { setEditing(a); setForm({ title: a.title, body: a.body, type: a.type, pinned: a.pinned }); setSaveError(""); setShowForm(true); };
 
@@ -1080,7 +1080,7 @@ export default function AdminPage() {
     refetch();
   };
 
-  /* ── Orders ─────────────────────────────────────────────── */
+  
   const updateOrderStatus = async (id: number, status: string) => {
     const notes = orderNotes[id];
     const r = await fetch(`${BASE}/api/orders/${id}`, {
@@ -1094,7 +1094,7 @@ export default function AdminPage() {
     }
   };
 
-  /* ── Players ─────────────────────────────────────────────── */
+  
   const openPlayerPanel = (p: PlayerAccount) => {
     setSelectedPlayer(p);
     setPlayerAction(null);
@@ -1177,7 +1177,7 @@ export default function AdminPage() {
     setPlayerAction(null);
   };
 
-  /* ── Staff ───────────────────────────────────────────────── */
+  
   const addStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     setStaffError(""); setStaffSuccess("");
@@ -1231,7 +1231,7 @@ export default function AdminPage() {
     return gradientFor(role, start, end);
   };
 
-  /* ── Settings ────────────────────────────────────────────── */
+  
   const changePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPwError(""); setPwSuccess("");
@@ -1275,7 +1275,7 @@ export default function AdminPage() {
           tickerText: d.tickerText ?? "",
         });
       }
-    } catch { /* ignore */ }
+    } catch {  }
   }, []);
 
   const fetchFaqItems = useCallback(async () => {
@@ -1383,7 +1383,7 @@ export default function AdminPage() {
         setColorSuccess("Color theme applied!");
         setTimeout(() => setColorSuccess(""), 3000);
       }
-    } catch { /* ignore */ }
+    } catch {  }
     finally { setColorSaving(false); }
   };
 
@@ -1432,7 +1432,7 @@ export default function AdminPage() {
   };
 
 
-  /* ── Staff Applications ─────────────────────────────────── */
+  
   const fetchStaffApps = useCallback(async () => {
     if (!token) return;
     setStaffAppsLoading(true);
@@ -1474,7 +1474,7 @@ export default function AdminPage() {
     } finally { setAppSaving(false); }
   };
 
-  /* ── Builder / Developer Applications ───────────────────── */
+  
   const fetchBuilderApps = useCallback(async () => {
     if (!token) return;
     setBuilderAppsLoading(true);
@@ -1557,7 +1557,7 @@ export default function AdminPage() {
     } finally { setDeveloperAppSaving(false); }
   };
 
-  /* ── Ban Appeals ─────────────────────────────────────────── */
+  
   const fetchBanAppeals = useCallback(async () => {
     if (!token) return;
     setBanAppealsLoading(true);
@@ -1599,7 +1599,7 @@ export default function AdminPage() {
     } finally { setAppealSaving(false); }
   };
 
-  /* ── Partners ───────────────────────────────────────────── */
+  
   const fetchPartners = useCallback(async () => {
     if (!token) return;
     setPartnersLoading(true);
@@ -1693,7 +1693,7 @@ export default function AdminPage() {
     } finally { setAppealSaving(false); }
   };
 
-  /* ── Form Config ────────────────────────────────────────── */
+  
   const formEndpoint = (target: "staff" | "ban" | "partner" | "builder" | "developer") =>
     target === "ban" ? "ban-appeals"
       : target === "partner" ? "partners/applications"
@@ -1756,7 +1756,7 @@ export default function AdminPage() {
     } finally { setFormSaving(false); }
   };
 
-  /* ── Rules ──────────────────────────────────────────────── */
+  
   const fetchRules = useCallback(async () => {
     if (!token) return;
     setRulesLoading(true);
@@ -1844,7 +1844,7 @@ export default function AdminPage() {
     finally { setAvatarLoading(false); }
   };
 
-  /* ── Login Screen ────────────────────────────────────────── */
+  
   if (!token || !admin) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-4">
@@ -1901,14 +1901,14 @@ export default function AdminPage() {
     );
   }
 
-  /* ── Admin Layout ────────────────────────────────────────── */
+  
   const visibleTabs = TABS.filter(t => !t.ownerOnly || isOwner);
 
   return (
     <div className="min-h-screen bg-background text-foreground flex">
-      {/* Sidebar */}
+      {}
       <aside className="hidden md:flex w-56 flex-col fixed inset-y-0 left-0 bg-[#0c0c0c] border-r border-border/40 z-40">
-        {/* Logo */}
+        {}
         <div className="px-4 py-5 border-b border-border/30">
           <div className="flex items-center gap-2.5">
             <img src={`${import.meta.env.BASE_URL}images/nexcore-logo.webp`} className="w-8 h-8 object-contain" />
@@ -1919,7 +1919,7 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {/* Nav */}
+        {}
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
           {visibleTabs.map(t => (
             <button
@@ -1937,7 +1937,7 @@ export default function AdminPage() {
           ))}
         </nav>
 
-        {/* User */}
+        {}
         <div className="p-3 border-t border-border/30">
           <div className="flex items-center gap-2.5 px-3 py-2 mb-2">
             <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border text-xs text-white" style={{ background: `linear-gradient(135deg, ${roleGradientFor(admin.role, admin.roleStartColor, admin.roleEndColor).start}, ${roleGradientFor(admin.role, admin.roleStartColor, admin.roleEndColor).end})` }}>
@@ -1957,7 +1957,7 @@ export default function AdminPage() {
         </div>
       </aside>
 
-      {/* Mobile header */}
+      {}
       <div className="md:hidden fixed top-0 left-0 right-0 z-50 bg-[#0c0c0c] border-b border-border/40 px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Shield className="w-5 h-5 text-primary" />
@@ -1978,11 +1978,11 @@ export default function AdminPage() {
         </div>
       </div>
 
-      {/* Main content */}
+      {}
       <main className="flex-1 md:ml-56 pt-[60px] md:pt-0">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
 
-          {/* ── Dashboard ─────────────────────────────────── */}
+          {}
           {activeTab === "dashboard" && (
             <div>
               <div className="flex items-center justify-between mb-6">
@@ -2008,7 +2008,7 @@ export default function AdminPage() {
                   </div>
 
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-                    {/* Orders by status */}
+                    {}
                     <div className="bg-card border border-border/40 rounded-2xl p-5">
                       <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
                         <TrendingUp className="w-4 h-4 text-primary" /> Orders by Status
@@ -2042,7 +2042,7 @@ export default function AdminPage() {
                       </div>
                     </div>
 
-                    {/* Recent players */}
+                    {}
                     <div className="bg-card border border-border/40 rounded-2xl p-5">
                       <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
                         <UserCheck className="w-4 h-4 text-sky-400" /> Recent Registrations
@@ -2067,7 +2067,7 @@ export default function AdminPage() {
                     </div>
                   </div>
 
-                  {/* Recent orders */}
+                  {}
                   {stats.recentOrders.length > 0 && (
                     <div className="bg-card border border-border/40 rounded-2xl p-5">
                       <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
@@ -2105,7 +2105,7 @@ export default function AdminPage() {
             </div>
           )}
 
-          {/* ── Announcements ─────────────────────────────── */}
+          {}
           {activeTab === "announcements" && (
             <div>
               <div className="flex items-center justify-between mb-6">
@@ -2172,7 +2172,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Orders ────────────────────────────────────── */}
+          {}
           {activeTab === "orders" && (
             <div>
               <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
@@ -2250,10 +2250,10 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Players ───────────────────────────────────── */}
+          {}
           {activeTab === "players" && (
             <div>
-              {/* Header */}
+              {}
               <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
                 <div>
                   <h1 className="font-display font-black text-white text-2xl uppercase">Players</h1>
@@ -2275,7 +2275,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
               </div>
 
               <div className={`flex gap-4 ${selectedPlayer ? "items-start" : ""}`}>
-                {/* Player list */}
+                {}
                 <div className={`${selectedPlayer ? "hidden md:block md:w-2/5 lg:w-1/3" : "w-full"} bg-card border border-border/40 rounded-2xl overflow-hidden`}>
                   <div className="grid grid-cols-[1fr_auto] gap-2 px-4 py-3 border-b border-border/30 text-xs font-heading uppercase tracking-wider text-muted-foreground">
                     <span>Player</span><span>Status</span>
@@ -2306,7 +2306,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   )}
                 </div>
 
-                {/* Player detail panel */}
+                {}
                 <AnimatePresence>
                   {selectedPlayer && (
                     <motion.div
@@ -2316,7 +2316,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       exit={{ opacity: 0, x: 20 }}
                       className="flex-1 bg-card border border-border/40 rounded-2xl overflow-hidden"
                     >
-                      {/* Panel header */}
+                      {}
                       <div className="flex items-center justify-between px-5 py-4 border-b border-border/30">
                         <div className="flex items-center gap-3">
                           <button onClick={closePlayerPanel} className="md:hidden p-1.5 rounded-lg text-muted-foreground hover:text-white transition-colors">
@@ -2347,7 +2347,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </div>
                       </div>
 
-                      {/* Info */}
+                      {}
                       <div className="px-5 py-4 border-b border-border/20 grid grid-cols-2 gap-3 text-sm">
                         <div>
                           <div className="text-xs text-muted-foreground font-heading uppercase tracking-wider mb-1">Email</div>
@@ -2363,14 +2363,14 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </div>
                       </div>
 
-                      {/* Success message */}
+                      {}
                       {playerActionSuccess && !playerAction && (
                         <div className="mx-5 mt-4 px-4 py-2.5 rounded-xl bg-green-500/10 border border-green-500/30 text-green-400 text-sm font-sans flex items-center gap-2">
                           <Check className="w-4 h-4 shrink-0" /> {playerActionSuccess}
                         </div>
                       )}
 
-                      {/* Action buttons */}
+                      {}
                       {!playerAction && (
                         <div className="p-5 flex flex-col gap-2">
                           <button onClick={() => { setPlayerAction("role"); setPlayerRoleDraft(selectedPlayer.role ?? "player"); setPlayerActionError(""); setPlayerActionSuccess(""); }}
@@ -2401,7 +2401,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </div>
                       )}
 
-                      {/* Manage Role Form */}
+                      {}
                       {playerAction === "role" && (
                         <div className="p-5 flex flex-col gap-3">
                           <div className="flex items-center gap-2 mb-1">
@@ -2439,7 +2439,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </div>
                       )}
 
-                      {/* Edit Info Form */}
+                      {}
                       {playerAction === "edit" && (
                         <form onSubmit={savePlayerEdit} className="p-5 flex flex-col gap-3">
                           <div className="flex items-center gap-2 mb-1">
@@ -2465,7 +2465,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </form>
                       )}
 
-                      {/* Reset Password Form */}
+                      {}
                       {playerAction === "resetpw" && (
                         <form onSubmit={savePlayerResetPw} className="p-5 flex flex-col gap-3">
                           <div className="flex items-center gap-2 mb-1">
@@ -2492,7 +2492,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </form>
                       )}
 
-                      {/* Delete Confirm */}
+                      {}
                       {playerAction === "delete" && (
                         <div className="p-5 flex flex-col gap-3">
                           <div className="flex items-center gap-2 mb-1">
@@ -2526,7 +2526,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── FAQ ───────────────────────────────────────── */}
+          {}
           {activeTab === "faq" && isOwner && (
             <div>
               <div className="flex items-center justify-between mb-6">
@@ -2564,7 +2564,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   ))}
                 </div>
               )}
-              {/* FAQ Form Modal */}
+              {}
               <AnimatePresence>
                 {faqFormOpen && (
                   <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -2611,7 +2611,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   </motion.div>
                 )}
               </AnimatePresence>
-              {/* FAQ Delete Confirm */}
+              {}
               <AnimatePresence>
                 {faqDeleteConfirm !== null && (
                   <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -2632,7 +2632,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Coupons ───────────────────────────────────── */}
+          {}
           {activeTab === "coupons" && isOwner && (
             <div>
               <div className="flex items-center justify-between mb-6">
@@ -2675,7 +2675,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   ))}
                 </div>
               )}
-              {/* Coupon Form Modal */}
+              {}
               <AnimatePresence>
                 {couponFormOpen && (
                   <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -2740,7 +2740,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   </motion.div>
                 )}
               </AnimatePresence>
-              {/* Coupon Delete Confirm */}
+              {}
               <AnimatePresence>
                 {couponDeleteConfirm !== null && (
                   <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -2761,7 +2761,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Staff ─────────────────────────────────────── */}
+          {}
           {activeTab === "staff" && isOwner && (
             <div>
               <div className="flex items-center justify-between mb-6">
@@ -2903,7 +2903,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Settings ──────────────────────────────────── */}
+          {}
           {activeTab === "settings" && (
             <div className="max-w-3xl">
               <div className="mb-6">
@@ -2911,7 +2911,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 <p className="text-muted-foreground text-sm font-sans">Manage your account</p>
               </div>
 
-              {/* Color Theme (owner only) */}
+              {}
               {isOwner && (
                 <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
                   <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-1 flex items-center gap-2">
@@ -2944,7 +2944,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 </div>
               )}
 
-              {/* Role Badge Colors (owner only) */}
+              {}
               {isOwner && (
                 <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
                   <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-1 flex items-center gap-2">

@@ -50,7 +50,7 @@ export default function FaqPage() {
       <Navbar />
       <main className="flex-1 pt-24 pb-20">
         <div className="max-w-4xl mx-auto px-4 sm:px-6">
-          {/* Header */}
+          {}
           <motion.div
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
@@ -67,7 +67,7 @@ export default function FaqPage() {
             </p>
           </motion.div>
 
-          {/* Search */}
+          {}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -84,7 +84,7 @@ export default function FaqPage() {
             />
           </motion.div>
 
-          {/* Category filters */}
+          {}
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -106,7 +106,7 @@ export default function FaqPage() {
             ))}
           </motion.div>
 
-          {/* FAQ List */}
+          {}
           <div className="space-y-3">
             {filtered.length === 0 ? (
               <div className="text-center py-16 text-muted-foreground font-sans">

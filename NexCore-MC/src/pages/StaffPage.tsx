@@ -10,7 +10,7 @@ export default function StaffPage() {
     <div className="min-h-screen bg-background text-foreground">
       <Navbar />
 
-      {/* Page Header */}
+      {}
       <section className="relative pt-32 pb-8 text-center">
         <div className="absolute inset-0 bg-gradient-to-b from-primary/5 to-transparent pointer-events-none" />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

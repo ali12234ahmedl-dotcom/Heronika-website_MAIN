@@ -430,7 +430,7 @@ export function Store() {
           <AuthModal onClose={() => setShowAuthModal(false)} />
         )}
       </AnimatePresence>
-      {/* Background atmosphere */}
+      {}
       <div className="absolute inset-0 pointer-events-none">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[400px] bg-gradient-to-b from-primary/8 to-transparent rounded-full blur-3xl" />
         <div className="absolute top-1/3 left-1/4 w-72 h-72 bg-primary/5 rounded-full blur-3xl" />
@@ -439,7 +439,7 @@ export function Store() {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
 
-        {/* Season Sale Banner */}
+        {}
         <motion.div
           initial={{ opacity: 0, y: -20 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -459,7 +459,7 @@ export function Store() {
             </div>
             <span className="hidden sm:block text-2xl">🎉</span>
           </div>
-          {/* animated shimmer */}
+          {}
           <motion.div
             animate={{ x: ["-100%", "200%"] }}
             transition={{ duration: 3, repeat: Infinity, repeatDelay: 4, ease: "linear" }}
@@ -467,7 +467,7 @@ export function Store() {
           />
         </motion.div>
 
-        {/* Tabs */}
+        {}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -493,7 +493,7 @@ export function Store() {
           </div>
         </motion.div>
 
-        {/* Compare Toggle (rank tabs only) */}
+        {}
         {isRankTab && (
           <motion.div
             initial={{ opacity: 0 }}
@@ -514,7 +514,7 @@ export function Store() {
           </motion.div>
         )}
 
-        {/* Comparison Table */}
+        {}
         <AnimatePresence>
           {showComparison && isRankTab && (
             <motion.div
@@ -530,7 +530,7 @@ export function Store() {
           )}
         </AnimatePresence>
 
-        {/* Tab Content */}
+        {}
         <AnimatePresence mode="wait">
 
           {activeTab === "lifesteal" && (
@@ -642,7 +642,7 @@ export function Store() {
           )}
         </AnimatePresence>
 
-        {/* Trust Badges */}
+        {}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -669,7 +669,7 @@ export function Store() {
           ))}
         </motion.div>
 
-        {/* FAQ */}
+        {}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -709,7 +709,7 @@ export function Store() {
           </div>
         </motion.div>
 
-        {/* Bottom note */}
+        {}
         <p className="text-center text-muted-foreground text-xs font-sans">
           Prices shown in USD ($) · All purchases are final and non-refundable · Ranks apply to the purchased gamemode only
         </p>
@@ -718,7 +718,7 @@ export function Store() {
   );
 }
 
-/* ─── Rank Card ─────────────────────────────────────────────── */
+
 interface RankDef {
   name: string; price: string; salePrice?: string; gradient: string; textColor: string;
   glowColor: string; borderColor: string; icon: string;
@@ -755,7 +755,7 @@ function RankCard({ rank, index, onBuy, onAddToCart, gamemode, compact }: {
       style={rank.featured ? { boxShadow: `0 0 40px ${rank.glowColor}` } : {}}
       whileHover={{ boxShadow: `0 0 40px ${rank.glowColor}` }}
     >
-      {/* Mouse-tracking glow */}
+      {}
       <div
         className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none rounded-2xl"
         style={{
@@ -763,7 +763,7 @@ function RankCard({ rank, index, onBuy, onAddToCart, gamemode, compact }: {
         }}
       />
 
-      {/* Top gradient bar */}
+      {}
       <div className={`h-1.5 w-full bg-gradient-to-r ${rank.gradient}`} />
 
       {(rank.featured || rank.badge) && (
@@ -773,7 +773,7 @@ function RankCard({ rank, index, onBuy, onAddToCart, gamemode, compact }: {
       )}
 
       <div className={`${compact ? "p-5" : "p-8"} flex flex-col flex-1 relative z-10`}>
-        {/* Icon & Name */}
+        {}
         <div className="text-center mb-5">
           <motion.div
             animate={{ y: [0, -4, 0] }}
@@ -791,7 +791,7 @@ function RankCard({ rank, index, onBuy, onAddToCart, gamemode, compact }: {
           <p className="text-xs text-muted-foreground font-heading uppercase tracking-widest mt-1">{gamemode} Rank</p>
         </div>
 
-        {/* Price */}
+        {}
         <div className="text-center mb-6 pb-6 border-b border-border/40">
           {rank.salePrice ? (
             <div>
@@ -813,7 +813,7 @@ function RankCard({ rank, index, onBuy, onAddToCart, gamemode, compact }: {
           <span className="text-xs text-muted-foreground font-sans">one-time · lifetime</span>
         </div>
 
-        {/* Features */}
+        {}
         <div className="space-y-2.5 flex-1 mb-6">
           {rank.features.map((feat, j) => (
             <div key={j} className="flex items-start gap-2.5">
@@ -825,7 +825,7 @@ function RankCard({ rank, index, onBuy, onAddToCart, gamemode, compact }: {
           ))}
         </div>
 
-        {/* Add to Cart Button */}
+        {}
         <button
           onClick={() => onAddToCart({ name: `${rank.name} Rank`, price: rank.salePrice || rank.price, type: "rank", gamemode, icon: rank.icon })}
           className={`w-full py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm transition-all duration-300 flex items-center justify-center gap-2
@@ -841,7 +841,7 @@ function RankCard({ rank, index, onBuy, onAddToCart, gamemode, compact }: {
   );
 }
 
-/* ─── Coin Card ──────────────────────────────────────────────── */
+
 interface CoinPack {
   name: string; coins: string; unit: string; price: string; salePrice?: string; bonus: string;
   bonusCoins?: number; icon: string; gradient: string; textColor: string;
@@ -909,7 +909,7 @@ function CoinCard({ pack, index, onBuy, onAddToCart }: {
           )}
         </div>
 
-        {/* Per-coin value */}
+        {}
         <div className="mb-3 inline-flex items-center justify-center gap-1 text-xs text-muted-foreground font-sans">
           <span className={`${pack.textColor} font-bold`}>$ {pack.perCoin}</span>
           <span>per coin</span>
@@ -965,7 +965,7 @@ function CoinCard({ pack, index, onBuy, onAddToCart }: {
   );
 }
 
-/* ─── Comparison Table ──────────────────────────────────────── */
+
 function ComparisonTable({ ranks }: { ranks: RankDef[] }) {
   const allFeatures = Array.from(new Set(ranks.flatMap((r) => r.features)));
 
@@ -1012,7 +1012,7 @@ function ComparisonTable({ ranks }: { ranks: RankDef[] }) {
   );
 }
 
-/* ─── Perk Breakdown ────────────────────────────────────────── */
+
 const perkCategories = [
   { key: "cosmetics" as const, icon: <Sparkles className="w-4 h-4" />, label: "Cosmetics", color: "text-pink-400", bg: "bg-pink-500/10 border-pink-500/30" },
   { key: "gameplay" as const, icon: <Zap className="w-4 h-4" />, label: "Gameplay", color: "text-blue-400", bg: "bg-blue-500/10 border-blue-500/30" },

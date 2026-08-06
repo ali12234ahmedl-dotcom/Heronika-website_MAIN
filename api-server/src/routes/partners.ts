@@ -4,7 +4,7 @@ import { requireAuth } from "../middlewares/auth.js";
 
 const router = Router();
 
-/* ── Public: list active partners ── */
+
 router.get("/", async (_req, res) => {
   try {
     const { rows } = await pool.query(
@@ -15,7 +15,7 @@ router.get("/", async (_req, res) => {
   } catch (err) { console.error(err); res.status(500).json({ error: "Failed" }); }
 });
 
-/* ── Auth: list all partners ── */
+
 router.get("/all", requireAuth, async (_req, res) => {
   try {
     const { rows } = await pool.query(`SELECT * FROM partners ORDER BY display_order ASC, id ASC`);
@@ -23,7 +23,7 @@ router.get("/all", requireAuth, async (_req, res) => {
   } catch (err) { console.error(err); res.status(500).json({ error: "Failed" }); }
 });
 
-/* ── Auth: create partner ── */
+
 router.post("/", requireAuth, async (req, res) => {
   try {
     const { name, platform, channelUrl, subscriberCount, avatarUrl, description, displayOrder } = req.body;
@@ -37,7 +37,7 @@ router.post("/", requireAuth, async (req, res) => {
   } catch (err) { console.error(err); res.status(500).json({ error: "Failed" }); }
 });
 
-/* ── Auth: update partner ── */
+
 router.patch("/:id", requireAuth, async (req, res) => {
   try {
     const { name, platform, channelUrl, subscriberCount, avatarUrl, description, displayOrder, active } = req.body;
@@ -55,7 +55,7 @@ router.patch("/:id", requireAuth, async (req, res) => {
   } catch (err) { console.error(err); res.status(500).json({ error: "Failed" }); }
 });
 
-/* ── Auth: delete partner ── */
+
 router.delete("/:id", requireAuth, async (req, res) => {
   try {
     await pool.query(`DELETE FROM partners WHERE id = $1`, [req.params.id]);
@@ -63,7 +63,7 @@ router.delete("/:id", requireAuth, async (req, res) => {
   } catch (err) { console.error(err); res.status(500).json({ error: "Failed" }); }
 });
 
-/* ── Public: application status ── */
+
 router.get("/applications/status", async (_req, res) => {
   try {
     const { rows } = await pool.query(`SELECT partner_apps_open FROM site_settings LIMIT 1`);
@@ -71,7 +71,7 @@ router.get("/applications/status", async (_req, res) => {
   } catch { res.json({ open: false }); }
 });
 
-/* ── Public: submit application ── */
+
 router.post("/applications", async (req, res) => {
   try {
     const { name, discord, channelUrl, platform, subscriberCount, contentType, whyPartner, additionalInfo } = req.body;
@@ -87,7 +87,7 @@ router.post("/applications", async (req, res) => {
   } catch (err) { console.error(err); res.status(500).json({ error: "Failed" }); }
 });
 
-/* ── Auth: list all applications ── */
+
 router.get("/applications", requireAuth, async (_req, res) => {
   try {
     const { rows } = await pool.query(`SELECT * FROM partner_applications ORDER BY submitted_at DESC`);
@@ -95,7 +95,7 @@ router.get("/applications", requireAuth, async (_req, res) => {
   } catch (err) { console.error(err); res.status(500).json({ error: "Failed" }); }
 });
 
-/* ── Auth: update application ── */
+
 router.patch("/applications/:id", requireAuth, async (req, res) => {
   try {
     const { status, adminNotes } = req.body;
@@ -108,7 +108,7 @@ router.patch("/applications/:id", requireAuth, async (req, res) => {
   } catch (err) { console.error(err); res.status(500).json({ error: "Failed" }); }
 });
 
-/* ── Auth: toggle applications open/closed ── */
+
 router.post("/applications/toggle", requireAuth, async (req, res) => {
   try {
     const { open } = req.body;

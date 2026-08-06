@@ -117,7 +117,7 @@ export default function PartnersPage() {
     <div className="min-h-screen bg-background text-foreground">
       <Navbar />
       <main className="pt-20">
-        {/* Hero */}
+        {}
         <section className="relative py-20 overflow-hidden">
           <div className="absolute inset-0 z-0 opacity-[0.05]" style={{
             backgroundImage: "radial-gradient(circle, #ffffff 1px, transparent 1px)",
@@ -142,7 +142,7 @@ export default function PartnersPage() {
           </div>
         </section>
 
-        {/* Partner cards */}
+        {}
         <section className="max-w-6xl mx-auto px-4 pb-16">
           {loading ? (
             <div className="flex justify-center py-20">
@@ -206,7 +206,7 @@ export default function PartnersPage() {
           )}
         </section>
 
-        {/* Apply to Partner section */}
+        {}
         <section id="apply" className="max-w-2xl mx-auto px-4 pb-20 scroll-mt-28">
           <div className="bg-card border border-border/40 rounded-2xl p-8 text-center">
             <div className="w-12 h-12 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-4">

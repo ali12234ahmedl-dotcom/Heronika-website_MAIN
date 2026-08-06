@@ -63,10 +63,10 @@
   --popover-foreground: 0 0% 98%;
   --popover-border: 0 0% 12%;
 
-  --primary: 265 84% 58%; /* Purple */
+  --primary: 265 84% 58%; 
   --primary-foreground: 0 0% 100%;
   
-  --secondary: 45 97% 54%; /* Gold */
+  --secondary: 45 97% 54%; 
   --secondary-foreground: 0 0% 100%;
 
   --muted: 0 0% 15%;
@@ -120,7 +120,7 @@
   }
 }
 
-/* Embers Animation */
+
 .ember {
   position: absolute;
   border-radius: 50%;
@@ -221,7 +221,7 @@
   @apply bg-white/5 backdrop-blur-md border border-white/10;
 }
 
-/* Scanline overlay for gaming feel */
+
 .scanlines::before {
   content: '';
   position: absolute;
@@ -237,17 +237,17 @@
   z-index: 1;
 }
 
-/* Hex grid pattern */
+
 .bg-hex-pattern {
   background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.02'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
 }
 
-/* Neon border glow */
+
 .neon-border-red {
   box-shadow: 0 0 5px hsl(var(--primary) / 0.5), 0 0 20px hsl(var(--primary) / 0.3), 0 0 40px hsl(var(--primary) / 0.1), inset 0 0 20px hsl(var(--primary) / 0.05);
 }
 
-/* Animated glow line */
+
 @keyframes glow-line {
   0% { opacity: 0.3; transform: scaleX(0.5); }
   50% { opacity: 1; transform: scaleX(1); }
@@ -257,7 +257,7 @@
   animation: glow-line 3s ease-in-out infinite;
 }
 
-/* Diagonal stripe bg */
+
 .bg-stripe-pattern {
   background-image: repeating-linear-gradient(
     -45deg,
@@ -268,12 +268,12 @@
   );
 }
 
-/* 3D hover tilt (applied via framer motion, just needs perspective parent) */
+
 .perspective-card {
   perspective: 1000px;
 }
 
-/* Glitch text effect */
+
 @keyframes glitch {
   0% { clip-path: inset(40% 0 61% 0); transform: translate(-4px, 0); }
   20% { clip-path: inset(92% 0 1% 0); transform: translate(4px, 0); }
@@ -283,7 +283,7 @@
   100% { clip-path: inset(58% 0 43% 0); transform: translate(0); }
 }
 
-/* Ambient glow blob */
+
 @keyframes blob-move {
   0%, 100% { transform: translate(0px, 0px) scale(1); }
   33% { transform: translate(20px, -20px) scale(1.05); }

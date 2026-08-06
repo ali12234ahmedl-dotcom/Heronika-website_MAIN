@@ -41,7 +41,7 @@ export function CartDrawer() {
           >
             <div className="h-1 bg-gradient-to-r from-primary to-accent" />
 
-            {/* Header */}
+            {}
             <div className="flex items-center justify-between px-5 py-4 border-b border-border/30">
               <div className="flex items-center gap-2.5">
                 <ShoppingCart className="w-5 h-5 text-primary" />
@@ -57,7 +57,7 @@ export function CartDrawer() {
               </button>
             </div>
 
-            {/* Items */}
+            {}
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
               {items.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full gap-4 text-center py-16">
@@ -106,7 +106,7 @@ export function CartDrawer() {
               )}
             </div>
 
-            {/* Footer */}
+            {}
             {items.length > 0 && (
               <div className="border-t border-border/30 px-5 py-5 space-y-4">
                 <div className="flex items-center justify-between">
