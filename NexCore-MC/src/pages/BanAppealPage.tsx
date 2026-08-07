@@ -16,7 +16,7 @@ interface FormField {
   placeholder: string; required: boolean; active: boolean; core?: boolean; options?: string[];
 }
 
-/* ── Status badge ───────────────────────────────────────────── */
+
 function StatusBadge({ status, ign, submittedAt }: { status: string; ign: string; submittedAt?: string }) {
   const cfg = {
     pending:  {
@@ -72,7 +72,7 @@ function StatusBadge({ status, ign, submittedAt }: { status: string; ign: string
   );
 }
 
-/* ── Lookup box ─────────────────────────────────────────────── */
+
 function LookupBox() {
   const [ign, setIgn] = useState("");
   const [loading, setLoading] = useState(false);
@@ -121,7 +121,7 @@ function LookupBox() {
 
 const inputCls = "w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60";
 
-/* ── Main page ─────────────────────────────────────────────── */
+
 export default function BanAppealPage() {
   const [appealsOpen, setAppealsOpen] = useState<boolean | null>(null);
   const [myIgn, setMyIgn] = useState<string | null>(null);
@@ -244,7 +244,7 @@ export default function BanAppealPage() {
         <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
           <AnimatePresence mode="wait">
 
-            {/* Loading */}
+            {}
             {!pageReady && (
               <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                 className="flex justify-center py-20">
@@ -252,7 +252,7 @@ export default function BanAppealPage() {
               </motion.div>
             )}
 
-            {/* User has an existing appeal — show status only */}
+            {}
             {pageReady && myIgn && myStatus && (
               <motion.div key="my-status" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
                 <StatusBadge status={myStatus.status} ign={myIgn} submittedAt={myStatus.submittedAt} />
@@ -274,11 +274,11 @@ export default function BanAppealPage() {
               </motion.div>
             )}
 
-            {/* No existing appeal */}
+            {}
             {pageReady && !myIgn && (
               <motion.div key="no-appeal" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
 
-                {/* Appeals closed */}
+                {}
                 {!appealsOpen && (
                   <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
                     <XCircle className="w-12 h-12 text-red-400 mx-auto mb-4" />
@@ -301,7 +301,7 @@ export default function BanAppealPage() {
                   </div>
                 )}
 
-                {/* Appeal form */}
+                {}
                 {appealsOpen && (
                   <>
                     {formConfig ? (

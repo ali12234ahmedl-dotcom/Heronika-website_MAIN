@@ -73,7 +73,7 @@ export default function RulesPage() {
             </div>
           ) : (
             <div className="space-y-8">
-              {/* Warning banner */}
+              {}
               <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}

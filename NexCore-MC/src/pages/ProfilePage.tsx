@@ -125,7 +125,7 @@ export function ProfilePage() {
 
   useEffect(() => {
     refreshProfile();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    
   }, []);
 
   useEffect(() => {
@@ -291,7 +291,7 @@ export function ProfilePage() {
     <div className="min-h-screen bg-[#0b1120] text-white flex flex-col">
       <Navbar />
 
-      {/* Header */}
+      {}
       <div className="relative bg-gradient-to-br from-primary/20 via-transparent to-accent/10 border-b border-white/5">
         <div className="max-w-5xl mx-auto px-4 py-10">
           <div className="flex items-center gap-4">
@@ -314,7 +314,7 @@ export function ProfilePage() {
       </div>
 
       <div className="flex-1 w-full max-w-5xl mx-auto px-4 py-8 space-y-6">
-        {/* Account */}
+        {}
         <section className="bg-[#111] border border-white/10 rounded-2xl p-6 space-y-5">
           <SectionTitle icon={<User className="w-5 h-5 text-primary" />} title="Account" subtitle="Your public profile details" />
           <div className="grid sm:grid-cols-2 gap-4">
@@ -345,7 +345,7 @@ export function ProfilePage() {
           </div>
         </section>
 
-        {/* Email */}
+        {}
         <section className="bg-[#111] border border-white/10 rounded-2xl p-6 space-y-5">
           <SectionTitle icon={<Mail className="w-5 h-5 text-primary" />} title="Email" subtitle="Used for account recovery and codes" />
           {!emailActive ? (
@@ -387,7 +387,7 @@ export function ProfilePage() {
           )}
         </section>
 
-        {/* Password */}
+        {}
         <section className="bg-[#111] border border-white/10 rounded-2xl p-6 space-y-5">
           <SectionTitle icon={<KeyRound className="w-5 h-5 text-primary" />} title="Change Password" subtitle="Keep your account secure" />
           <div className="flex gap-1 bg-black/40 rounded-xl p-1 max-w-xs">
@@ -456,7 +456,7 @@ export function ProfilePage() {
           </div>
         </section>
 
-        {/* Sign out */}
+        {}
         <section className="bg-[#111] border border-white/10 rounded-2xl p-6 flex items-center justify-between gap-4">
           <SectionTitle icon={<LogOut className="w-5 h-5 text-muted-foreground" />} title="Sign out" subtitle="You can sign back in anytime" />
           <button
@@ -467,7 +467,7 @@ export function ProfilePage() {
           </button>
         </section>
 
-        {/* Danger */}
+        {}
         <section className="bg-red-500/5 border border-red-500/20 rounded-2xl p-6 flex items-center justify-between gap-4">
           <SectionTitle danger icon={<AlertTriangle className="w-5 h-5 text-red-400" />} title="Danger Zone" subtitle="Delete your account permanently" />
           <button
@@ -481,7 +481,7 @@ export function ProfilePage() {
 
       <Footer />
 
-      {/* Delete modal */}
+      {}
       <AnimatePresence>
         {showDelete && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">

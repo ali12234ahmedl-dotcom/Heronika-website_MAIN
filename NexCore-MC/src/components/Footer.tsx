@@ -7,7 +7,7 @@ export function Footer() {
   const { serverName } = useServerSettings();
   return (
     <footer className="bg-card border-t border-border pt-16 pb-8 relative">
-      {/* Top Gradient Glow Line */}
+      {}
       <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-primary to-transparent opacity-60 shadow-[0_0_20px_hsl(var(--primary)_/_0.8)]" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

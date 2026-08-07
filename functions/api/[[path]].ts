@@ -40,9 +40,9 @@ interface Route {
 const JWT_FALLBACK_SECRET = "nexcore-admin-secret-2025";
 const getSecret = (env: Env) => env.JWT_SECRET || JWT_FALLBACK_SECRET;
 
-// ---------------------------------------------------------------------------
-// DB (cached per isolate) + lazy one-time init
-// ---------------------------------------------------------------------------
+
+
+
 let dbCache: { db: Db; client: Client } | null = null;
 let initPromise: Promise<void> | null = null;
 
@@ -63,9 +63,9 @@ async function ensureReady(env: Env): Promise<{ db: Db; client: Client }> {
   return { db, client };
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+
+
+
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -197,23 +197,23 @@ async function requirePlayer(ctx: HandlerCtx): Promise<TokenPayload | Response> 
   return payload;
 }
 
-// ---------------------------------------------------------------------------
-// Routes
-// ---------------------------------------------------------------------------
+
+
+
 const routes: Route[] = [];
 
 function route(method: string, pattern: string[], handler: Handler) {
   routes.push({ method, pattern, handler });
 }
 
-// ── health ────────────────────────────────────────────────────────────────
+
 route("GET", ["healthz"], () => json({ status: "ok" }));
 
-// ── discord live stats ────────────────────────────────────────────────────
+
 route("GET", ["discord-stats"], async (ctx) => {
   const url = new URL(ctx.request.url);
   let invite = String(url.searchParams.get("invite") || "heronika").trim();
-  invite = invite.replace(/^https?:\/\/(?:www\.)?discord(?:app)?\.com\/invite\//, "").replace(/^discord\.gg\//, "");
+  invite = invite.replace(/^https?:\/\/(?:www\.)?discord(?:app)?\.com\/invite\//, "");
   const token = ctx.env.DISCORD_BOT_TOKEN;
   try {
     if (token) {
@@ -255,7 +255,7 @@ route("GET", ["discord-stats"], async (ctx) => {
   }
 });
 
-// ── admin auth ────────────────────────────────────────────────────────────
+
 route("POST", ["admin", "login"], async (ctx) => {
   const { username, password } = ctx.body as any || {};
   if (!username || !password) return error("username and password required", 400);
@@ -430,7 +430,7 @@ route("POST", ["admin", "change-password"], async (ctx) => {
   return json({ success: true });
 });
 
-// ── players ───────────────────────────────────────────────────────────────
+
 route("POST", ["players", "send-code"], async (ctx) => {
   const { email, username, turnstile, mode } = ctx.body as any || {};
   let em = String(email || "").trim().toLowerCase();
@@ -840,7 +840,7 @@ route("DELETE", ["players", ":id"], async (ctx) => {
   return json({ success: true });
 });
 
-// ── orders ────────────────────────────────────────────────────────────────
+
 route("POST", ["orders"], async (ctx) => {
   const player = await requirePlayer(ctx);
   if (player instanceof Response) return player;
@@ -904,7 +904,7 @@ route("PATCH", ["orders", ":id"], async (ctx) => {
   return json(updated);
 });
 
-// ── stats ─────────────────────────────────────────────────────────────────
+
 route("GET", ["stats"], async (ctx) => {
   const adminRes = await requireAdmin(ctx);
   if (adminRes instanceof Response) return adminRes;
@@ -938,7 +938,7 @@ route("GET", ["stats"], async (ctx) => {
   });
 });
 
-// ── settings ──────────────────────────────────────────────────────────────
+
 const SETTINGS_DEFAULTS = {
   serverName: "SERVER NAME",
   serverIp: "servername.net",
@@ -996,7 +996,7 @@ route("PATCH", ["settings"], async (ctx) => {
   return json(result);
 });
 
-// ── store items ───────────────────────────────────────────────────────────
+
 route("GET", ["store-items"], async (ctx) => {
   const items = await ctx.db
     .select()
@@ -1072,7 +1072,7 @@ route("DELETE", ["store-items", ":id"], async (ctx) => {
   return json({ success: true });
 });
 
-// ── gamemodes ─────────────────────────────────────────────────────────────
+
 route("GET", ["gamemodes"], async (ctx) => {
   const modes = await ctx.db
     .select()
@@ -1137,7 +1137,7 @@ route("DELETE", ["gamemodes", ":id"], async (ctx) => {
   return json({ success: true });
 });
 
-// ── vote sites ────────────────────────────────────────────────────────────
+
 route("GET", ["vote-sites"], async (ctx) => {
   const rows = await ctx.db
     .select()
@@ -1205,7 +1205,7 @@ route("DELETE", ["vote-sites", ":id"], async (ctx) => {
   return json({ success: true });
 });
 
-// ── faq ───────────────────────────────────────────────────────────────────
+
 route("GET", ["faq"], async (ctx) => {
   const items = await ctx.db
     .select()
@@ -1262,7 +1262,7 @@ route("DELETE", ["faq", ":id"], async (ctx) => {
   return json({ success: true });
 });
 
-// ── coupons ───────────────────────────────────────────────────────────────
+
 route("GET", ["coupons"], async (ctx) => {
   const adminRes = await requireOwnerOf(ctx);
   if (adminRes instanceof Response) return adminRes;
@@ -1343,7 +1343,7 @@ route("DELETE", ["coupons", ":id"], async (ctx) => {
   return json({ success: true });
 });
 
-// ── staff applications ────────────────────────────────────────────────────
+
 const DEFAULT_FORM_CONFIG = {
   fields: [
     { id: "minecraftUsername", label: "Minecraft Username", type: "text", placeholder: "e.g. Steve", required: true, active: true, core: true },
@@ -1414,13 +1414,13 @@ function parseStoredConfig(raw: string | null | undefined, fallback: any): any {
     try {
       return JSON.parse(raw);
     } catch {
-      // fall through
+      
     }
   }
   return fallback;
 }
 
-/* Appeal type select is always first — merge it into any stored config that predates it */
+
 function ensureAppealTypeField(config: any): any {
   const fields = Array.isArray(config?.fields) ? config.fields : [];
   if (!fields.some((f: any) => f.id === "appealType")) {
@@ -1462,7 +1462,7 @@ const TEAM_FIXED_FIELD_MAP: Record<string, string> = {
   discordUsername: "discord_username",
 };
 
-/* ── team applications factory (builder / developer) ────────────────────── */
+
 function registerTeamApplicationRoutes(
   prefix: string,
   table: any,
@@ -1634,7 +1634,7 @@ route("GET", ["staff-applications", "form"], async (ctx) => {
     try {
       return json(JSON.parse(raw));
     } catch {
-      // fall through to default
+      
     }
   }
   return json(DEFAULT_FORM_CONFIG);
@@ -1659,7 +1659,7 @@ route("POST", ["staff-applications"], async (ctx) => {
     try {
       formConfig = JSON.parse(cfg.config);
     } catch {
-      // keep default
+      
     }
   }
 
@@ -1730,7 +1730,7 @@ route("POST", ["staff-applications", "toggle"], async (ctx) => {
   return json({ ok: true, open: !!open });
 });
 
-// ── ban appeals ───────────────────────────────────────────────────────────
+
 route("GET", ["ban-appeals", "status"], async (ctx) => {
   const [row] = await ctx.db.select({ open: schema.siteSettingsTable.banAppealsOpen }).from(schema.siteSettingsTable).limit(1);
   return json({ open: row?.open ?? false });
@@ -1821,7 +1821,7 @@ route("POST", ["ban-appeals", "toggle"], async (ctx) => {
   return json({ ok: true, open: !!open });
 });
 
-// ── rules ─────────────────────────────────────────────────────────────────
+
 route("GET", ["rules"], async (ctx) => {
   const rows = await ctx.db
     .select()
@@ -1890,7 +1890,7 @@ route("DELETE", ["rules", ":id"], async (ctx) => {
   return json({ ok: true });
 });
 
-// ── partners ──────────────────────────────────────────────────────────────
+
 route("GET", ["partners"], async (ctx) => {
   const rows = await ctx.db
     .select({
@@ -2039,7 +2039,7 @@ route("POST", ["partners", "applications", "toggle"], async (ctx) => {
   return json({ open: !!open });
 });
 
-// ── announcements ────────────────────────────────────────────────────────
+
 route("GET", ["announcements"], async (ctx) => {
   const rows = await ctx.db
     .select({
@@ -2103,7 +2103,7 @@ route("DELETE", ["announcements", ":id"], async (ctx) => {
   return json({ ok: true });
 });
 
-// ── tier tests ───────────────────────────────────────────────────────────
+
 route("GET", ["tier-tests"], async (ctx) => {
   const rows = await ctx.db.select().from(schema.tierTestsTable).orderBy(asc(schema.tierTestsTable.id));
   return json(rows);
@@ -2136,7 +2136,7 @@ route("DELETE", ["admin", "tier-tests", ":id"], async (ctx) => {
   return json({ success: true });
 });
 
-// ── dispatcher ────────────────────────────────────────────────────────────
+
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",

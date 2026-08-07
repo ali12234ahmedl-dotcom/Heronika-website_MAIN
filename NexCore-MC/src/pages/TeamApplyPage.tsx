@@ -65,7 +65,7 @@ interface FormField {
 interface FormConfig { fields: FormField[]; }
 interface StatusResult { found: boolean; status: string; submittedAt?: string; }
 
-/* ── Status display ─────────────────────────────────────────── */
+
 function StatusBadge({ status, ign, submittedAt, meta }: { status: string; ign: string; submittedAt?: string; meta: (typeof TEAM_META)["staff"] }) {
   const cfg = {
     pending:  {
@@ -121,7 +121,7 @@ function StatusBadge({ status, ign, submittedAt, meta }: { status: string; ign: 
   );
 }
 
-/* ── Lookup box for checking any IGN ───────────────────────── */
+
 function LookupBox({ endpoint, label }: { endpoint: string; label: string }) {
   const [ign, setIgn] = useState("");
   const [loading, setLoading] = useState(false);
@@ -168,13 +168,13 @@ function LookupBox({ endpoint, label }: { endpoint: string; label: string }) {
   );
 }
 
-/* ── Main page ─────────────────────────────────────────────── */
+
 export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
   const meta = TEAM_META[kind];
   const [appsOpen, setAppsOpen] = useState<boolean | null>(null);
   const [formConfig, setFormConfig] = useState<FormConfig | null>(null);
 
-  /* "my application" — permanently set after submission, no going back */
+  
   const [myIgn, setMyIgn] = useState<string | null>(null);
   const [myStatus, setMyStatus] = useState<StatusResult | null>(null);
 
@@ -218,7 +218,7 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
       const ign = answers.minecraftUsername?.trim() || "";
 
       if (r.status === 409) {
-        /* Already applied — lock them to their existing status */
+        
         localStorage.setItem(meta.lsKey, ign);
         setMyIgn(ign);
         setMyStatus({ found: true, status: d.existingStatus ?? "pending" });
@@ -226,7 +226,7 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
       }
       if (!r.ok) { setError(d.error || "Failed to submit."); return; }
 
-      /* Success — lock them to this IGN forever */
+      
       localStorage.setItem(meta.lsKey, ign);
       setMyIgn(ign);
       setMyStatus({ found: true, status: "pending", submittedAt: new Date().toISOString() });
@@ -299,7 +299,7 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
         <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
           <AnimatePresence mode="wait">
 
-            {/* Loading */}
+            {}
             {!pageReady && (
               <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                 className="flex justify-center py-20">
@@ -307,12 +307,12 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
               </motion.div>
             )}
 
-            {/* ── User has an existing application — ONLY show status, no form ── */}
+            {}
             {pageReady && myIgn && myStatus && (
               <motion.div key="my-status" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
                 <StatusBadge status={myStatus.status} ign={myIgn} submittedAt={myStatus.submittedAt} meta={meta} />
 
-                {/* Lookup toggle — does NOT show the form */}
+                {}
                 <div className="mt-4 text-center">
                   <button onClick={() => setShowLookup(v => !v)}
                     className="inline-flex items-center gap-1.5 text-xs font-heading uppercase tracking-wider text-muted-foreground/60 hover:text-muted-foreground transition-colors">
@@ -331,11 +331,11 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
               </motion.div>
             )}
 
-            {/* ── No existing application ── */}
+            {}
             {pageReady && !myIgn && (
               <motion.div key="no-app" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
 
-                {/* Applications closed */}
+                {}
                 {!appsOpen && (
                   <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
                     <XCircle className="w-12 h-12 text-red-400 mx-auto mb-4" />
@@ -358,7 +358,7 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
                   </div>
                 )}
 
-                {/* Application form */}
+                {}
                 {appsOpen && (
                   <>
                     {formConfig ? (

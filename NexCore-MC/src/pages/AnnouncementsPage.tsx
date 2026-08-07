@@ -57,7 +57,7 @@ export default function AnnouncementsPage() {
     <div className="min-h-screen bg-background text-foreground">
       <Navbar />
 
-      {/* Page Header */}
+      {}
       <section className="relative pt-36 pb-12 overflow-hidden">
         <div className="absolute inset-0 bg-hex-pattern opacity-30 pointer-events-none" />
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-primary/10 blur-[100px] rounded-full pointer-events-none" />
@@ -91,7 +91,7 @@ export default function AnnouncementsPage() {
         </div>
       </section>
 
-      {/* Filter Tabs */}
+      {}
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 mb-10">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
@@ -115,7 +115,7 @@ export default function AnnouncementsPage() {
         </motion.div>
       </div>
 
-      {/* Content */}
+      {}
       <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-24">
         {loading && (
           <div className="flex flex-col items-center justify-center py-24 gap-4">
@@ -184,7 +184,7 @@ function AnnouncementCard({ announcement: a, index }: { announcement: ReturnType
       className={`group relative bg-card border border-border/50 rounded-2xl overflow-hidden transition-all duration-300 hover:border-white/10 hover:shadow-[0_0_30px_rgba(0,0,0,0.3)]
         ${a.pinned ? "border-primary/30 shadow-[0_0_20px_hsl(var(--primary)_/_0.08)]" : ""}`}
     >
-      {/* Color-matched top bar */}
+      {}
       <div className={`h-1 w-full bg-gradient-to-r ${
         a.type === "announcement" ? "from-primary to-accent" :
         a.type === "update" ? "from-blue-500 to-cyan-400" :
@@ -195,7 +195,7 @@ function AnnouncementCard({ announcement: a, index }: { announcement: ReturnType
       <div className="p-6 md:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
           <div className="flex flex-wrap items-center gap-2">
-            {/* Type badge */}
+            {}
             <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-heading font-bold uppercase tracking-wider border ${type.bg} ${type.color} ${type.border}`}>
               {type.icon}
               {type.label}

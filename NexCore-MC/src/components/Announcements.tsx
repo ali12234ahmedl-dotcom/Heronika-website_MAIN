@@ -60,7 +60,7 @@ export function Announcements() {
               transition={{ duration: 0.5, delay: i * 0.1 }}
               className={`group relative bg-[#0a0a0a] ${news.bgTint} border border-white/5 rounded-2xl overflow-hidden hover:-translate-y-2 hover:shadow-[0_20px_40px_rgba(0,0,0,0.6)] transition-all duration-300 flex flex-col h-full min-h-[380px]`}
             >
-              {/* Dramatic Gradient Top Section */}
+              {}
               <div className={`h-3 w-full bg-gradient-to-r ${news.color}`} />
               <div className={`absolute top-0 left-0 w-full h-32 bg-gradient-to-b ${news.color} opacity-[0.03] pointer-events-none`} />
 

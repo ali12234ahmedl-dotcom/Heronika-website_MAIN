@@ -93,7 +93,7 @@ router.get("/me", requirePlayer, (req: Request & { player?: PlayerPayload }, res
   res.json(req.player);
 });
 
-/* Claim an admin JWT if the player has admin or owner role */
+
 router.post("/claim-admin", requirePlayer, (req: Request & { player?: PlayerPayload }, res) => {
   const player = req.player!;
   if (player.role !== "admin" && player.role !== "owner") {

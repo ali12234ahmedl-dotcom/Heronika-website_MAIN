@@ -41,7 +41,7 @@ export function BannerBar() {
         transition={{ duration: 0.3 }}
         className={`relative overflow-hidden bg-gradient-to-r ${bgClass} border-b`}
       >
-        {/* Shimmer */}
+        {}
         <motion.div
           animate={{ x: ["-100%", "200%"] }}
           transition={{ duration: 4, repeat: Infinity, repeatDelay: 5, ease: "linear" }}

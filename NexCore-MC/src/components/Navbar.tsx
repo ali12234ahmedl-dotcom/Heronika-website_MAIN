@@ -149,7 +149,7 @@ export function Navbar() {
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between">
-            {/* Logo */}
+            {}
             <Link href="/" className="flex items-center gap-2 cursor-pointer group">
               <img
                 src={`${import.meta.env.BASE_URL}images/nexcore-logo.webp`}
@@ -161,7 +161,7 @@ export function Navbar() {
               </span>
             </Link>
 
-            {/* Desktop Nav */}
+            {}
             <div className="hidden md:flex items-center gap-4 lg:gap-6">
               {navLinks.map((link) => {
                 const active = isActive(link.href);
@@ -193,7 +193,7 @@ export function Navbar() {
               })}
             </div>
 
-            {/* Right side: Auth + CTA */}
+            {}
             <div className="hidden md:flex items-center gap-2">
               {player ? (
                 <div className="relative" ref={userMenuRef}>
@@ -218,7 +218,7 @@ export function Navbar() {
                         transition={{ duration: 0.15 }}
                         className="absolute right-0 top-full mt-2 w-52 bg-[#111] border border-white/10 rounded-xl overflow-hidden shadow-2xl"
                       >
-                        {/* Profile header in dropdown */}
+                        {}
                         <div className="px-4 py-3 border-b border-white/8 flex items-center gap-3">
                           <MinecraftAvatar username={player.minecraftUsername} size={38} className="shadow-lg" />
                           <div className="min-w-0">
@@ -259,7 +259,7 @@ export function Navbar() {
                 </button>
               )}
 
-              {/* Cart Button */}
+              {}
               <button
                 onClick={openCart}
                 className="relative flex items-center justify-center w-9 h-9 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white transition-all"
@@ -282,7 +282,7 @@ export function Navbar() {
               )}
             </div>
 
-            {/* Play Now — circle pinned to top-right corner */}
+            {}
             <Link
               href="/store"
               className="hidden md:flex absolute top-2 right-4 w-16 h-16 rounded-full flex-col items-center justify-center
@@ -296,7 +296,7 @@ export function Navbar() {
               <span className="relative z-10 font-display font-black uppercase leading-none text-[10px] tracking-widest">NOW</span>
             </Link>
 
-            {/* Mobile Toggle */}
+            {}
             <button
               className="md:hidden text-white relative z-50 p-2"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -306,7 +306,7 @@ export function Navbar() {
           </div>
         </div>
 
-        {/* Mobile Nav */}
+        {}
         <AnimatePresence>
           {mobileMenuOpen && (
             <motion.div
@@ -364,7 +364,7 @@ export function Navbar() {
                     transition={{ delay: navLinks.length * 0.1 }}
                     className="space-y-2 border-t border-white/10 pt-4"
                   >
-                    {/* Mobile avatar header */}
+                    {}
                     <div className="flex items-center gap-3 px-1 mb-3">
                       <MinecraftAvatar username={player.minecraftUsername} size={44} className="shadow-lg" />
                       <div>

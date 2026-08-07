@@ -15,7 +15,7 @@ export function Features() {
 
   return (
     <section id="features" className="py-32 relative overflow-hidden bg-background">
-      {/* Animated gradient top border */}
+      {}
       <div className="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-primary to-transparent opacity-50" />
       
       <div className="absolute inset-0 bg-grid-pattern opacity-[0.03]" />
@@ -76,13 +76,13 @@ export function Features() {
                 transition={{ duration: 0.5, delay: i * 0.1 }}
                 className="group relative bg-white/5 backdrop-blur-sm p-8 rounded-2xl hover:-translate-y-2 transition-all duration-500 overflow-hidden border border-white/5"
               >
-                {/* Gradient sweep background on hover */}
+                {}
                 <div className={`absolute inset-0 bg-gradient-to-br ${feature.from}/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500`} />
                 
-                {/* Unique Bottom Border */}
+                {}
                 <div className={`absolute bottom-0 left-0 w-full h-1 bg-gradient-to-r ${feature.from} to-transparent opacity-50 group-hover:opacity-100 transition-opacity`} />
                 
-                {/* Large Background Number */}
+                {}
                 <div className={`absolute top-4 right-6 text-7xl font-display font-black ${feature.color} opacity-[0.08] group-hover:opacity-[0.15] transition-opacity select-none`}>
                   0{i + 1}
                 </div>
@@ -100,7 +100,7 @@ export function Features() {
         </div>
       </div>
       
-      {/* Animated gradient bottom border */}
+      {}
       <div className="absolute bottom-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-accent to-transparent opacity-50" />
     </section>
   );

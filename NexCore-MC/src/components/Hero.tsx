@@ -38,29 +38,29 @@ export function Hero() {
 
   return (
     <section id="home" className="relative min-h-screen flex items-center justify-center pt-20 overflow-hidden" style={{ background: "#0a0a0a" }}>
-      {/* Clean dot grid texture */}
+      {}
       <div className="absolute inset-0 z-0 opacity-[0.07]" style={{
         backgroundImage: "radial-gradient(circle, #ffffff 1px, transparent 1px)",
         backgroundSize: "28px 28px",
       }} />
 
-      {/* Single focused top-center brand glow */}
+      {}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[700px] h-[350px] rounded-full blur-[120px] z-0"
         style={{ background: "radial-gradient(ellipse, hsl(var(--primary) / 0.18) 0%, transparent 70%)" }} />
 
-      {/* Subtle bottom-left accent */}
+      {}
       <div className="absolute bottom-0 left-0 w-[400px] h-[300px] rounded-full blur-[100px] z-0"
         style={{ background: "radial-gradient(ellipse, hsl(var(--secondary) / 0.10) 0%, transparent 70%)" }} />
 
-      {/* Bottom fade to blend with next section */}
+      {}
       <div className="absolute bottom-0 left-0 right-0 h-48 bg-gradient-to-t from-background to-transparent z-0" />
 
-      {/* Decorative vertical line */}
+      {}
       <div className="absolute left-8 top-0 h-full w-px bg-gradient-to-b from-transparent via-primary/30 to-transparent z-10" />
 
       <Particles />
 
-      {/* Marquee Ticker */}
+      {}
       <div className="absolute top-20 left-0 w-full overflow-hidden bg-primary/10 border-y border-primary/20 py-2 backdrop-blur-sm z-20">
         <div className="animate-marquee whitespace-nowrap text-sm font-heading tracking-widest text-primary/80">
           {doubled.map((item, i) => (
@@ -116,7 +116,7 @@ export function Hero() {
           The ultimate Minecraft experience. Epic gamemodes, active community, and non-stop events. Join thousands of players today.
         </motion.p>
 
-        {/* Server IP copy */}
+        {}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -142,7 +142,7 @@ export function Hero() {
           </a>
         </motion.div>
 
-        {/* Live stats */}
+        {}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}

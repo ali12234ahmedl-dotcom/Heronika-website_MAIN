@@ -65,7 +65,7 @@ export default function Home() {
         <Hero />
         <Stats />
 
-        {/* Gamemodes Preview */}
+        {}
         <section className="py-32 relative bg-background overflow-hidden">
           <div className="absolute inset-0 bg-stripe-pattern opacity-50" />
           
