@@ -290,6 +290,20 @@ export async function initDb(client: Client, db: Db): Promise<void> {
   if (!ruleNames.includes("created_at")) {
     await client.execute(`ALTER TABLE rules ADD COLUMN created_at INTEGER`);
   }
+  if (ruleNames.includes("title")) {
+    await client.execute(`CREATE TABLE rules_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      category TEXT NOT NULL DEFAULT 'General',
+      rule TEXT NOT NULL,
+      display_order INTEGER NOT NULL DEFAULT 0,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER
+    )`);
+    await client.execute(`INSERT INTO rules_new (id, category, rule, display_order, active, created_at)
+      SELECT id, COALESCE(category, 'General'), COALESCE(rule, title, ''), COALESCE(display_order, 0), COALESCE(active, 1), created_at FROM rules`);
+    await client.execute(`DROP TABLE rules`);
+    await client.execute(`ALTER TABLE rules_new RENAME TO rules`);
+  }
 
   const settingsCols = await client.execute(`PRAGMA table_info("site_settings")`);
   const settingsNames = settingsCols.rows.map((r: any) => r.name);
