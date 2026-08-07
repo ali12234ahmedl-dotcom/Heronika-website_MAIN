@@ -121,7 +121,7 @@ export function Navbar() {
     { name: "News", href: "/announcements" },
     { name: "Vote", href: "/vote" },
     { name: "Apply", href: "/apply" },
-    { name: "Appeal", href: "/ban-appeal" },
+    { name: "Support", href: "/support" },
     { name: "Partners", href: "/partners" },
     { name: "Tier Tests", href: "/tier-test" },
   ];
