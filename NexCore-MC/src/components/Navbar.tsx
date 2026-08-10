@@ -119,8 +119,21 @@ export function Navbar() {
     { name: "Tier Tests", href: "/tier-test" },
   ];
 
+  const isSupportRoute = (path: string) => {
+    const supportPaths = [
+      "/support",
+      "/report-player",
+      "/mute-appeal",
+      "/suggestion",
+      "/feedback",
+      "/ban-appeal",
+    ];
+    return supportPaths.some((supportPath) => path.startsWith(supportPath));
+  };
+
   const isActive = (href: string) => {
     if (href === "/") return location === "/";
+    if (href === "/support") return isSupportRoute(location);
     return location.startsWith(href);
   };
 
@@ -239,7 +252,7 @@ export function Navbar() {
               ) : (
                 <button
                   onClick={() => setShowAuth(true)}
-                  className="flex items-center gap-2 px-5 py-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white font-heading font-bold text-sm uppercase tracking-wider transition-all cursor-pointer"
+                  className="flex items-center gap-2 px-5 py-2 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-white font-heading font-bold text-sm uppercase tracking-wider transition-all cursor-pointer"
                 >
                   <LogIn className="w-4 h-4" />
                   <span className="whitespace-nowrap">Sign In</span>
@@ -272,15 +285,15 @@ export function Navbar() {
             {}
             <Link
               href="/store"
-              className="hidden md:flex absolute top-3 right-3 w-14 h-14 rounded-full flex-col items-center justify-center
+              className="hidden md:flex absolute top-4 right-5 w-12 h-12 rounded-full flex-col items-center justify-center
                 bg-gradient-to-br from-primary to-accent text-white
-                shadow-[0_0_16px_hsl(var(--primary)_/_0.6)]
-                hover:shadow-[0_0_28px_hsl(var(--secondary)_/_0.8)]
+                shadow-[0_0_14px_hsl(var(--primary)_/_0.6)]
+                hover:shadow-[0_0_24px_hsl(var(--secondary)_/_0.8)]
                 hover:scale-110 transition-all duration-300 overflow-hidden group z-50"
             >
               <div className="absolute inset-0 bg-white/20 scale-0 group-hover:scale-100 rounded-full transition-transform duration-300" />
-              <span className="relative z-10 font-display font-black uppercase leading-none text-[9px] tracking-widest">PLAY</span>
-              <span className="relative z-10 font-display font-black uppercase leading-none text-[9px] tracking-widest">NOW</span>
+              <span className="relative z-10 font-display font-black uppercase leading-none text-[8px] tracking-widest">PLAY</span>
+              <span className="relative z-10 font-display font-black uppercase leading-none text-[8px] tracking-widest">NOW</span>
             </Link>
 
             {}
