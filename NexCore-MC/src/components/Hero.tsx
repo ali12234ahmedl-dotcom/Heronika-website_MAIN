@@ -60,19 +60,18 @@ export function Hero() {
 
       <Particles />
 
-      {}
-      <div className="absolute top-20 left-0 w-full overflow-hidden bg-primary/10 border-y border-primary/20 py-2 z-20 sm:backdrop-blur-sm">
-        <div className="animate-marquee whitespace-nowrap text-sm font-heading tracking-widest text-primary/80">
-          {doubled.map((item, i) => (
-            <span key={i}>
-              <span className="mx-4">{item}</span>
-              {i < doubled.length - 1 && " • "}
-            </span>
-          ))}
-        </div>
-      </div>
-
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center text-center mt-12">
+        <div className="mb-6 w-full overflow-hidden rounded-3xl border border-primary/25 bg-primary/10/80 px-4 py-2 sm:backdrop-blur-sm">
+          <div className="animate-marquee whitespace-nowrap text-sm font-heading uppercase tracking-widest text-primary/80">
+            {doubled.map((item, i) => (
+              <span key={i}>
+                <span className="mx-4">{item}</span>
+                {i < doubled.length - 1 && " • "}
+              </span>
+            ))}
+          </div>
+        </div>
+
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
