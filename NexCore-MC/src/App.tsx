@@ -21,6 +21,11 @@ import RulesPage from "@/pages/RulesPage";
 import BanAppealPage from "@/pages/BanAppealPage";
 import PartnersPage from "@/pages/PartnersPage";
 import TierTestPage from "@/pages/TierTestPage";
+import SupportPage from "@/pages/SupportPage";
+import MuteAppealPage from "@/pages/MuteAppealPage";
+import ReportPlayerPage from "@/pages/ReportPlayerPage";
+import SuggestionPage from "@/pages/SuggestionPage";
+import FeedbackPage from "@/pages/FeedbackPage";
 import { ProfilePage } from "@/pages/ProfilePage";
 import { PlayerAuthProvider } from "@/contexts/PlayerAuthContext";
 import { ServerSettingsProvider, useServerSettings } from "@/contexts/ServerSettingsContext";
@@ -61,6 +66,11 @@ function AnimatedRoutes() {
           <Route path="/builder-apply" component={BuilderApplyPage} />
           <Route path="/developer-apply" component={DeveloperApplyPage} />
           <Route path="/apply" component={ApplyPage} />
+          <Route path="/support" component={SupportPage} />
+          <Route path="/mute-appeal" component={MuteAppealPage} />
+          <Route path="/report-player" component={ReportPlayerPage} />
+          <Route path="/suggestion" component={SuggestionPage} />
+          <Route path="/feedback" component={FeedbackPage} />
           <Route path="/ban-appeal" component={BanAppealPage} />
           <Route path="/partners" component={PartnersPage} />
           <Route path="/tier-test" component={TierTestPage} />
