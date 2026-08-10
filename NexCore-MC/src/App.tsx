@@ -45,7 +45,7 @@ function AnimatedRoutes() {
 
   return (
     <>
-      <BannerBar />
+      {location !== "/" && <BannerBar />}
       <motion.div
         key={location}
         initial={{ opacity: 0 }}
