@@ -66,7 +66,6 @@ function MinecraftAvatar({ username, size = 28, className = "" }: { username: st
 }
 
 export function Navbar() {
-  const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
   const [showOrders, setShowOrders] = useState(false);
@@ -94,12 +93,6 @@ export function Navbar() {
     const onStorage = () => validate();
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, []);
-
-  useEffect(() => {
-    const handleScroll = () => setIsScrolled(window.scrollY > 20);
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
   useEffect(() => {
@@ -137,15 +130,8 @@ export function Navbar() {
         initial={{ y: -100 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.5 }}
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
-          isScrolled
-            ? "bg-background/90 backdrop-blur-xl border-b border-border/50 py-3 shadow-[0_4px_30px_rgba(0,0,0,0.8)]"
-            : "bg-transparent py-5"
-        }`}
+        className="fixed top-0 left-0 right-0 z-50 bg-background/90 backdrop-blur-xl border-b border-border/50 py-3 shadow-[0_4px_30px_rgba(0,0,0,0.8)]"
       >
-        {isScrolled && (
-          <div className="absolute bottom-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-primary/50 to-transparent animate-glow-line" />
-        )}
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between">
@@ -169,7 +155,7 @@ export function Navbar() {
                   <Link
                     key={link.name}
                     href={link.href}
-                    className={`relative z-10 font-heading font-semibold text-xs lg:text-sm transition-colors uppercase tracking-wide group py-2 ${
+                    className={`relative z-10 font-heading font-semibold text-xs lg:text-sm transition-colors uppercase tracking-wide group py-2 whitespace-nowrap ${
                       active ? "text-primary" : "text-muted-foreground hover:text-white"
                     }`}
                   >
@@ -194,7 +180,7 @@ export function Navbar() {
             </div>
 
             {}
-            <div className="hidden md:flex items-center gap-2">
+            <div className="hidden md:flex items-center gap-6">
               {player ? (
                 <div className="relative" ref={userMenuRef}>
                   <button
@@ -253,9 +239,10 @@ export function Navbar() {
               ) : (
                 <button
                   onClick={() => setShowAuth(true)}
-                  className="flex items-center gap-2 px-4 py-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white font-heading font-bold text-sm uppercase tracking-wider transition-all cursor-pointer"
+                  className="flex items-center gap-2 px-5 py-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white font-heading font-bold text-sm uppercase tracking-wider transition-all cursor-pointer"
                 >
-                  <LogIn className="w-4 h-4" /> Sign In
+                  <LogIn className="w-4 h-4" />
+                  <span className="whitespace-nowrap">Sign In</span>
                 </button>
               )}
 
@@ -285,15 +272,15 @@ export function Navbar() {
             {}
             <Link
               href="/store"
-              className="hidden md:flex absolute top-2 right-4 w-16 h-16 rounded-full flex-col items-center justify-center
+              className="hidden md:flex absolute top-3 right-3 w-14 h-14 rounded-full flex-col items-center justify-center
                 bg-gradient-to-br from-primary to-accent text-white
-                shadow-[0_0_20px_hsl(var(--primary)_/_0.6)]
-                hover:shadow-[0_0_35px_hsl(var(--secondary)_/_0.8)]
+                shadow-[0_0_16px_hsl(var(--primary)_/_0.6)]
+                hover:shadow-[0_0_28px_hsl(var(--secondary)_/_0.8)]
                 hover:scale-110 transition-all duration-300 overflow-hidden group z-50"
             >
               <div className="absolute inset-0 bg-white/20 scale-0 group-hover:scale-100 rounded-full transition-transform duration-300" />
-              <span className="relative z-10 font-display font-black uppercase leading-none text-[10px] tracking-widest">PLAY</span>
-              <span className="relative z-10 font-display font-black uppercase leading-none text-[10px] tracking-widest">NOW</span>
+              <span className="relative z-10 font-display font-black uppercase leading-none text-[9px] tracking-widest">PLAY</span>
+              <span className="relative z-10 font-display font-black uppercase leading-none text-[9px] tracking-widest">NOW</span>
             </Link>
 
             {}
