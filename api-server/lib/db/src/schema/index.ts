@@ -18,3 +18,4 @@ export * from "./partnerApplications";
 export * from "./rules";
 export * from "./emailCodes";
 export * from "./tierTests";
+export * from "./publicChatMessages";

@@ -24,7 +24,7 @@ interface HandlerCtx {
   params: string[];
   pathParams: Record<string, string>;
   body: any;
-  db: Db;
+  db?: Db;
   admin?: TokenPayload;
   player?: TokenPayload;
 }
@@ -35,6 +35,7 @@ interface Route {
   method: string;
   pattern: string[];
   handler: Handler;
+  needsDb?: boolean;
 }
 
 const JWT_FALLBACK_SECRET = "nexcore-admin-secret-2025";
@@ -202,12 +203,12 @@ async function requirePlayer(ctx: HandlerCtx): Promise<TokenPayload | Response> 
 
 const routes: Route[] = [];
 
-function route(method: string, pattern: string[], handler: Handler) {
-  routes.push({ method, pattern, handler });
+function route(method: string, pattern: string[], handler: Handler, needsDb = true) {
+  routes.push({ method, pattern, handler, needsDb });
 }
 
 
-route("GET", ["healthz"], () => json({ status: "ok" }));
+route("GET", ["healthz"], () => json({ status: "ok" }), false);
 
 
 route("GET", ["discord-stats"], async (ctx) => {
@@ -320,6 +321,49 @@ route("GET", ["admin", "public-staff"], async (ctx) => {
       roleEndColor: rc?.end ?? m.roleEndColor ?? null,
     };
   }));
+});
+
+route("GET", ["public-chat"], async (ctx) => {
+  const url = new URL(ctx.request.url);
+  const query = url.searchParams.get("query")?.trim();
+  let builder = ctx.db.select().from(schema.publicChatMessagesTable);
+  if (query) {
+    const normalized = `%${query.toLowerCase()}%`;
+    builder = builder.where(sql`LOWER(${schema.publicChatMessagesTable.author}) LIKE ${normalized}
+      OR LOWER(${schema.publicChatMessagesTable.role}) LIKE ${normalized}
+      OR LOWER(${schema.publicChatMessagesTable.text}) LIKE ${normalized}`);
+  }
+  const rows = await builder.orderBy(desc(schema.publicChatMessagesTable.createdAt)).limit(50);
+  return json(rows);
+});
+
+route("POST", ["public-chat"], async (ctx) => {
+  const body = ctx.body as any || {};
+  const author = String(body.author || "Guest").trim() || "Guest";
+  const role = String(body.role || "player").trim() || "player";
+  const text = String(body.text || "").trim();
+  if (!text) return error("Message text required", 400);
+  const [message] = await ctx.db
+    .insert(schema.publicChatMessagesTable)
+    .values({ author, role, text, createdAt: Date.now() })
+    .returning();
+  return json(message, 201);
+});
+
+route("GET", ["admin", "public-chat"], async (ctx) => {
+  const adminRes = await requireAdmin(ctx);
+  if (adminRes instanceof Response) return adminRes;
+  const url = new URL(ctx.request.url);
+  const query = url.searchParams.get("query")?.trim();
+  let builder = ctx.db.select().from(schema.publicChatMessagesTable);
+  if (query) {
+    const normalized = `%${query.toLowerCase()}%`;
+    builder = builder.where(sql`LOWER(${schema.publicChatMessagesTable.author}) LIKE ${normalized}
+      OR LOWER(${schema.publicChatMessagesTable.role}) LIKE ${normalized}
+      OR LOWER(${schema.publicChatMessagesTable.text}) LIKE ${normalized}`);
+  }
+  const rows = await builder.orderBy(desc(schema.publicChatMessagesTable.createdAt)).limit(200);
+  return json(rows);
 });
 
 route("GET", ["admin", "role-colors"], async (ctx) => {
@@ -2148,7 +2192,11 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
     return new Response(null, { status: 204, headers: CORS_HEADERS });
   }
 
-  const rawSegments = (params.path as string[]) || [];
+  const rawSegments = params.path === undefined
+    ? []
+    : Array.isArray(params.path)
+      ? params.path
+      : [params.path];
   const segments = rawSegments.map((s) => s.toLowerCase());
   const path = segments;
 
@@ -2173,17 +2221,19 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
 
   if (!matched) return json({ error: "Not found" }, 404);
 
-  let db: Db;
-  try {
-    const ready = await ensureReady(env);
-    db = ready.db;
-  } catch (err) {
-    console.error("DB init failed:", err);
-    return error("Database unavailable", 500);
+  let db: Db | undefined;
+  if (matched.route.needsDb !== false) {
+    try {
+      const ready = await ensureReady(env);
+      db = ready.db;
+    } catch (err) {
+      console.error("DB init failed:", err);
+      return error("Database unavailable", 500);
+    }
   }
 
   try {
-    const result = await matched.route.handler({ request, env, params: path, pathParams: matched.pathParams, body, db });
+    const result = await matched.route.handler({ request, env, params: path, pathParams: matched.pathParams, body, db: db as Db });
     const headers = new Headers(result.headers);
     for (const [k, v] of Object.entries(CORS_HEADERS)) {
       if (!headers.has(k)) headers.set(k, v);

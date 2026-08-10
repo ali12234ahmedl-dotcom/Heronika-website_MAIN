@@ -1,5 +1,6 @@
 import { Navbar } from "@/components/Navbar";
 import { Hero } from "@/components/Hero";
+import { PublicChat } from "@/components/PublicChat";
 import { Stats } from "@/components/Stats";
 import { Features } from "@/components/Features";
 import { Announcements } from "@/components/Announcements";
@@ -63,6 +64,7 @@ export default function Home() {
       <Navbar />
       <main>
         <Hero />
+        <PublicChat />
         <Stats />
 
         {}

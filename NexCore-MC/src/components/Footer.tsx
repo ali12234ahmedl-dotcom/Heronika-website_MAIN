@@ -4,7 +4,22 @@ import { useServerSettings } from "@/contexts/ServerSettingsContext";
 
 export function Footer() {
   const server = useServerStatus();
-  const { serverName } = useServerSettings();
+  const { serverName, discordUrl } = useServerSettings();
+  const quickLinks = [
+    { label: "Home", href: "/" },
+    { label: "Store", href: "/store" },
+    { label: "Rules", href: "/rules" },
+    { label: "Vote", href: "/vote" },
+    { label: "Our Team", href: "/staff" },
+  ];
+
+  const supportLinks = [
+    { label: "Help Center", href: "/support" },
+    { label: "Discord Ticket", href: discordUrl || "/support", external: true },
+    { label: "Ban Appeal", href: "/ban-appeal" },
+    { label: "Report Player", href: "/report-player" },
+    { label: "Terms of Service", href: "/terms" },
+  ];
   return (
     <footer className="bg-card border-t border-border pt-16 pb-8 relative">
       {}
@@ -65,11 +80,11 @@ export function Footer() {
           <div>
             <h4 className="font-heading font-bold text-white text-lg uppercase tracking-wider mb-6">Quick Links</h4>
             <ul className="space-y-3">
-              {['Home', 'Store', 'Rules', 'Vote', 'Our Team'].map(link => (
-                <li key={link}>
-                  <a href="#" className="text-muted-foreground hover:text-white font-sans text-sm transition-colors flex items-center gap-2 group">
+              {quickLinks.map((l) => (
+                <li key={l.label}>
+                  <a href={l.href} className="text-muted-foreground hover:text-white font-sans text-sm transition-colors flex items-center gap-2 group">
                     <span className="w-1 h-1 rounded-full bg-primary group-hover:scale-150 transition-transform" />
-                    {link}
+                    {l.label}
                   </a>
                 </li>
               ))}
@@ -79,11 +94,15 @@ export function Footer() {
           <div>
             <h4 className="font-heading font-bold text-white text-lg uppercase tracking-wider mb-6">Support</h4>
             <ul className="space-y-3">
-              {['Help Center', 'Discord Ticket', 'Ban Appeal', 'Report Player', 'Terms of Service'].map(link => (
-                <li key={link}>
-                  <a href="#" className="text-muted-foreground hover:text-white font-sans text-sm transition-colors flex items-center gap-2 group">
+              {supportLinks.map((l) => (
+                <li key={l.label}>
+                  <a
+                    href={l.href}
+                    className="text-muted-foreground hover:text-white font-sans text-sm transition-colors flex items-center gap-2 group"
+                    {...(l.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                  >
                     <span className="w-1 h-1 rounded-full bg-accent group-hover:scale-150 transition-transform" />
-                    {link}
+                    {l.label}
                   </a>
                 </li>
               ))}

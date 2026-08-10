@@ -165,6 +165,13 @@ const DDL: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS votes_player_idx ON votes (player_username)`,
   `CREATE INDEX IF NOT EXISTS votes_site_idx ON votes (site_id)`,
+  `CREATE TABLE IF NOT EXISTS public_chat_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    author TEXT NOT NULL DEFAULT 'Guest',
+    role TEXT NOT NULL DEFAULT 'player',
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (strftime('%s','now'))
+  )`,
   `CREATE TABLE IF NOT EXISTS vote_sites (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,

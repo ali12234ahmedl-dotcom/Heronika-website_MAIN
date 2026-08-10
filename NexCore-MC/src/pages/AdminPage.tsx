@@ -9,7 +9,7 @@ import {
   TrendingUp, Package, Megaphone, UserCheck, Edit2, Ban, KeySquare, Save, ChevronLeft, ImageIcon,
   Swords, Store, ExternalLink, Palette, Globe, HelpCircle, Ticket, Tag, Wrench,
   ToggleLeft, ToggleRight, Star, ClipboardList, BookOpen, Send, FileText, Trophy, Upload, ImageOff,
-  Hammer, Code2,
+  Hammer, Code2, MessageCircle,
 } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -22,13 +22,16 @@ interface Order {
   itemName: string; itemType: string; gamemode: string;
   price: string; status: string; notes: string | null; createdAt: string;
 }
+interface PublicChatMessage {
+  id: number; author: string; role: string; text: string; createdAt: string;
+}
 interface Stats {
   totalPlayers: number; totalOrders: number; totalAnnouncements: number; totalStaff: number;
   ordersByStatus: { pending: number; confirmed: number; completed: number; cancelled: number };
   recentOrders: Order[]; recentPlayers: PlayerAccount[];
 }
 
-type TabId = "dashboard" | "announcements" | "orders" | "players" | "store" | "gamemodes" | "vote-sites" | "faq" | "coupons" | "staff" | "settings" | "staff-apps" | "builder-apps" | "developer-apps" | "rules" | "ban-appeals" | "partners" | "partner-apps" | "tier-tests";
+type TabId = "dashboard" | "announcements" | "orders" | "players" | "public-chat" | "store" | "gamemodes" | "vote-sites" | "faq" | "coupons" | "staff" | "settings" | "staff-apps" | "builder-apps" | "developer-apps" | "rules" | "ban-appeals" | "partners" | "partner-apps" | "tier-tests";
 
 interface Partner {
   id: number; name: string; platform: string; channelUrl: string;
@@ -105,6 +108,7 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode; ownerOnly?: boole
   { id: "announcements", label: "Announcements",  icon: <Megaphone className="w-4 h-4" /> },
   { id: "orders",        label: "Orders",         icon: <ShoppingCart className="w-4 h-4" /> },
   { id: "players",       label: "Players",        icon: <Users className="w-4 h-4" /> },
+  { id: "public-chat",   label: "Public Chat",     icon: <MessageCircle className="w-4 h-4" /> },
   { id: "store",         label: "Store",          icon: <Store className="w-4 h-4" />, ownerOnly: true },
   { id: "gamemodes",     label: "Gamemodes",      icon: <Swords className="w-4 h-4" />, ownerOnly: true },
   { id: "vote-sites",    label: "Vote Sites",     icon: <Globe className="w-4 h-4" />, ownerOnly: true },
@@ -647,6 +651,10 @@ export default function AdminPage() {
   const [playersLoading, setPlayersLoading] = useState(false);
   const [playerSearch, setPlayerSearch] = useState("");
   const [selectedPlayer, setSelectedPlayer] = useState<PlayerAccount | null>(null);
+  const [chatMessages, setChatMessages] = useState<PublicChatMessage[]>([]);
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatSearch, setChatSearch] = useState("");
+  const [chatError, setChatError] = useState("");
   const [playerAction, setPlayerAction] = useState<"edit" | "resetpw" | "delete" | "role" | null>(null);
   const [playerActionLoading, setPlayerActionLoading] = useState(false);
   const [playerActionError, setPlayerActionError] = useState("");
@@ -860,6 +868,26 @@ export default function AdminPage() {
     } finally { setPlayersLoading(false); }
   }, [token]);
 
+  const fetchChatMessages = useCallback(async (query = "") => {
+    if (!token) return;
+    setChatLoading(true);
+    setChatError("");
+    try {
+      const url = `${BASE}/api/admin/public-chat${query ? `?query=${encodeURIComponent(query)}` : ""}`;
+      const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      if (!r.ok) {
+        setChatError(await r.text());
+        setChatMessages([]);
+        return;
+      }
+      const data = await r.json() as PublicChatMessage[];
+      setChatMessages(data);
+    } catch (err) {
+      setChatError(String(err));
+      setChatMessages([]);
+    } finally { setChatLoading(false); }
+  }, [token]);
+
   const fetchStaff = useCallback(async () => {
     if (!token) return;
     setStaffLoading(true);
@@ -1006,6 +1034,7 @@ export default function AdminPage() {
     if (activeTab === "dashboard") fetchStats();
     if (activeTab === "orders") fetchOrders();
     if (activeTab === "players") fetchPlayers();
+    if (activeTab === "public-chat") fetchChatMessages();
     if (activeTab === "store" && isOwner) fetchStoreItems();
     if (activeTab === "gamemodes" && isOwner) fetchGamemodes();
     if (activeTab === "vote-sites" && isOwner) fetchVoteSites();
@@ -2527,6 +2556,55 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {}
+          {activeTab === "public-chat" && (
+            <div>
+              <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-6">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Public Chat</h1>
+                  <p className="text-muted-foreground text-sm font-sans">Browse persisted chat history and search by author, role, or message text.</p>
+                </div>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="Search author, role, or message..."
+                    value={chatSearch}
+                    onChange={e => setChatSearch(e.target.value)}
+                    className="w-full sm:w-[320px] bg-background border border-border/50 rounded-xl px-4 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fetchChatMessages(chatSearch)}
+                    disabled={chatLoading}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary/20 border border-primary/40 px-4 py-2 text-sm font-heading font-bold text-primary hover:bg-primary/30 transition-colors disabled:opacity-60"
+                  >
+                    {chatLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Search"}
+                  </button>
+                </div>
+              </div>
+              {chatError && <div className="mb-4 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{chatError}</div>}
+              {chatLoading ? (
+                <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 text-primary animate-spin" /></div>
+              ) : chatMessages.length === 0 ? (
+                <div className="rounded-3xl border border-border/40 bg-card px-6 py-12 text-center text-muted-foreground">No chat messages found.</div>
+              ) : (
+                <div className="space-y-3">
+                  {chatMessages.map((message) => (
+                    <div key={message.id} className="rounded-3xl border border-border/40 bg-card p-5">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="text-sm font-bold text-white">{message.author}</div>
+                          <div className="text-xs uppercase tracking-[0.24em] text-muted-foreground">{message.role}</div>
+                        </div>
+                        <div className="text-xs text-muted-foreground">{new Date(message.createdAt).toLocaleString()}</div>
+                      </div>
+                      <p className="mt-4 text-sm leading-6 text-white">{message.text}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {activeTab === "faq" && isOwner && (
             <div>
               <div className="flex items-center justify-between mb-6">
