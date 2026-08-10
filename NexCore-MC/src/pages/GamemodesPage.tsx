@@ -139,7 +139,7 @@ export default function GamemodesPage() {
               style={mode.active ? { boxShadow: `0 0 40px ${mode.glowColor}` } : {}}
             >
               {/* Glow blob */}
-              <div className={`absolute top-0 right-0 w-64 h-64 bg-gradient-to-br ${mode.color} opacity-10 blur-3xl rounded-full pointer-events-none`} />
+                  <div className={`hidden md:block absolute top-0 right-0 w-64 h-64 bg-gradient-to-br ${mode.color} opacity-10 blur-3xl rounded-full pointer-events-none`} />
 
               <div className="p-8 md:p-10 flex flex-col md:flex-row gap-8">
                 {/* Icon + Title */}

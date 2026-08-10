@@ -169,7 +169,7 @@ export function Navbar() {
                   <Link
                     key={link.name}
                     href={link.href}
-                    className={`relative font-heading font-semibold text-xs lg:text-sm transition-colors uppercase tracking-wide group py-2 ${
+                    className={`relative z-10 font-heading font-semibold text-xs lg:text-sm transition-colors uppercase tracking-wide group py-2 ${
                       active ? "text-primary" : "text-muted-foreground hover:text-white"
                     }`}
                   >
@@ -177,14 +177,14 @@ export function Navbar() {
                     {active && (
                       <motion.div
                         layoutId="nav-active"
-                        className="absolute -bottom-1 left-0 w-full h-0.5 bg-gradient-to-r from-primary to-accent"
+                        className="absolute -bottom-1 left-0 w-full h-0.5 bg-gradient-to-r from-primary to-accent z-0"
                         transition={{ type: "spring", stiffness: 300, damping: 30 }}
                       />
                     )}
                     {active && (
                       <motion.div
                         layoutId="nav-active-dot"
-                        className="absolute -bottom-[5px] left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-primary shadow-[0_0_8px_hsl(var(--primary)_/_0.8)]"
+                        className="absolute -bottom-[5px] left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-primary shadow-[0_0_8px_hsl(var(--primary)_/_0.8)] z-10"
                         transition={{ type: "spring", stiffness: 300, damping: 30 }}
                       />
                     )}
@@ -253,7 +253,7 @@ export function Navbar() {
               ) : (
                 <button
                   onClick={() => setShowAuth(true)}
-                  className="flex items-center gap-2 px-4 py-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white font-heading font-bold text-sm uppercase tracking-wider transition-all"
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white font-heading font-bold text-sm uppercase tracking-wider transition-all cursor-pointer"
                 >
                   <LogIn className="w-4 h-4" /> Sign In
                 </button>
@@ -314,7 +314,7 @@ export function Navbar() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -20 }}
               transition={{ duration: 0.3 }}
-              className="md:hidden absolute top-full left-0 w-full bg-background/95 backdrop-blur-xl border-b border-border/50 shadow-2xl max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain"
+              className="md:hidden absolute top-full left-0 w-full bg-background/95 sm:backdrop-blur-xl border-b border-border/50 shadow-2xl max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain"
             >
               <div className="flex flex-col px-6 py-8 gap-6">
                 {navLinks.map((link, i) => {

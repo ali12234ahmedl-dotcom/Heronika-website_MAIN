@@ -45,11 +45,11 @@ export function Hero() {
       }} />
 
       {}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[700px] h-[350px] rounded-full blur-[120px] z-0"
+      <div className="hidden md:block absolute top-0 left-1/2 -translate-x-1/2 w-[700px] h-[350px] rounded-full blur-[120px] z-0"
         style={{ background: "radial-gradient(ellipse, hsl(var(--primary) / 0.18) 0%, transparent 70%)" }} />
 
       {}
-      <div className="absolute bottom-0 left-0 w-[400px] h-[300px] rounded-full blur-[100px] z-0"
+      <div className="hidden md:block absolute bottom-0 left-0 w-[400px] h-[300px] rounded-full blur-[100px] z-0"
         style={{ background: "radial-gradient(ellipse, hsl(var(--secondary) / 0.10) 0%, transparent 70%)" }} />
 
       {}
@@ -61,7 +61,7 @@ export function Hero() {
       <Particles />
 
       {}
-      <div className="absolute top-20 left-0 w-full overflow-hidden bg-primary/10 border-y border-primary/20 py-2 backdrop-blur-sm z-20">
+      <div className="absolute top-20 left-0 w-full overflow-hidden bg-primary/10 border-y border-primary/20 py-2 z-20 sm:backdrop-blur-sm">
         <div className="animate-marquee whitespace-nowrap text-sm font-heading tracking-widest text-primary/80">
           {doubled.map((item, i) => (
             <span key={i}>
@@ -77,7 +77,7 @@ export function Hero() {
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.8, ease: "easeOut" }}
-          className="mb-6 inline-flex items-center gap-2 px-4 py-2 rounded-full border border-primary/30 bg-primary/10 backdrop-blur-sm shadow-[0_0_15px_hsl(var(--primary)_/_0.2)]"
+          className="mb-6 inline-flex items-center gap-2 px-4 py-2 rounded-full border border-primary/30 bg-primary/10 sm:backdrop-blur-sm shadow-[0_0_15px_hsl(var(--primary)_/_0.2)]"
         >
           <span className="w-2 h-2 rounded-full bg-primary animate-pulse shadow-[0_0_8px_hsl(var(--primary)_/_0.8)]" />
           <span className="text-primary font-heading font-semibold uppercase tracking-wider text-sm">

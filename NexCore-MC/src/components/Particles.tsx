@@ -29,7 +29,7 @@ export function Particles() {
   }, []);
 
   return (
-    <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
+    <div className="absolute inset-0 overflow-hidden pointer-events-none z-0 hidden md:block">
       {}
       <motion.div
         animate={{ x: [0, 50, 0], y: [0, -50, 0] }}
