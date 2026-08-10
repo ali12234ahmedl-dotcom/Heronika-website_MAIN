@@ -343,11 +343,13 @@ route("POST", ["public-chat"], async (ctx) => {
   const role = String(body.role || "player").trim() || "player";
   const text = String(body.text || "").trim();
   if (!text) return error("Message text required", 400);
-  const [message] = await ctx.db
-    .insert(schema.publicChatMessagesTable)
-    .values({ author, role, text, createdAt: Date.now() })
-    .returning();
-  return json(message, 201);
+  try {
+    await ctx.db.insert(schema.publicChatMessagesTable).values({ author, role, text, createdAt: Math.floor(Date.now() / 1000) });
+    return json({ success: true }, 201);
+  } catch (err) {
+    console.error("Public chat insert failed:", err);
+    return error("Unable to save message", 500);
+  }
 });
 
 route("GET", ["admin", "public-chat"], async (ctx) => {

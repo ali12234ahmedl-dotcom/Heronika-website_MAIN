@@ -23,7 +23,10 @@ const pruneOldMessages = (messages: ChatMessage[]) => {
 
 const normalizeServerMessage = (message: any): ChatMessage => {
   const rawTime = message.createdAt ?? message.created_at ?? Date.now();
-  const time = typeof rawTime === "number" ? rawTime : Date.parse(String(rawTime)) || Date.now();
+  let time = typeof rawTime === "number" ? rawTime : Date.parse(String(rawTime)) || Date.now();
+  if (typeof rawTime === "number" && rawTime > 0 && rawTime < 1e12) {
+    time = rawTime * 1000;
+  }
   return {
     id: typeof message.id === "number" ? `server-${message.id}` : `server-${String(message.id)}`,
     author: String(message.author || "Guest"),
@@ -120,7 +123,15 @@ export function PublicChat() {
     try {
       const response = await fetch(getApiUrl("public-chat"));
       if (!response.ok) {
-        throw new Error("Failed to load chat history.");
+        const text = await response.text().catch(() => "Failed to load chat history.");
+        let message = text;
+        try {
+          const parsed = JSON.parse(text);
+          if (parsed?.error) message = parsed.error;
+        } catch {
+          // ignore invalid JSON
+        }
+        throw new Error(message);
       }
       const data = (await response.json()) as any[];
       if (!Array.isArray(data)) {
@@ -177,7 +188,14 @@ export function PublicChat() {
         body: JSON.stringify({ author: localMessage.author, role: localMessage.role, text: localMessage.text }),
       });
       if (!response.ok) {
-        const message = await response.text().catch(() => "Failed to save message.");
+        const text = await response.text().catch(() => "Failed to save message.");
+        let message = text;
+        try {
+          const parsed = JSON.parse(text);
+          if (parsed?.error) message = parsed.error;
+        } catch {
+          // ignore invalid JSON
+        }
         setSyncError(message);
         return;
       }
