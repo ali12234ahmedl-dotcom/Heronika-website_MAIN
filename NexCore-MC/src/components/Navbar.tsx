@@ -314,7 +314,7 @@ export function Navbar() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -20 }}
               transition={{ duration: 0.3 }}
-              className="md:hidden absolute top-full left-0 w-full bg-background/95 backdrop-blur-xl border-b border-border/50 shadow-2xl"
+              className="md:hidden absolute top-full left-0 w-full bg-background/95 backdrop-blur-xl border-b border-border/50 shadow-2xl max-h-[calc(100dvh-6rem)] overflow-y-auto"
             >
               <div className="flex flex-col px-6 py-8 gap-6">
                 {navLinks.map((link, i) => {
