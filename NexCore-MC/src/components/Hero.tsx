@@ -37,7 +37,7 @@ export function Hero() {
   const doubled = [...tickerItems, ...tickerItems];
 
   return (
-    <section id="home" className="relative min-h-screen flex items-center justify-center pt-20 overflow-hidden" style={{ background: "#0a0a0a" }}>
+    <section id="home" className="relative min-h-[55vh] flex items-center justify-center pt-20 overflow-hidden" style={{ background: "#0a0a0a" }}>
       {}
       <div className="absolute inset-0 z-0 opacity-[0.07]" style={{
         backgroundImage: "radial-gradient(circle, #ffffff 1px, transparent 1px)",
@@ -53,25 +53,23 @@ export function Hero() {
         style={{ background: "radial-gradient(ellipse, hsl(var(--secondary) / 0.10) 0%, transparent 70%)" }} />
 
       {}
-      <div className="absolute bottom-0 left-0 right-0 h-48 bg-gradient-to-t from-background to-transparent z-0" />
-
-      {}
       <div className="absolute left-8 top-0 h-full w-px bg-gradient-to-b from-transparent via-primary/30 to-transparent z-10" />
 
       <Particles />
 
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center text-center mt-12">
-        <div className="mb-6 w-full overflow-hidden rounded-3xl border border-primary/25 bg-primary/10/80 px-4 py-2 sm:backdrop-blur-sm">
-          <div className="animate-marquee whitespace-nowrap text-sm font-heading uppercase tracking-widest text-primary/80">
-            {doubled.map((item, i) => (
-              <span key={i}>
-                <span className="mx-4">{item}</span>
-                {i < doubled.length - 1 && " • "}
-              </span>
-            ))}
-          </div>
+      {}
+      <div className="absolute top-20 left-0 w-full overflow-hidden bg-primary/10 border-y border-primary/20 py-2 z-20 sm:backdrop-blur-sm">
+        <div className="animate-marquee whitespace-nowrap text-sm font-heading tracking-widest text-primary/80">
+          {doubled.map((item, i) => (
+            <span key={i}>
+              <span className="mx-4">{item}</span>
+              {i < doubled.length - 1 && " • "}
+            </span>
+          ))}
         </div>
+      </div>
 
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center text-center mt-12">
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -150,8 +148,8 @@ export function Hero() {
         >
           {[
             { label: "Players Online", value: server?.players?.online ?? 0, suffix: "" },
-            { label: "Total Joins", value: 48291, suffix: "+" },
-            { label: "Gamemodes", value: 6, suffix: "" },
+            { label: "Total Joins", value: 300, suffix: "" },
+            { label: "Gamemodes", value: 3, suffix: "" },
           ].map(({ label, value, suffix }) => (
             <div key={label} className="text-center">
               <div className="text-3xl md:text-4xl font-display font-black text-white mb-1">
