@@ -81,7 +81,7 @@ export function SupportActionPage({
     localStorage.setItem(storageKey, JSON.stringify(form));
   }, [form, storageKey]);
 
-  const update = (field: keyof FormState, value: string) => {
+  const update = (field: string, value: string) => {
     setForm(prev => ({ ...prev, [field]: value }));
   };
 
@@ -106,7 +106,7 @@ export function SupportActionPage({
           {label}
           <textarea
             value={value}
-            onChange={(event) => update(field.id as keyof FormState, event.target.value)}
+            onChange={(event) => update(field.id, event.target.value)}
             rows={field.id === "details" ? 5 : 4}
             className="w-full bg-background border border-border/50 rounded-xl px-4 py-3 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none"
             placeholder={field.placeholder}
@@ -121,7 +121,7 @@ export function SupportActionPage({
           {label}
           <select
             value={value}
-            onChange={(event) => update(field.id as keyof FormState, event.target.value)}
+            onChange={(event) => update(field.id, event.target.value)}
             className="w-full bg-background border border-border/50 rounded-xl px-4 py-3 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
           >
             <option value="">Select an option...</option>
@@ -138,7 +138,7 @@ export function SupportActionPage({
         {label}
         <input
           value={value}
-          onChange={(event) => update(field.id as keyof FormState, event.target.value)}
+          onChange={(event) => update(field.id, event.target.value)}
           className="w-full bg-background border border-border/50 rounded-xl px-4 py-3 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
           placeholder={field.placeholder}
         />
