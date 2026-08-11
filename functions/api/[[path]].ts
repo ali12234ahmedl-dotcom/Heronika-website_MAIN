@@ -347,8 +347,9 @@ route("POST", ["public-chat"], async (ctx) => {
     await ctx.db.insert(schema.publicChatMessagesTable).values({ author, role, text, createdAt: Math.floor(Date.now() / 1000) });
     return json({ success: true }, 201);
   } catch (err) {
-    console.error("Public chat insert failed:", err);
-    return error("Unable to save message", 500);
+    const message = err instanceof Error ? err.message : String(err);
+    console.error("Public chat insert failed:", message);
+    return error(message || "Unable to save message", 500);
   }
 });
 
