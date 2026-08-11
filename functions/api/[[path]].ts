@@ -326,6 +326,11 @@ route("GET", ["admin", "public-staff"], async (ctx) => {
 route("GET", ["public-chat"], async (ctx) => {
   const url = new URL(ctx.request.url);
   const query = url.searchParams.get("query")?.trim();
+
+  if (!ctx.env.TURSO_DATABASE_URL) {
+    return json(getLocalPublicChatMessages(query));
+  }
+
   let builder = ctx.db.select().from(schema.publicChatMessagesTable);
   if (query) {
     const normalized = `%${query.toLowerCase()}%`;
@@ -343,6 +348,19 @@ route("POST", ["public-chat"], async (ctx) => {
   const role = String(body.role || "player").trim() || "player";
   const text = String(body.text || "").trim();
   if (!text) return error("Message text required", 400);
+
+  if (!ctx.env.TURSO_DATABASE_URL) {
+    const message = {
+      id: Date.now() + Math.floor(Math.random() * 1000),
+      author,
+      role,
+      text,
+      createdAt: Date.now(),
+    };
+    LOCAL_PUBLIC_CHAT_MESSAGES.push(message);
+    return json({ success: true, localOnly: true }, 201);
+  }
+
   try {
     await ctx.db.insert(schema.publicChatMessagesTable).values({ author, role, text, createdAt: Math.floor(Date.now() / 1000) });
     return json({ success: true }, 201);
@@ -2190,6 +2208,20 @@ const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
 
+const LOCAL_PUBLIC_CHAT_MESSAGES: Array<{ id: number; author: string; role: string; text: string; createdAt: number }> = [];
+
+function getLocalPublicChatMessages(query?: string): Array<{ id: number; author: string; role: string; text: string; createdAt: number }> {
+  const normalized = query?.trim().toLowerCase();
+  const filtered = normalized
+    ? LOCAL_PUBLIC_CHAT_MESSAGES.filter((message) =>
+        message.author.toLowerCase().includes(normalized)
+        || message.role.toLowerCase().includes(normalized)
+        || message.text.toLowerCase().includes(normalized)
+      )
+    : LOCAL_PUBLIC_CHAT_MESSAGES;
+  return filtered.slice(-50).sort((a, b) => a.createdAt - b.createdAt);
+}
+
 export const onRequest: PagesFunction<Env> = async ({ request, env, params }) => {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -2225,7 +2257,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
   if (!matched) return json({ error: "Not found" }, 404);
 
   let db: Db | undefined;
-  if (matched.route.needsDb !== false) {
+  const isPublicChatRoute = matched.route.pattern.length === 1 && matched.route.pattern[0] === "public-chat";
+  if (matched.route.needsDb !== false && !(isPublicChatRoute && !env.TURSO_DATABASE_URL)) {
     try {
       const ready = await ensureReady(env);
       db = ready.db;
