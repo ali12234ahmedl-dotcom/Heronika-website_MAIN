@@ -3,12 +3,22 @@ import { db } from "../../lib/db/src/index.js";
 import { playersTable } from "../../lib/db/src/schema/index.js";
 import { eq, desc } from "drizzle-orm";
 import bcrypt from "bcryptjs";
+import rateLimit from "express-rate-limit";
 import { signPlayerToken, requirePlayer } from "../middlewares/playerAuth.js";
 import { requireAuth, signToken } from "../middlewares/auth.js";
 import type { Request } from "express";
 import type { PlayerPayload } from "../middlewares/playerAuth.js";
 
 const router = Router();
+
+// Rate limiting: 15 attempts per 15 minutes per IP for player login
+const playerLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 15, // limit each IP to 15 requests per windowMs
+  message: "Too many login attempts, please try again later",
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 router.post("/register", async (req, res) => {
   try {
@@ -50,7 +60,7 @@ router.post("/register", async (req, res) => {
   }
 });
 
-router.post("/login", async (req, res) => {
+router.post("/login", playerLoginLimiter, async (req, res) => {
   try {
     const { username, password } = req.body;
     if (!username || !password) {
