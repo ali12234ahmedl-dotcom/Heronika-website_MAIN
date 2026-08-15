@@ -3,10 +3,17 @@ import app from "./app";
 import { initDb } from "./initDb";
 
 const rawPort = process.env["PORT"];
+const jwtSecret = process.env["JWT_SECRET"];
 
 if (!rawPort) {
   throw new Error(
     "PORT environment variable is required but was not provided.",
+  );
+}
+
+if (!jwtSecret) {
+  throw new Error(
+    "JWT_SECRET environment variable is required but was not provided. Set a strong random secret.",
   );
 }
 

@@ -9,7 +9,7 @@ import {
   TrendingUp, Package, Megaphone, UserCheck, Edit2, Ban, KeySquare, Save, ChevronLeft, ImageIcon,
   Swords, Store, ExternalLink, Palette, Globe, HelpCircle, Ticket, Tag, Wrench,
   ToggleLeft, ToggleRight, Star, ClipboardList, BookOpen, Send, FileText, Trophy, Upload, ImageOff,
-  Hammer, Code2, MessageCircle,
+  Hammer, Code2, MessageCircle, MessageCircleMore, Flag, Sparkles, MessageSquareText,
 } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -31,7 +31,7 @@ interface Stats {
   recentOrders: Order[]; recentPlayers: PlayerAccount[];
 }
 
-type TabId = "dashboard" | "announcements" | "orders" | "players" | "public-chat" | "store" | "gamemodes" | "vote-sites" | "faq" | "coupons" | "staff" | "settings" | "staff-apps" | "builder-apps" | "developer-apps" | "rules" | "ban-appeals" | "partners" | "partner-apps" | "tier-tests";
+type TabId = "dashboard" | "announcements" | "orders" | "players" | "public-chat" | "store" | "gamemodes" | "vote-sites" | "faq" | "coupons" | "staff" | "settings" | "staff-apps" | "builder-apps" | "developer-apps" | "rules" | "ban-appeals" | "mute-appeals" | "reports" | "suggestions" | "feedback" | "partners" | "partner-apps" | "tier-tests";
 
 interface Partner {
   id: number; name: string; platform: string; channelUrl: string;
@@ -120,6 +120,10 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode; ownerOnly?: boole
   { id: "developer-apps", label: "Developer Apps", icon: <Code2 className="w-4 h-4" />, ownerOnly: true },
   { id: "rules",        label: "Rules",          icon: <BookOpen className="w-4 h-4" />, ownerOnly: true },
   { id: "ban-appeals",   label: "Ban Appeals",    icon: <Ban className="w-4 h-4" />, ownerOnly: true },
+  { id: "mute-appeals",  label: "Mute Appeals",   icon: <MessageCircleMore className="w-4 h-4" />, ownerOnly: true },
+  { id: "reports",       label: "Reports",        icon: <Flag className="w-4 h-4" />, ownerOnly: true },
+  { id: "suggestions",   label: "Suggestions",    icon: <Sparkles className="w-4 h-4" />, ownerOnly: true },
+  { id: "feedback",      label: "Feedback",       icon: <MessageSquareText className="w-4 h-4" />, ownerOnly: true },
   { id: "partners",      label: "Partners",       icon: <Star className="w-4 h-4" />, ownerOnly: true },
   { id: "partner-apps",  label: "Partner Apps",   icon: <Send className="w-4 h-4" />, ownerOnly: true },
   { id: "tier-tests",    label: "Tier Tests",     icon: <Trophy className="w-4 h-4" />, ownerOnly: true },
@@ -3827,6 +3831,66 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   })}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* ── Mute Appeals ─────────────────────────────────── */}
+          {activeTab === "mute-appeals" && isOwner && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="font-display font-black text-white text-2xl uppercase">Mute Appeals</h1>
+                <p className="text-muted-foreground text-sm font-sans">Review submitted mute appeals from players</p>
+              </div>
+              <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
+                <MessageCircleMore className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">Mute appeals management</p>
+                <p className="text-muted-foreground/60 font-sans text-sm mt-2">Backend integration coming soon. Players can submit mute appeals on the Support page.</p>
+              </div>
+            </div>
+          )}
+
+          {/* ── Reports ──────────────────────────────────────── */}
+          {activeTab === "reports" && isOwner && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="font-display font-black text-white text-2xl uppercase">Player Reports</h1>
+                <p className="text-muted-foreground text-sm font-sans">Review player reports and manage investigations</p>
+              </div>
+              <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
+                <Flag className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">Player reports management</p>
+                <p className="text-muted-foreground/60 font-sans text-sm mt-2">Backend integration coming soon. Players can report rule violators on the Support page.</p>
+              </div>
+            </div>
+          )}
+
+          {/* ── Suggestions ──────────────────────────────────── */}
+          {activeTab === "suggestions" && isOwner && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="font-display font-black text-white text-2xl uppercase">Suggestions</h1>
+                <p className="text-muted-foreground text-sm font-sans">Review gameplay, feature, and content suggestions from the community</p>
+              </div>
+              <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
+                <Sparkles className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">Suggestions management</p>
+                <p className="text-muted-foreground/60 font-sans text-sm mt-2">Backend integration coming soon. Players can submit ideas on the Support page.</p>
+              </div>
+            </div>
+          )}
+
+          {/* ── Feedback ──────────────────────────────────────── */}
+          {activeTab === "feedback" && isOwner && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="font-display font-black text-white text-2xl uppercase">Feedback</h1>
+                <p className="text-muted-foreground text-sm font-sans">Review player feedback on updates, features, and server experience</p>
+              </div>
+              <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
+                <MessageSquareText className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">Feedback management</p>
+                <p className="text-muted-foreground/60 font-sans text-sm mt-2">Backend integration coming soon. Players can share feedback on the Support page.</p>
+              </div>
             </div>
           )}
 

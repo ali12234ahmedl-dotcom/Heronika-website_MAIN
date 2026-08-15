@@ -3,6 +3,7 @@ import { db } from "../../lib/db/src/index.js";
 import { adminUsersTable } from "../../lib/db/src/schema/index.js";
 import { eq, ne } from "drizzle-orm";
 import bcrypt from "bcryptjs";
+import rateLimit from "express-rate-limit";
 import { signToken, requireAuth, requireOwner } from "../middlewares/auth.js";
 import type { Request } from "express";
 import type { AdminPayload } from "../middlewares/auth.js";
@@ -10,10 +11,25 @@ import type { AdminPayload } from "../middlewares/auth.js";
 const router = Router();
 type AuthReq = Request & { admin?: AdminPayload };
 
-router.post("/login", async (req, res) => {
+// Rate limiting: 15 attempts per 15 minutes per IP - generous for legitimate users
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 15, // limit each IP to 15 requests per windowMs
+  message: "Too many login attempts, please try again later",
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => {
+    // Skip rate limiting for successful requests to not penalize legitimate users
+    return false;
+  },
+});
+
+router.post("/login", loginLimiter, async (req, res) => {
   try {
     const { username, password } = req.body;
     if (!username || !password) { res.status(400).json({ error: "username and password required" }); return; }
+    if (typeof username !== "string" || typeof password !== "string") { res.status(400).json({ error: "Invalid request format" }); return; }
+    
     const [user] = await db.select().from(adminUsersTable).where(eq(adminUsersTable.username, username)).limit(1);
     if (!user) { res.status(401).json({ error: "Invalid credentials" }); return; }
     const valid = await bcrypt.compare(password, user.passwordHash);
@@ -27,9 +43,12 @@ router.post("/register", requireAuth, requireOwner, async (req: AuthReq, res) =>
   try {
     const { username, password, role = "staff" } = req.body;
     if (!username || !password) { res.status(400).json({ error: "username and password required" }); return; }
+    if (typeof username !== "string" || typeof password !== "string") { res.status(400).json({ error: "Invalid request format" }); return; }
     const validRoles = ["owner", "co-owner", "admin", "staff"];
     if (!validRoles.includes(role)) { res.status(400).json({ error: "Invalid role" }); return; }
-    const hash = await bcrypt.hash(password, 10);
+    if (password.length < 8) { res.status(400).json({ error: "Password must be at least 8 characters" }); return; }
+    
+    const hash = await bcrypt.hash(password, 12);
     const [created] = await db.insert(adminUsersTable)
       .values({ username, passwordHash: hash, role })
       .returning({ id: adminUsersTable.id, username: adminUsersTable.username, role: adminUsersTable.role });
@@ -77,12 +96,12 @@ router.patch("/users/:id", requireAuth, requireOwner, async (req: AuthReq, res) 
     const updates: Record<string, unknown> = {};
     if (role) updates.role = role;
     if (username) {
-      if (username.trim().length < 2) { res.status(400).json({ error: "Username too short" }); return; }
+      if (typeof username !== "string" || username.trim().length < 2) { res.status(400).json({ error: "Username too short" }); return; }
       updates.username = username.trim();
     }
     if (password) {
-      if (password.length < 6) { res.status(400).json({ error: "Password too short" }); return; }
-      updates.passwordHash = await bcrypt.hash(password, 10);
+      if (typeof password !== "string" || password.length < 8) { res.status(400).json({ error: "Password must be at least 8 characters" }); return; }
+      updates.passwordHash = await bcrypt.hash(password, 12);
     }
     if ("avatarUrl" in req.body) updates.avatarUrl = req.body.avatarUrl || null;
 
@@ -108,7 +127,8 @@ router.post("/change-password", requireAuth, async (req: AuthReq, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
     if (!currentPassword || !newPassword) { res.status(400).json({ error: "Both passwords required" }); return; }
-    if (newPassword.length < 6) { res.status(400).json({ error: "New password must be at least 6 characters" }); return; }
+    if (typeof currentPassword !== "string" || typeof newPassword !== "string") { res.status(400).json({ error: "Invalid request format" }); return; }
+    if (newPassword.length < 8) { res.status(400).json({ error: "New password must be at least 8 characters" }); return; }
 
     const [user] = await db.select().from(adminUsersTable).where(eq(adminUsersTable.id, req.admin!.id)).limit(1);
     if (!user) { res.status(404).json({ error: "User not found" }); return; }
@@ -116,7 +136,7 @@ router.post("/change-password", requireAuth, async (req: AuthReq, res) => {
     const valid = await bcrypt.compare(currentPassword, user.passwordHash);
     if (!valid) { res.status(401).json({ error: "Current password is incorrect" }); return; }
 
-    const hash = await bcrypt.hash(newPassword, 10);
+    const hash = await bcrypt.hash(newPassword, 12);
     await db.update(adminUsersTable).set({ passwordHash: hash }).where(eq(adminUsersTable.id, req.admin!.id));
     res.json({ success: true });
   } catch (err) { console.error(err); res.status(500).json({ error: "Failed to change password" }); }
