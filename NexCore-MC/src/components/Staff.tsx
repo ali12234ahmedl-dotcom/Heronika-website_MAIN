@@ -2,37 +2,20 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Loader2, Shield, Code2, Hammer } from "lucide-react";
 import type { ReactNode } from "react";
+import { useServerSettings } from "@/contexts/ServerSettingsContext";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
-const ROLE_GRADIENTS: Record<string, { start: string; end: string }> = {
-  Apex:                { start: "#f59e0b", end: "#ef4444" },
-  Administrator:       { start: "#a855f7", end: "#6366f1" },
-  Supervisor:          { start: "#3b82f6", end: "#06b6d4" },
-  Associate:           { start: "#06b6d4", end: "#22d3ee" },
-  Coordinator:         { start: "#fb923c", end: "#f43f5e" },
-  "Tier Test Manager": { start: "#22c55e", end: "#0ea5e9" },
-  Apprentice:          { start: "#38bdf8", end: "#14b8a6" },
-  "Developer+":        { start: "#8b5cf6", end: "#d946ef" },
-  Developer:           { start: "#d946ef", end: "#f472b6" },
-  Builder:             { start: "#10b981", end: "#84cc16" },
-  owner:               { start: "#f59e0b", end: "#ef4444" },
-  "co-owner":          { start: "#fb923c", end: "#f59e0b" },
-  admin:               { start: "#a855f7", end: "#6366f1" },
-  staff:               { start: "#38bdf8", end: "#14b8a6" },
-};
-const DEFAULT_GRADIENT = { start: "#94a3b8", end: "#64748b" };
-
-const gradientFor = (role: string, start?: string | null, end?: string | null) => {
-  const def = ROLE_GRADIENTS[role] ?? DEFAULT_GRADIENT;
-  return { start: start || def.start, end: end || def.end };
-};
-
-const STAFF_LADDER = ["Apex", "Administrator", "Supervisor", "Associate", "Coordinator", "Tier Test Manager", "Apprentice", "owner", "co-owner", "admin", "staff"];
+const STAFF_LADDER = ["Apex", "Administrator", "Supervisor", "Associate", "Tier Test Coordinator", "Tier Test Manager", "Apprentice", "owner", "co-owner", "admin", "staff"];
 const DEV_ROLES = ["Developer+", "Developer"];
 const BUILDER_ROLES = ["Builder"];
 
-function teamGroup(label: string, icon: ReactNode, members: Array<{ id: number; username: string; role: string; avatarUrl?: string | null; roleStartColor?: string | null; roleEndColor?: string | null }>) {
+function teamGroup(
+  label: string,
+  icon: ReactNode,
+  members: Array<{ id: number; username: string; role: string; avatarUrl?: string | null; roleStartColor?: string | null; roleEndColor?: string | null }>,
+  getGradient: (role: string) => { start: string; end: string }
+) {
   if (members.length === 0) return null;
   return (
     <div className="mb-16">
@@ -43,7 +26,11 @@ function teamGroup(label: string, icon: ReactNode, members: Array<{ id: number; 
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
         {members.map((member, i) => {
-          const g = gradientFor(member.role, member.roleStartColor, member.roleEndColor);
+          const fallback = getGradient(member.role);
+          const g = {
+            start: member.roleStartColor || fallback.start,
+            end: member.roleEndColor || fallback.end,
+          };
           const avatarUrl = member.avatarUrl || `https://mc-heads.net/avatar/${encodeURIComponent(member.username)}/128`;
           return (
             <motion.div
@@ -91,6 +78,7 @@ interface TeamMember {
 }
 
 export function Staff() {
+  const { getRoleGradient } = useServerSettings();
   const [staffList, setStaffList] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -139,9 +127,9 @@ export function Staff() {
           <p className="text-center text-muted-foreground font-sans">No team members found.</p>
         ) : (
           <>
-            {teamGroup("Staff Team", <Shield className="w-6 h-6" />, staffMembers)}
-            {teamGroup("Development Team", <Code2 className="w-6 h-6" />, devMembers)}
-            {teamGroup("Build Team", <Hammer className="w-6 h-6" />, builderMembers)}
+            {teamGroup("Staff Team", <Shield className="w-6 h-6" />, staffMembers, getRoleGradient)}
+            {teamGroup("Development Team", <Code2 className="w-6 h-6" />, devMembers, getRoleGradient)}
+            {teamGroup("Build Team", <Hammer className="w-6 h-6" />, builderMembers, getRoleGradient)}
           </>
         )}
       </div>

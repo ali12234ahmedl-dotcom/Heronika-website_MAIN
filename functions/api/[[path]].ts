@@ -657,8 +657,13 @@ route("DELETE", ["admin", "public-chat", ":id"], async (ctx) => {
   }
 });
 
+route("GET", ["role-colors"], async (ctx) => {
+  const [settings] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
+  return json(parseRoleColors(settings?.roleColors ?? null));
+});
+
 route("GET", ["admin", "role-colors"], async (ctx) => {
-  const adminRes = await requireOwnerOf(ctx);
+  const adminRes = await requireAdmin(ctx);
   if (adminRes instanceof Response) return adminRes;
   const [settings] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
   return json(parseRoleColors(settings?.roleColors ?? null));
@@ -668,14 +673,26 @@ route("PUT", ["admin", "role-colors"], async (ctx) => {
   const adminRes = await requireOwnerOf(ctx);
   if (adminRes instanceof Response) return adminRes;
   const body = (ctx.body as Record<string, { start?: unknown; end?: unknown }>) || {};
-  const HEX_RE = /^#[0-9a-fA-F]{6}$/;
   const clean: Record<string, { start: string; end: string }> = {};
   for (const [role, c] of Object.entries(body)) {
-    const start = String(c?.start || "");
-    const end = String(c?.end || "");
-    if (start && end && HEX_RE.test(start) && HEX_RE.test(end)) clean[role] = { start, end };
+    const rawStart = String(c?.start || "").trim();
+    const rawEnd = String(c?.end || "").trim();
+    if (rawStart && rawEnd) {
+      clean[role.trim()] = { start: rawStart, end: rawEnd };
+    }
   }
-  await ctx.db.update(schema.siteSettingsTable).set({ roleColors: JSON.stringify(clean), updatedAt: new Date() });
+  const [existing] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
+  if (existing) {
+    await ctx.db
+      .update(schema.siteSettingsTable)
+      .set({ roleColors: JSON.stringify(clean), updatedAt: new Date() })
+      .where(eq(schema.siteSettingsTable.id, existing.id));
+  } else {
+    await ctx.db.insert(schema.siteSettingsTable).values({
+      ...SETTINGS_DEFAULTS,
+      roleColors: JSON.stringify(clean),
+    });
+  }
   return json(clean);
 });
 

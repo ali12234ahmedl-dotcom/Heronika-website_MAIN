@@ -7,8 +7,21 @@ import {
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
+import { useServerSettings } from "@/contexts/ServerSettingsContext";
 import { AuthModal } from "@/components/AuthModal";
 import { Turnstile } from "@/components/Turnstile";
+
+function parseRoles(role?: string | null): string[] {
+  if (!role) return ["player"];
+  if (role.startsWith("[") && role.endsWith("]")) {
+    try {
+      const arr = JSON.parse(role);
+      if (Array.isArray(arr) && arr.length > 0) return arr.map(r => String(r).toLowerCase().trim());
+    } catch {}
+  }
+  const parts = String(role).split(",").map(r => r.trim().toLowerCase()).filter(Boolean);
+  return parts.length > 0 ? parts : ["player"];
+}
 
 const TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string) || "";
 
@@ -93,6 +106,7 @@ function Message({ msg }: { msg: string | null }) {
 
 export function ProfilePage() {
   const { player, updateProfile, changePassword, sendAccountCode, sendRegisterCode, deleteAccount, logout, refreshProfile } = usePlayerAuth();
+  const { getRoleGradient } = useServerSettings();
   const [showAuth, setShowAuth] = useState(false);
 
   const [username, setUsername] = useState("");
@@ -299,11 +313,22 @@ export function ProfilePage() {
               {(player.username || "?").charAt(0).toUpperCase()}
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-3 flex-wrap">
                 <h1 className="font-display font-black text-2xl uppercase tracking-wider">{player.username}</h1>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-heading font-bold uppercase tracking-widest bg-primary/15 border border-primary/40 text-primary">
-                  <Shield className="w-3 h-3" /> {player.role}
-                </span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {parseRoles(player.role).map((r) => {
+                    const g = getRoleGradient(r);
+                    return (
+                      <span
+                        key={r}
+                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-heading font-extrabold uppercase tracking-widest text-white shadow-sm"
+                        style={{ background: `linear-gradient(135deg, ${g.start}, ${g.end})` }}
+                      >
+                        <Shield className="w-3 h-3" /> {r}
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
               <p className="text-sm text-muted-foreground font-sans mt-0.5">
                 {player.minecraftUsername || "No Minecraft name"} · {player.email || "No email set"}

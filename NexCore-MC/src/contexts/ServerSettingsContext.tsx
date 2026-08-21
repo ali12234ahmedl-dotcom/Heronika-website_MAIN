@@ -1,6 +1,30 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from "react";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+export const DEFAULT_ROLE_GRADIENTS: Record<string, { start: string; end: string }> = {
+  apex: { start: "#f59e0b", end: "#ef4444" },
+  administrator: { start: "#a855f7", end: "#6366f1" },
+  admin: { start: "#a855f7", end: "#6366f1" },
+  supervisor: { start: "#3b82f6", end: "#06b6d4" },
+  associate: { start: "#06b6d4", end: "#22d3ee" },
+  apprentice: { start: "#38bdf8", end: "#14b8a6" },
+  "tier test coordinator": { start: "#f97316", end: "#f43f5e" },
+  "tier test manager": { start: "#22c55e", end: "#0ea5e9" },
+  "developer+": { start: "#ec4899", end: "#8b5cf6" },
+  developer: { start: "#d946ef", end: "#f472b6" },
+  builder: { start: "#10b981", end: "#84cc16" },
+  staff: { start: "#38bdf8", end: "#14b8a6" },
+  owner: { start: "#f59e0b", end: "#ef4444" },
+  "co-owner": { start: "#fb923c", end: "#f59e0b" },
+  sovereign: { start: "#f43f5e", end: "#8b5cf6" },
+  divine: { start: "#fde047", end: "#f59e0b" },
+  reaper: { start: "#7c3aed", end: "#991b1b" },
+  titan: { start: "#ea580c", end: "#b91c1c" },
+  knight: { start: "#94a3b8", end: "#2563eb" },
+  rogue: { start: "#10b981", end: "#065f46" },
+  player: { start: "#64748b", end: "#334155" },
+};
 
 export interface ServerSettings {
   serverName: string;
@@ -19,6 +43,9 @@ export interface ServerSettings {
   logoUrl: string;
   tickerText: string;
   partnerAppsOpen: boolean;
+  roleColors: Record<string, { start: string; end: string }>;
+  getRoleGradient: (role: string) => { start: string; end: string };
+  refreshRoleColors: () => Promise<void>;
 }
 
 const defaults: ServerSettings = {
@@ -38,6 +65,12 @@ const defaults: ServerSettings = {
   logoUrl: "/images/heronika-logo.png",
   tickerText: "",
   partnerAppsOpen: false,
+  roleColors: {},
+  getRoleGradient: (role: string) => {
+    const clean = String(role || "").toLowerCase().trim();
+    return DEFAULT_ROLE_GRADIENTS[clean] ?? DEFAULT_ROLE_GRADIENTS[role] ?? { start: "#64748b", end: "#334155" };
+  },
+  refreshRoleColors: async () => {},
 };
 
 function applyColors(primary: string, secondary: string) {
@@ -64,47 +97,90 @@ function applyFavicon(url: string) {
   document.head.appendChild(apple);
 }
 
+function parseRoleColorsJson(raw: unknown): Record<string, { start: string; end: string }> {
+  if (!raw) return {};
+  if (typeof raw === "object") return raw as Record<string, { start: string; end: string }>;
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") return parsed;
+    } catch {}
+  }
+  return {};
+}
+
 const ServerSettingsContext = createContext<ServerSettings>(defaults);
 
 export function ServerSettingsProvider({ children }: { children: ReactNode }) {
-  const [settings, setSettings] = useState<ServerSettings>(defaults);
+  const [settings, setSettings] = useState<Omit<ServerSettings, "getRoleGradient" | "refreshRoleColors">>(defaults);
 
-  useEffect(() => {
-    fetch(`${BASE}/api/settings`)
-      .then(r => r.ok ? r.json() : null)
-      .then(d => {
-        if (d?.serverName) {
-          const next: ServerSettings = {
-            serverName: d.serverName,
-            serverIp: d.serverIp,
-            discordUrl: d.discordUrl,
-            primaryColor: d.primaryColor || defaults.primaryColor,
-            secondaryColor: d.secondaryColor || defaults.secondaryColor,
-            bannerEnabled: d.bannerEnabled ?? false,
-            bannerText: d.bannerText ?? "",
-            bannerColor: d.bannerColor ?? "primary",
-            bannerLink: d.bannerLink ?? "",
-            maintenanceMode: d.maintenanceMode ?? false,
-            maintenanceMessage: d.maintenanceMessage || defaults.maintenanceMessage,
-            maintenanceSubtitle: d.maintenanceSubtitle || defaults.maintenanceSubtitle,
-            faviconUrl: d.faviconUrl ?? "",
-            logoUrl: d.logoUrl ?? "",
-            tickerText: d.tickerText ?? "",
-            partnerAppsOpen: d.partnerAppsOpen ?? false,
-          };
-          setSettings(next);
-          applyColors(next.primaryColor, next.secondaryColor);
-          if (next.faviconUrl) applyFavicon(next.faviconUrl);
-          document.title = next.serverName;
-          const icon = document.querySelector("link[rel='icon']");
-          if (icon) icon.setAttribute("data-name", next.serverName);
-        }
-      })
-      .catch(() => {});
+  const fetchRoleColors = useCallback(async () => {
+    try {
+      const rc = await fetch(`${BASE}/api/role-colors`).then(r => r.ok ? r.json() : null);
+      if (rc && typeof rc === "object") {
+        setSettings(prev => ({ ...prev, roleColors: rc }));
+      }
+    } catch {}
   }, []);
 
+  const loadSettings = useCallback(async () => {
+    try {
+      const d = await fetch(`${BASE}/api/settings`).then(r => r.ok ? r.json() : null);
+      if (d?.serverName) {
+        const customRoleColors = parseRoleColorsJson(d.roleColors);
+        setSettings(prev => ({
+          ...prev,
+          serverName: d.serverName,
+          serverIp: d.serverIp,
+          discordUrl: d.discordUrl,
+          primaryColor: d.primaryColor || defaults.primaryColor,
+          secondaryColor: d.secondaryColor || defaults.secondaryColor,
+          bannerEnabled: d.bannerEnabled ?? false,
+          bannerText: d.bannerText ?? "",
+          bannerColor: d.bannerColor ?? "primary",
+          bannerLink: d.bannerLink ?? "",
+          maintenanceMode: d.maintenanceMode ?? false,
+          maintenanceMessage: d.maintenanceMessage || defaults.maintenanceMessage,
+          maintenanceSubtitle: d.maintenanceSubtitle || defaults.maintenanceSubtitle,
+          faviconUrl: d.faviconUrl ?? "",
+          logoUrl: d.logoUrl ?? "",
+          tickerText: d.tickerText ?? "",
+          partnerAppsOpen: d.partnerAppsOpen ?? false,
+          roleColors: { ...prev.roleColors, ...customRoleColors },
+        }));
+        applyColors(d.primaryColor || defaults.primaryColor, d.secondaryColor || defaults.secondaryColor);
+        if (d.faviconUrl) applyFavicon(d.faviconUrl);
+        document.title = d.serverName;
+        const icon = document.querySelector("link[rel='icon']");
+        if (icon) icon.setAttribute("data-name", d.serverName);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    loadSettings();
+    fetchRoleColors();
+
+    const handleRoleColorsUpdated = () => {
+      fetchRoleColors();
+      loadSettings();
+    };
+    window.addEventListener("role-colors-updated", handleRoleColorsUpdated);
+    return () => window.removeEventListener("role-colors-updated", handleRoleColorsUpdated);
+  }, [loadSettings, fetchRoleColors]);
+
+  const getRoleGradient = useCallback((role: string) => {
+    const clean = String(role || "").toLowerCase().trim();
+    return (
+      settings.roleColors[role] ??
+      settings.roleColors[clean] ??
+      DEFAULT_ROLE_GRADIENTS[clean] ??
+      DEFAULT_ROLE_GRADIENTS[role] ?? { start: "#64748b", end: "#334155" }
+    );
+  }, [settings.roleColors]);
+
   return (
-    <ServerSettingsContext.Provider value={settings}>
+    <ServerSettingsContext.Provider value={{ ...settings, getRoleGradient, refreshRoleColors: fetchRoleColors }}>
       {children}
     </ServerSettingsContext.Provider>
   );

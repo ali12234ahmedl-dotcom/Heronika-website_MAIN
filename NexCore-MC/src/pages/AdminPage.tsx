@@ -350,29 +350,49 @@ function ColorWheel({ label, value, onChange }: {
 }) {
   const [text, setText] = useState("");
   const [invalid, setInvalid] = useState(false);
+  const colorVal = value && (value.startsWith("#") || value.startsWith("rgb") || value.startsWith("hsl"))
+    ? (value.startsWith("#") && value.length === 7 ? value : "#38bdf8")
+    : "#38bdf8";
+
   return (
     <div className="space-y-1.5">
       <label className="flex items-center gap-2 text-xs font-heading uppercase tracking-wider text-muted-foreground">
-        <input type="color" value={value} onChange={e => { onChange(e.target.value); setInvalid(false); }}
-          className="w-9 h-9 rounded-lg border border-border/50 bg-background cursor-pointer" />
-        {label}
+        <input
+          type="color"
+          value={colorVal}
+          onChange={e => {
+            onChange(e.target.value);
+            setText(e.target.value);
+            setInvalid(false);
+          }}
+          className="w-9 h-9 rounded-lg border border-border/50 bg-background cursor-pointer p-0.5"
+        />
+        <span className="truncate">{label}</span>
       </label>
       <div className="relative">
         <input
-          value={text}
+          value={text || value || ""}
           onChange={e => {
-            setText(e.target.value);
-            if (!e.target.value.trim()) { setInvalid(false); return; }
-            const hex = parseDiscordColor(e.target.value);
-            if (hex) { onChange(hex); setInvalid(false); }
-            else setInvalid(true);
+            const val = e.target.value;
+            setText(val);
+            if (!val.trim()) { setInvalid(false); return; }
+            const hex = parseDiscordColor(val);
+            if (hex) {
+              onChange(hex);
+              setInvalid(false);
+            } else if (val.startsWith("#") || val.startsWith("rgb") || val.startsWith("hsl")) {
+              onChange(val);
+              setInvalid(false);
+            } else {
+              setInvalid(true);
+            }
           }}
-          placeholder="Paste Discord color code..."
-          title="Paste a #RRGGBB hex or Discord's decimal color number — the wheel and preview update automatically"
+          placeholder="#RRGGBB or Discord ID"
+          title="Paste a #RRGGBB hex or Discord decimal color"
           className={`w-full bg-background border ${invalid ? "border-red-500/60" : "border-border/50"} rounded-lg px-2.5 py-1.5 text-xs font-mono text-white placeholder:text-muted-foreground/50 focus:outline-none focus:border-primary/60`}
         />
         {invalid && (
-          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-red-400 text-xs font-heading font-bold uppercase">Invalid</span>
+          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-red-400 text-[10px] font-heading font-bold uppercase">Invalid</span>
         )}
       </div>
     </div>
@@ -382,28 +402,26 @@ function ColorWheel({ label, value, onChange }: {
 function GradientPicker({ start, end, onStart, onEnd }: {
   start: string; end: string; onStart: (c: string) => void; onEnd: (c: string) => void;
 }) {
-  const [customStart, setCustomStart] = useState(start);
-  const [customEnd, setCustomEnd] = useState(end);
   return (
     <div className="space-y-2.5">
       <div className="flex items-center gap-3">
-        <span className={`flex-1 px-3 py-1.5 rounded-full text-center text-xs font-heading font-bold uppercase tracking-widest text-white`}
-          style={{ background: `linear-gradient(135deg, ${customStart}, ${customEnd})` }}>
+        <span className="flex-1 px-3 py-1.5 rounded-full text-center text-xs font-heading font-bold uppercase tracking-widest text-white shadow-sm"
+          style={{ background: `linear-gradient(135deg, ${start}, ${end})` }}>
           Preview
         </span>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <ColorWheel label="Start color" value={customStart} onChange={c => { setCustomStart(c); onStart(c); }} />
-        <ColorWheel label="End color" value={customEnd} onChange={c => { setCustomEnd(c); onEnd(c); }} />
+        <ColorWheel label="Start color" value={start} onChange={onStart} />
+        <ColorWheel label="End color" value={end} onChange={onEnd} />
       </div>
       <p className="text-[10px] font-sans text-muted-foreground/70 leading-snug">
-        Paste any Discord role color here — hex like <span className="font-mono text-muted-foreground">#5865f2</span> or the number Discord shows (e.g. <span className="font-mono text-muted-foreground">5793266</span>).
+        Paste any Discord role color here — hex like <span className="font-mono text-muted-foreground">#5865f2</span> or Discord decimal number (e.g. <span className="font-mono text-muted-foreground">5793266</span>).
       </p>
       <div className="flex flex-wrap gap-1.5">
         {GRADIENT_PRESETS.map((p, i) => (
           <button key={i} type="button" title={`${p.start} → ${p.end}`}
-            onClick={() => { setCustomStart(p.start); setCustomEnd(p.end); onStart(p.start); onEnd(p.end); }}
-            className={`w-8 h-8 rounded-lg border border-border/50 hover:scale-110 transition-transform ${customStart === p.start && customEnd === p.end ? "ring-2 ring-white/70" : ""}`}
+            onClick={() => { onStart(p.start); onEnd(p.end); }}
+            className={`w-8 h-8 rounded-lg border border-border/50 hover:scale-110 transition-transform ${start === p.start && end === p.end ? "ring-2 ring-white/70" : ""}`}
             style={{ background: `linear-gradient(135deg, ${p.start}, ${p.end})` }} />
         ))}
       </div>
@@ -1036,6 +1054,16 @@ export default function AdminPage() {
     } finally { setChatLoading(false); }
   }, [token]);
 
+  const fetchRoleColors = useCallback(async () => {
+    try {
+      const rc = await fetch(`${BASE}/api/role-colors`).then(r => r.ok ? r.json() : null);
+      if (rc && typeof rc === "object") {
+        setRoleColors(rc);
+        setRoleColorsDraft(rc);
+      }
+    } catch {}
+  }, []);
+
   const fetchStaff = useCallback(async () => {
     if (!token) return;
     setStaffLoading(true);
@@ -1046,7 +1074,7 @@ export default function AdminPage() {
       if (rc.ok) {
         const data = await rc.json();
         setRoleColors(data);
-        setRoleColorsDraft(JSON.parse(JSON.stringify(data)));
+        setRoleColorsDraft(data);
       }
     } finally { setStaffLoading(false); }
   }, [token]);
@@ -1170,12 +1198,13 @@ export default function AdminPage() {
 
   // ── Initial load & tab-switch triggers ──────────────────────────────
   useEffect(() => {
+    fetchRoleColors();
     if (!token) return;
     fetch(`${BASE}/api/admin/me`, { headers: { Authorization: `Bearer ${token}` } })
       .then(r => r.ok ? r.json() : Promise.reject())
       .then(d => setAdmin({ id: d.id, username: d.username, role: d.role, permissions: d.permissions, roleStartColor: d.roleStartColor, roleEndColor: d.roleEndColor, avatarUrl: d.avatarUrl, createdAt: d.createdAt ?? "" }))
       .catch(() => { localStorage.removeItem("admin_token"); setToken(null); });
-  }, [token]);
+  }, [token, fetchRoleColors]);
 
   useEffect(() => {
     if (!token) return;
@@ -1424,9 +1453,18 @@ export default function AdminPage() {
         body: JSON.stringify(roleColorsDraft),
       });
       if (r.ok) {
-        setRoleColors(roleColorsDraft);
+        const saved = await r.json().catch(() => roleColorsDraft);
+        const nextColors = saved && typeof saved === "object" ? saved : roleColorsDraft;
+        setRoleColors(nextColors);
+        setRoleColorsDraft(nextColors);
         setColorSuccess("Role colors saved and applied everywhere!");
+        window.dispatchEvent(new Event("role-colors-updated"));
+      } else {
+        const err = await r.json().catch(() => ({}));
+        setColorSuccess(err.error ? `Error: ${err.error}` : "Failed to save role colors");
       }
+    } catch {
+      setColorSuccess("Network error saving role colors");
     } finally { setRoleColorsSaving(false); }
   };
 
@@ -1458,7 +1496,7 @@ export default function AdminPage() {
   };
 
   const roleGradientFor = (role: string, start?: string | null, end?: string | null) => {
-    const rc = roleColors[role] ?? roleColors[role.toLowerCase()] ?? roleColorsDraft[role] ?? roleColorsDraft[role.toLowerCase()];
+    const rc = roleColorsDraft[role] ?? roleColorsDraft[role.toLowerCase()] ?? roleColors[role] ?? roleColors[role.toLowerCase()];
     if (rc?.start && rc?.end) return { start: rc.start, end: rc.end };
     return gradientFor(role, start, end);
   };
@@ -2527,7 +2565,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                               <div className="text-xs text-muted-foreground font-sans">⛏ {p.minecraftUsername}</div>
                               <div className="flex items-center gap-1 mt-1 flex-wrap">
                                 {parseRoles(p.role).map((r) => {
-                                  const g = ROLE_GRADIENTS[r] || { start: "#64748b", end: "#334155" };
+                                  const g = roleGradientFor(r);
                                   return (
                                     <span
                                       key={r}
@@ -2575,7 +2613,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </div>
                         <div className="flex items-center gap-2 flex-wrap justify-end">
                           {parseRoles(selectedPlayer.role).map((r) => {
-                            const g = ROLE_GRADIENTS[r] || { start: "#64748b", end: "#334155" };
+                            const g = roleGradientFor(r);
                             return (
                               <span
                                 key={r}

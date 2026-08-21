@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
+import { useServerSettings } from "@/contexts/ServerSettingsContext";
 
 type ReplyInfo = {
   id: string;
@@ -131,15 +132,16 @@ function getPrimaryRole(roles: string[]): string {
   return roles[0];
 }
 
-const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
+const getRoleBadgeInfo = (rawRole?: string, customGradient?: { start: string; end: string }): RoleBadgeInfo => {
   const r = String(rawRole || "player").toLowerCase().trim();
+  const bg = customGradient ? `linear-gradient(135deg, ${customGradient.start}, ${customGradient.end})` : undefined;
 
   // Apex (Fiery Gold to Red Crimson)
   if (r === "apex") {
     return {
       label: "APEX",
       badgeClass: "text-white font-black shadow-[0_0_14px_rgba(245,158,11,0.6)] border border-amber-400/60",
-      badgeStyle: { background: "linear-gradient(135deg, #f59e0b, #ef4444)" },
+      badgeStyle: { background: bg || "linear-gradient(135deg, #f59e0b, #ef4444)" },
       nameClass: "bg-gradient-to-r from-amber-300 via-orange-400 to-red-400 bg-clip-text text-transparent font-black drop-shadow-[0_0_8px_rgba(245,158,11,0.5)]",
       cardClass: "border-amber-500/40 bg-gradient-to-r from-amber-500/[0.09] to-red-500/[0.04] shadow-[0_0_15px_rgba(245,158,11,0.1)]",
       iconType: "crown",
@@ -151,7 +153,7 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     return {
       label: "ADMIN",
       badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(168,85,247,0.5)] border border-purple-400/40",
-      badgeStyle: { background: "linear-gradient(135deg, #a855f7, #6366f1)" },
+      badgeStyle: { background: bg || "linear-gradient(135deg, #a855f7, #6366f1)" },
       nameClass: "bg-gradient-to-r from-purple-300 via-fuchsia-300 to-indigo-300 bg-clip-text text-transparent font-bold",
       cardClass: "border-purple-500/40 bg-purple-500/[0.08] shadow-[0_0_15px_rgba(168,85,247,0.08)]",
       iconType: "zap",
@@ -163,7 +165,7 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     return {
       label: "SUPERVISOR",
       badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(59,130,246,0.5)] border border-blue-400/40",
-      badgeStyle: { background: "linear-gradient(135deg, #3b82f6, #06b6d4)" },
+      badgeStyle: { background: bg || "linear-gradient(135deg, #3b82f6, #06b6d4)" },
       nameClass: "bg-gradient-to-r from-blue-300 to-cyan-300 bg-clip-text text-transparent font-bold",
       cardClass: "border-blue-500/40 bg-blue-500/[0.08]",
       iconType: "shield",
@@ -175,7 +177,7 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     return {
       label: "ASSOCIATE",
       badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(6,182,212,0.5)] border border-cyan-400/40",
-      badgeStyle: { background: "linear-gradient(135deg, #06b6d4, #22d3ee)" },
+      badgeStyle: { background: bg || "linear-gradient(135deg, #06b6d4, #22d3ee)" },
       nameClass: "bg-gradient-to-r from-cyan-300 to-teal-200 bg-clip-text text-transparent font-bold",
       cardClass: "border-cyan-500/40 bg-cyan-500/[0.07]",
       iconType: "star",
@@ -187,7 +189,7 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     return {
       label: "APPRENTICE",
       badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(56,189,248,0.5)] border border-sky-400/40",
-      badgeStyle: { background: "linear-gradient(135deg, #38bdf8, #14b8a6)" },
+      badgeStyle: { background: bg || "linear-gradient(135deg, #38bdf8, #14b8a6)" },
       nameClass: "bg-gradient-to-r from-sky-300 to-teal-300 bg-clip-text text-transparent font-bold",
       cardClass: "border-sky-500/40 bg-sky-500/[0.07]",
       iconType: "sparkles",
@@ -199,7 +201,7 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     return {
       label: "ROGUE",
       badgeClass: "text-white font-extrabold shadow-[0_0_12px_rgba(16,185,129,0.6)] border border-emerald-400/50",
-      badgeStyle: { background: "linear-gradient(135deg, #10b981, #065f46)" },
+      badgeStyle: { background: bg || "linear-gradient(135deg, #10b981, #065f46)" },
       nameClass: "bg-gradient-to-r from-emerald-300 via-teal-300 to-green-400 bg-clip-text text-transparent font-extrabold tracking-wide drop-shadow-[0_0_8px_rgba(16,185,129,0.4)]",
       cardClass: "border-emerald-500/40 bg-emerald-500/[0.08] shadow-[0_0_15px_rgba(16,185,129,0.08)]",
       iconType: "shield",
@@ -211,7 +213,7 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     return {
       label: "KNIGHT",
       badgeClass: "text-white font-extrabold shadow-[0_0_12px_rgba(37,99,235,0.5)] border border-blue-400/50",
-      badgeStyle: { background: "linear-gradient(135deg, #94a3b8, #2563eb)" },
+      badgeStyle: { background: bg || "linear-gradient(135deg, #94a3b8, #2563eb)" },
       nameClass: "bg-gradient-to-r from-slate-200 via-sky-300 to-blue-400 bg-clip-text text-transparent font-extrabold drop-shadow-[0_0_8px_rgba(59,130,246,0.3)]",
       cardClass: "border-blue-500/40 bg-blue-500/[0.07] shadow-[0_0_15px_rgba(37,99,235,0.08)]",
       iconType: "swords",
@@ -223,7 +225,7 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     return {
       label: "TITAN",
       badgeClass: "text-white font-black shadow-[0_0_14px_rgba(234,88,12,0.6)] border border-orange-500/50",
-      badgeStyle: { background: "linear-gradient(135deg, #ea580c, #b91c1c)" },
+      badgeStyle: { background: bg || "linear-gradient(135deg, #ea580c, #b91c1c)" },
       nameClass: "bg-gradient-to-r from-amber-400 via-orange-500 to-red-500 bg-clip-text text-transparent font-black tracking-wide drop-shadow-[0_0_8px_rgba(234,88,12,0.5)]",
       cardClass: "border-orange-500/40 bg-orange-500/[0.08] shadow-[0_0_15px_rgba(234,88,12,0.1)]",
       iconType: "flame",
@@ -235,7 +237,7 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     return {
       label: "DIVINE",
       badgeClass: "text-amber-950 font-black shadow-[0_0_15px_rgba(253,224,71,0.7)] border border-yellow-300",
-      badgeStyle: { background: "linear-gradient(135deg, #fde047, #f59e0b)" },
+      badgeStyle: { background: bg || "linear-gradient(135deg, #fde047, #f59e0b)" },
       nameClass: "bg-gradient-to-r from-yellow-200 via-amber-300 to-yellow-400 bg-clip-text text-transparent font-black tracking-wide drop-shadow-[0_0_10px_rgba(253,224,71,0.6)]",
       cardClass: "border-yellow-400/50 bg-yellow-400/[0.08] shadow-[0_0_20px_rgba(253,224,71,0.12)]",
       iconType: "sparkles",
@@ -247,7 +249,7 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     return {
       label: "REAPER",
       badgeClass: "text-white font-black shadow-[0_0_14px_rgba(124,58,237,0.6)] border border-purple-500/50",
-      badgeStyle: { background: "linear-gradient(135deg, #7c3aed, #991b1b)" },
+      badgeStyle: { background: bg || "linear-gradient(135deg, #7c3aed, #991b1b)" },
       nameClass: "bg-gradient-to-r from-purple-300 via-rose-400 to-red-500 bg-clip-text text-transparent font-black tracking-wide drop-shadow-[0_0_8px_rgba(124,58,237,0.5)]",
       cardClass: "border-purple-600/40 bg-gradient-to-r from-purple-900/[0.15] to-red-900/[0.1] shadow-[0_0_15px_rgba(124,58,237,0.1)]",
       iconType: "skull",
@@ -259,7 +261,7 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     return {
       label: "SOVEREIGN",
       badgeClass: "text-white font-black shadow-[0_0_15px_rgba(244,63,94,0.6)] border border-rose-400/50",
-      badgeStyle: { background: "linear-gradient(135deg, #f43f5e, #8b5cf6)" },
+      badgeStyle: { background: bg || "linear-gradient(135deg, #f43f5e, #8b5cf6)" },
       nameClass: "bg-gradient-to-r from-rose-300 via-pink-300 to-purple-300 bg-clip-text text-transparent font-black tracking-wide drop-shadow-[0_0_10px_rgba(244,63,94,0.5)]",
       cardClass: "border-rose-500/40 bg-gradient-to-r from-rose-500/[0.08] to-purple-500/[0.06] shadow-[0_0_18px_rgba(244,63,94,0.12)]",
       iconType: "crown",
@@ -271,7 +273,7 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     return {
       label: "OWNER",
       badgeClass: "text-white font-black shadow-[0_0_12px_rgba(245,158,11,0.5)] border border-amber-500/40",
-      badgeStyle: { background: "linear-gradient(135deg, #f59e0b, #ef4444)" },
+      badgeStyle: { background: bg || "linear-gradient(135deg, #f59e0b, #ef4444)" },
       nameClass: "bg-gradient-to-r from-amber-300 via-amber-400 to-red-400 bg-clip-text text-transparent font-black",
       cardClass: "border-amber-500/40 bg-amber-500/[0.07] shadow-[0_0_15px_rgba(245,158,11,0.08)]",
       iconType: "crown",
@@ -283,7 +285,7 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     return {
       label: "CO-OWNER",
       badgeClass: "text-white font-black shadow-[0_0_10px_rgba(249,115,22,0.5)] border border-orange-500/40",
-      badgeStyle: { background: "linear-gradient(135deg, #fb923c, #f59e0b)" },
+      badgeStyle: { background: bg || "linear-gradient(135deg, #fb923c, #f59e0b)" },
       nameClass: "bg-gradient-to-r from-orange-300 to-amber-400 bg-clip-text text-transparent font-black",
       cardClass: "border-orange-500/40 bg-orange-500/[0.07]",
       iconType: "star",
@@ -295,7 +297,7 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     return {
       label: "DEV+",
       badgeClass: "text-white font-black shadow-[0_0_14px_rgba(236,72,153,0.6)] border border-pink-400/60",
-      badgeStyle: { background: "linear-gradient(135deg, #ec4899, #8b5cf6)" },
+      badgeStyle: { background: bg || "linear-gradient(135deg, #ec4899, #8b5cf6)" },
       nameClass: "bg-gradient-to-r from-pink-300 via-fuchsia-300 to-purple-300 bg-clip-text text-transparent font-black drop-shadow-[0_0_8px_rgba(236,72,153,0.5)]",
       cardClass: "border-pink-500/40 bg-gradient-to-r from-pink-500/[0.09] to-purple-500/[0.06] shadow-[0_0_15px_rgba(236,72,153,0.1)]",
       iconType: "code",
@@ -307,7 +309,7 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     return {
       label: "DEVELOPER",
       badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(217,70,239,0.5)] border border-pink-400/40",
-      badgeStyle: { background: "linear-gradient(135deg, #d946ef, #f472b6)" },
+      badgeStyle: { background: bg || "linear-gradient(135deg, #d946ef, #f472b6)" },
       nameClass: "bg-gradient-to-r from-fuchsia-300 via-pink-300 to-rose-300 bg-clip-text text-transparent font-bold",
       cardClass: "border-fuchsia-500/40 bg-fuchsia-500/[0.08]",
       iconType: "code",
@@ -319,7 +321,7 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     return {
       label: "BUILDER",
       badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(16,185,129,0.5)] border border-emerald-400/40",
-      badgeStyle: { background: "linear-gradient(135deg, #10b981, #84cc16)" },
+      badgeStyle: { background: bg || "linear-gradient(135deg, #10b981, #84cc16)" },
       nameClass: "bg-gradient-to-r from-emerald-300 to-lime-300 bg-clip-text text-transparent font-bold",
       cardClass: "border-emerald-500/40 bg-emerald-500/[0.08]",
       iconType: "hammer",
@@ -337,7 +339,7 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     return {
       label: isTier ? "TEST COORDINATOR" : "COORDINATOR",
       badgeClass: "text-white font-extrabold shadow-[0_0_12px_rgba(245,158,11,0.5)] border border-amber-400/50",
-      badgeStyle: { background: "linear-gradient(135deg, #f59e0b, #06b6d4)" },
+      badgeStyle: { background: bg || "linear-gradient(135deg, #f59e0b, #06b6d4)" },
       nameClass: "bg-gradient-to-r from-amber-300 via-teal-300 to-cyan-300 bg-clip-text text-transparent font-extrabold drop-shadow-[0_0_8px_rgba(245,158,11,0.4)]",
       cardClass: "border-amber-500/40 bg-amber-500/[0.08] shadow-[0_0_15px_rgba(245,158,11,0.08)]",
       iconType: "swords",
@@ -349,7 +351,7 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     return {
       label: "STAFF",
       badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(56,189,248,0.5)] border border-cyan-400/40",
-      badgeStyle: { background: "linear-gradient(135deg, #38bdf8, #14b8a6)" },
+      badgeStyle: { background: bg || "linear-gradient(135deg, #38bdf8, #14b8a6)" },
       nameClass: "bg-gradient-to-r from-cyan-300 to-teal-300 bg-clip-text text-transparent font-bold",
       cardClass: "border-cyan-500/40 bg-cyan-500/[0.08]",
       iconType: "sparkles",
@@ -365,6 +367,20 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
       nameClass: "text-amber-400 font-bold",
       cardClass: "border-amber-500/30 bg-amber-500/10 text-amber-100",
       iconType: "bot",
+    };
+  }
+
+  // Custom or non-standard role
+  if (r !== "player") {
+    const start = customGradient?.start || "#38bdf8";
+    const end = customGradient?.end || "#14b8a6";
+    return {
+      label: String(rawRole || r).toUpperCase(),
+      badgeClass: "text-white font-extrabold shadow-[0_0_10px_rgba(255,255,255,0.25)] border border-white/30",
+      badgeStyle: { background: `linear-gradient(135deg, ${start}, ${end})` },
+      nameClass: "font-bold text-white",
+      cardClass: "border-white/20 bg-white/[0.06] text-white/95",
+      iconType: "star",
     };
   }
 
@@ -456,6 +472,7 @@ const formatTime = (timestamp: number) => {
 
 export function PublicChat() {
   const { player } = usePlayerAuth();
+  const { getRoleGradient } = useServerSettings();
   const [open, setOpen] = useState(false);
   const [visible, setVisible] = useState(true);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -1114,7 +1131,7 @@ export function PublicChat() {
                         className="border-t border-amber-500/20 max-h-48 overflow-y-auto divide-y divide-amber-500/10 p-1.5 space-y-1.5 scrollbar-thin"
                       >
                         {pinnedMessages.map((pinMsg, index) => {
-                          const badge = getRoleBadgeInfo(pinMsg.role);
+                          const badge = getRoleBadgeInfo(pinMsg.role, getRoleGradient(pinMsg.role));
                           return (
                             <div
                               key={pinMsg.id}
@@ -1208,7 +1225,7 @@ export function PublicChat() {
                       const isHighlighted = highlightedMessageId === message.id;
                       const rolesList = parseRoles(message.role);
                       const primaryRole = getPrimaryRole(rolesList);
-                      const badge = getRoleBadgeInfo(primaryRole);
+                      const badge = getRoleBadgeInfo(primaryRole, getRoleGradient(primaryRole));
 
                       return (
                         <motion.div
@@ -1243,7 +1260,7 @@ export function PublicChat() {
                                 {message.author}
                               </span>
                               {rolesList.map((r) => {
-                                const b = getRoleBadgeInfo(r);
+                                const b = getRoleBadgeInfo(r, getRoleGradient(r));
                                 if (b.label === "PLAYER" && rolesList.length > 1) return null;
                                 return (
                                   <span
