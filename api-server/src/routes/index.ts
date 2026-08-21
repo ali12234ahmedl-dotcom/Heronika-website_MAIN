@@ -15,6 +15,7 @@ import staffApplicationsRouter from "./staffApplications.js";
 import rulesRouter from "./rules.js";
 import banAppealsRouter from "./banAppeals.js";
 import partnersRouter from "./partners.js";
+import publicChatRouter from "./publicChat.js";
 
 const router: IRouter = Router();
 
@@ -34,5 +35,6 @@ router.use("/staff-applications", staffApplicationsRouter);
 router.use("/rules", rulesRouter);
 router.use("/ban-appeals", banAppealsRouter);
 router.use("/partners", partnersRouter);
+router.use("/public-chat", publicChatRouter);
 
 export default router;

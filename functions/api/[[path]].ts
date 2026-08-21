@@ -24,7 +24,7 @@ interface HandlerCtx {
   params: string[];
   pathParams: Record<string, string>;
   body: any;
-  db?: Db;
+  db: Db;
   admin?: TokenPayload;
   player?: TokenPayload;
 }
@@ -326,20 +326,34 @@ route("GET", ["admin", "public-staff"], async (ctx) => {
 route("GET", ["public-chat"], async (ctx) => {
   const url = new URL(ctx.request.url);
   const query = url.searchParams.get("query")?.trim();
+  const SEVEN_DAYS_SECONDS = 7 * 24 * 60 * 60;
+  const cutoffSeconds = Math.floor(Date.now() / 1000) - SEVEN_DAYS_SECONDS;
 
   if (!ctx.env.TURSO_DATABASE_URL) {
     return json(getLocalPublicChatMessages(query));
   }
 
-  let builder = ctx.db.select().from(schema.publicChatMessagesTable);
+  // Auto-delete messages older than 7 days from Turso DB
+  try {
+    await ctx.db.delete(schema.publicChatMessagesTable).where(sql`${schema.publicChatMessagesTable.createdAt} < ${cutoffSeconds}`);
+  } catch {}
+
+  const conditions = [sql`${schema.publicChatMessagesTable.createdAt} >= ${cutoffSeconds}`];
   if (query) {
     const normalized = `%${query.toLowerCase()}%`;
-    builder = builder.where(sql`LOWER(${schema.publicChatMessagesTable.author}) LIKE ${normalized}
+    conditions.push(sql`(LOWER(${schema.publicChatMessagesTable.author}) LIKE ${normalized}
       OR LOWER(${schema.publicChatMessagesTable.role}) LIKE ${normalized}
-      OR LOWER(${schema.publicChatMessagesTable.text}) LIKE ${normalized}`);
+      OR LOWER(${schema.publicChatMessagesTable.text}) LIKE ${normalized})`);
   }
-  const rows = await builder.orderBy(desc(schema.publicChatMessagesTable.createdAt)).limit(50);
-  return json(rows);
+
+  const rows = await ctx.db
+    .select()
+    .from(schema.publicChatMessagesTable)
+    .where(and(...conditions))
+    .orderBy(desc(schema.publicChatMessagesTable.createdAt))
+    .limit(100);
+
+  return json(rows.reverse());
 });
 
 route("POST", ["public-chat"], async (ctx) => {
@@ -348,6 +362,9 @@ route("POST", ["public-chat"], async (ctx) => {
   const role = String(body.role || "player").trim() || "player";
   const text = String(body.text || "").trim();
   if (!text) return error("Message text required", 400);
+
+  const SEVEN_DAYS_SECONDS = 7 * 24 * 60 * 60;
+  const cutoffSeconds = Math.floor(Date.now() / 1000) - SEVEN_DAYS_SECONDS;
 
   if (!ctx.env.TURSO_DATABASE_URL) {
     const message = {
@@ -358,12 +375,23 @@ route("POST", ["public-chat"], async (ctx) => {
       createdAt: Date.now(),
     };
     LOCAL_PUBLIC_CHAT_MESSAGES.push(message);
-    return json({ success: true, localOnly: true }, 201);
+    const cutoffMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const valid = LOCAL_PUBLIC_CHAT_MESSAGES.filter((m) => m.createdAt >= cutoffMs);
+    LOCAL_PUBLIC_CHAT_MESSAGES.length = 0;
+    LOCAL_PUBLIC_CHAT_MESSAGES.push(...valid);
+    return json({ success: true, localOnly: true, message }, 201);
   }
 
   try {
-    await ctx.db.insert(schema.publicChatMessagesTable).values({ author, role, text, createdAt: Math.floor(Date.now() / 1000) });
-    return json({ success: true }, 201);
+    try {
+      await ctx.db.delete(schema.publicChatMessagesTable).where(sql`${schema.publicChatMessagesTable.createdAt} < ${cutoffSeconds}`);
+    } catch {}
+
+    const [created] = await ctx.db
+      .insert(schema.publicChatMessagesTable)
+      .values({ author, role, text, createdAt: new Date() })
+      .returning();
+    return json({ success: true, message: created }, 201);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("Public chat insert failed:", message);
@@ -376,14 +404,23 @@ route("GET", ["admin", "public-chat"], async (ctx) => {
   if (adminRes instanceof Response) return adminRes;
   const url = new URL(ctx.request.url);
   const query = url.searchParams.get("query")?.trim();
-  let builder = ctx.db.select().from(schema.publicChatMessagesTable);
   if (query) {
     const normalized = `%${query.toLowerCase()}%`;
-    builder = builder.where(sql`LOWER(${schema.publicChatMessagesTable.author}) LIKE ${normalized}
-      OR LOWER(${schema.publicChatMessagesTable.role}) LIKE ${normalized}
-      OR LOWER(${schema.publicChatMessagesTable.text}) LIKE ${normalized}`);
+    const rows = await ctx.db
+      .select()
+      .from(schema.publicChatMessagesTable)
+      .where(sql`LOWER(${schema.publicChatMessagesTable.author}) LIKE ${normalized}
+        OR LOWER(${schema.publicChatMessagesTable.role}) LIKE ${normalized}
+        OR LOWER(${schema.publicChatMessagesTable.text}) LIKE ${normalized}`)
+      .orderBy(desc(schema.publicChatMessagesTable.createdAt))
+      .limit(200);
+    return json(rows);
   }
-  const rows = await builder.orderBy(desc(schema.publicChatMessagesTable.createdAt)).limit(200);
+  const rows = await ctx.db
+    .select()
+    .from(schema.publicChatMessagesTable)
+    .orderBy(desc(schema.publicChatMessagesTable.createdAt))
+    .limit(200);
   return json(rows);
 });
 
@@ -2211,15 +2248,21 @@ const CORS_HEADERS: Record<string, string> = {
 const LOCAL_PUBLIC_CHAT_MESSAGES: Array<{ id: number; author: string; role: string; text: string; createdAt: number }> = [];
 
 function getLocalPublicChatMessages(query?: string): Array<{ id: number; author: string; role: string; text: string; createdAt: number }> {
+  const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+  const cutoff = Date.now() - SEVEN_DAYS_MS;
+  const validMessages = LOCAL_PUBLIC_CHAT_MESSAGES.filter((message) => message.createdAt >= cutoff);
+  LOCAL_PUBLIC_CHAT_MESSAGES.length = 0;
+  LOCAL_PUBLIC_CHAT_MESSAGES.push(...validMessages);
+
   const normalized = query?.trim().toLowerCase();
   const filtered = normalized
-    ? LOCAL_PUBLIC_CHAT_MESSAGES.filter((message) =>
+    ? validMessages.filter((message) =>
         message.author.toLowerCase().includes(normalized)
         || message.role.toLowerCase().includes(normalized)
         || message.text.toLowerCase().includes(normalized)
       )
-    : LOCAL_PUBLIC_CHAT_MESSAGES;
-  return filtered.slice(-50).sort((a, b) => a.createdAt - b.createdAt);
+    : validMessages;
+  return filtered.slice(-100).sort((a, b) => a.createdAt - b.createdAt);
 }
 
 export const onRequest: PagesFunction<Env> = async ({ request, env, params }) => {

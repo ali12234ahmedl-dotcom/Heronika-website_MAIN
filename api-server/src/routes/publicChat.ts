@@ -1,0 +1,81 @@
+import { Router } from "express";
+import { db } from "../../lib/db/src/index.js";
+import { publicChatMessagesTable } from "../../lib/db/src/schema/index.js";
+import { desc, sql, and } from "drizzle-orm";
+
+const router = Router();
+const SEVEN_DAYS_SECONDS = 7 * 24 * 60 * 60;
+
+router.get("/", async (req, res) => {
+  try {
+    const query = typeof req.query.query === "string" ? req.query.query.trim() : "";
+    const cutoffSeconds = Math.floor(Date.now() / 1000) - SEVEN_DAYS_SECONDS;
+
+    // Auto-delete messages older than 7 days
+    try {
+      await db
+        .delete(publicChatMessagesTable)
+        .where(sql`${publicChatMessagesTable.createdAt} < ${cutoffSeconds}`);
+    } catch {}
+
+    let builder = db
+      .select()
+      .from(publicChatMessagesTable)
+      .where(sql`${publicChatMessagesTable.createdAt} >= ${cutoffSeconds}`);
+
+    if (query) {
+      const normalized = `%${query.toLowerCase()}%`;
+      builder = builder.where(
+        and(
+          sql`${publicChatMessagesTable.createdAt} >= ${cutoffSeconds}`,
+          sql`(LOWER(${publicChatMessagesTable.author}) LIKE ${normalized}
+            OR LOWER(${publicChatMessagesTable.role}) LIKE ${normalized}
+            OR LOWER(${publicChatMessagesTable.text}) LIKE ${normalized})`
+        )
+      );
+    }
+
+    const rows = await builder.orderBy(desc(publicChatMessagesTable.createdAt)).limit(100);
+    res.json(rows.reverse());
+  } catch (err) {
+    console.error("Failed to fetch chat messages:", err);
+    res.status(500).json({ error: "Failed to fetch chat messages" });
+  }
+});
+
+router.post("/", async (req, res) => {
+  try {
+    const { author = "Guest", role = "player", text } = req.body || {};
+    const trimmedText = String(text || "").trim();
+    if (!trimmedText) {
+      res.status(400).json({ error: "Message text required" });
+      return;
+    }
+
+    const cutoffSeconds = Math.floor(Date.now() / 1000) - SEVEN_DAYS_SECONDS;
+
+    // Purge old messages
+    try {
+      await db
+        .delete(publicChatMessagesTable)
+        .where(sql`${publicChatMessagesTable.createdAt} < ${cutoffSeconds}`);
+    } catch {}
+
+    const [created] = await db
+      .insert(publicChatMessagesTable)
+      .values({
+        author: String(author || "Guest").trim() || "Guest",
+        role: String(role || "player").trim() || "player",
+        text: trimmedText,
+        createdAt: new Date(),
+      })
+      .returning();
+
+    res.status(201).json({ success: true, message: created });
+  } catch (err) {
+    console.error("Failed to save chat message:", err);
+    res.status(500).json({ error: "Failed to save chat message" });
+  }
+});
+
+export default router;

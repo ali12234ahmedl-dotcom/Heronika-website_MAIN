@@ -1,6 +1,6 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { MessageCircle, Send, X, Shield, Bot, User, Sparkles } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { MessageCircle, Send, X, Shield, Bot, User, ChevronDown } from "lucide-react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
 
 type ChatMessage = {
@@ -13,7 +13,8 @@ type ChatMessage = {
 };
 
 const STORAGE_KEY = "heronika_public_chat_messages";
-const ONE_WEEK = 1000 * 60 * 60 * 24 * 7;
+const LAST_SEEN_KEY = "heronika_chat_last_seen";
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const API_BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const getApiUrl = (path: string) => `${API_BASE || ""}/api/${path}`;
 
@@ -22,19 +23,21 @@ const DEFAULT_WELCOME_MESSAGES: ChatMessage[] = [
     id: "system-welcome",
     author: "Heronika Network",
     role: "system",
-    text: "Welcome to Heronika Network! 👋 Feel free to chat, ask questions, or connect with our community and staff team.",
+    text: "Welcome to Heronika Network free-for-all chat! 👋 Everyone can chat here freely. Messages stay active for 7 days.",
     time: Date.now() - 60000,
   },
 ];
 
+// Prune messages older than 7 days
 const pruneOldMessages = (messages: ChatMessage[]) => {
-  const cutoff = Date.now() - ONE_WEEK;
+  const cutoff = Date.now() - SEVEN_DAYS_MS;
   return messages.filter((message) => message.time >= cutoff);
 };
 
 const normalizeServerMessage = (message: any): ChatMessage => {
   const rawTime = message.createdAt ?? message.created_at ?? Date.now();
   let time = typeof rawTime === "number" ? rawTime : Date.parse(String(rawTime)) || Date.now();
+  // If in seconds (<1e12), convert to milliseconds
   if (typeof rawTime === "number" && rawTime > 0 && rawTime < 1e12) {
     time = rawTime * 1000;
   }
@@ -49,7 +52,12 @@ const normalizeServerMessage = (message: any): ChatMessage => {
 
 const formatTime = (timestamp: number) => {
   const date = new Date(timestamp);
-  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const now = new Date();
+  const isToday = date.toDateString() === now.toDateString();
+  const timeStr = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (isToday) return timeStr;
+  const monthDay = date.toLocaleDateString([], { month: "short", day: "numeric" });
+  return `${monthDay} ${timeStr}`;
 };
 
 export function PublicChat() {
@@ -59,10 +67,12 @@ export function PublicChat() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [hydrated, setHydrated] = useState(false);
-  const [syncNotice, setSyncNotice] = useState("");
   const [loading, setLoading] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
   const messagesRef = useRef<HTMLDivElement | null>(null);
   const lastY = useRef(0);
+  const isScrolledNearBottom = useRef(true);
 
   // Initialize and load saved messages
   useEffect(() => {
@@ -72,8 +82,11 @@ export function PublicChat() {
       if (saved) {
         const parsed = JSON.parse(saved) as ChatMessage[];
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setMessages(pruneOldMessages(parsed));
-          return;
+          const valid = pruneOldMessages(parsed);
+          if (valid.length > 0) {
+            setMessages(valid);
+            return;
+          }
         }
       }
     } catch {
@@ -93,17 +106,51 @@ export function PublicChat() {
     }
   }, [messages, hydrated]);
 
-  // Auto-scroll to bottom on new message or when opened
+  // Scroll to bottom helper
+  const scrollToBottom = useCallback((smooth = true) => {
+    if (!messagesRef.current) return;
+    const el = messagesRef.current;
+    if (smooth) {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, []);
+
+  // When chat opens, immediately scroll to the bottom to see latest message
   useEffect(() => {
     if (open) {
-      setTimeout(() => {
-        messagesRef.current?.scrollTo({ top: messagesRef.current.scrollHeight, behavior: "smooth" });
-      }, 50);
+      setUnreadCount(0);
+      try {
+        window.localStorage.setItem(LAST_SEEN_KEY, String(Date.now()));
+      } catch {}
+      // Immediate scroll to bottom
+      requestAnimationFrame(() => {
+        scrollToBottom(false);
+        setTimeout(() => scrollToBottom(true), 80);
+      });
       setVisible(true);
     }
-  }, [messages, open]);
+  }, [open, scrollToBottom]);
 
-  // Auto-hide button on downward scroll
+  // When messages change, auto-scroll to bottom if already near bottom
+  useEffect(() => {
+    if (open && isScrolledNearBottom.current) {
+      scrollToBottom(true);
+    }
+  }, [messages, open, scrollToBottom]);
+
+  // Track scroll position inside message container
+  const handleScrollContainer = () => {
+    if (!messagesRef.current) return;
+    const { scrollTop, scrollHeight, clientHeight } = messagesRef.current;
+    const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
+    const isNearBottom = distanceFromBottom < 80;
+    isScrolledNearBottom.current = isNearBottom;
+    setShowScrollBottom(!isNearBottom);
+  };
+
+  // Auto-hide toggle button on downward window scroll
   useEffect(() => {
     let ticking = false;
     const onScroll = () => {
@@ -134,42 +181,67 @@ export function PublicChat() {
     }
   }, [visible]);
 
-  // Fetch messages from server with graceful offline/dev fallback
-  const fetchMessages = async () => {
-    setLoading(true);
+  // Fetch messages from backend
+  const fetchMessages = useCallback(async (isInitial = false) => {
+    if (isInitial) setLoading(true);
     try {
       const response = await fetch(getApiUrl("public-chat"));
       if (response.ok) {
         const data = await response.json();
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           const serverMessages = data.map(normalizeServerMessage).sort((a, b) => a.time - b.time);
+          const prunedServer = pruneOldMessages(serverMessages);
+
           setMessages((current) => {
             const pendingLocal = current.filter((message) => message.id.startsWith("local-"));
             const pendingDeduped = pendingLocal.filter(
               (pending) =>
-                !serverMessages.some(
+                !prunedServer.some(
                   (server) =>
                     server.author === pending.author &&
                     server.text === pending.text &&
-                    Math.abs(server.time - pending.time) < 10000
+                    Math.abs(server.time - pending.time) < 15000
                 )
             );
-            const combined = [...DEFAULT_WELCOME_MESSAGES, ...serverMessages, ...pendingDeduped];
-            return pruneOldMessages(combined.sort((a, b) => a.time - b.time));
+
+            // Merge server and pending local messages
+            const combined =
+              prunedServer.length > 0
+                ? [...DEFAULT_WELCOME_MESSAGES, ...prunedServer, ...pendingDeduped]
+                : [...DEFAULT_WELCOME_MESSAGES, ...pendingDeduped];
+
+            const sorted = pruneOldMessages(combined).sort((a, b) => a.time - b.time);
+
+            // Check if there are new unread messages when chat is closed
+            if (!open) {
+              const lastSeen = Number(window.localStorage.getItem(LAST_SEEN_KEY) || "0");
+              const newCount = sorted.filter(
+                (m) => m.time > lastSeen && m.role !== "system"
+              ).length;
+              setUnreadCount(newCount);
+            }
+
+            return sorted;
           });
-          setSyncNotice("");
         }
       }
     } catch {
-      // Graceful dev / offline fallback: keep local messages without showing broken error
+      // Graceful offline fallback
     } finally {
-      setLoading(false);
+      if (isInitial) setLoading(false);
     }
-  };
+  }, [open]);
 
+  // Initial fetch and real-time polling:
+  // Polls every 3s when open (for live chat with other players), and every 20s when closed
   useEffect(() => {
-    fetchMessages();
-  }, []);
+    fetchMessages(true);
+    const intervalMs = open ? 3000 : 20000;
+    const interval = setInterval(() => {
+      fetchMessages(false);
+    }, intervalMs);
+    return () => clearInterval(interval);
+  }, [open, fetchMessages]);
 
   const handleSend = async () => {
     const trimmed = draft.trim();
@@ -186,11 +258,14 @@ export function PublicChat() {
       role,
       text: trimmed,
       time: Date.now(),
+      pending: true,
     };
 
+    // Instantly append to messages so UI is lightning fast
     setMessages((prev) => pruneOldMessages([...prev, localMessage]));
     setDraft("");
-    setSyncNotice("");
+    isScrolledNearBottom.current = true;
+    requestAnimationFrame(() => scrollToBottom(true));
 
     try {
       const response = await fetch(getApiUrl("public-chat"), {
@@ -203,10 +278,12 @@ export function PublicChat() {
         }),
       });
       if (response.ok) {
-        await fetchMessages();
+        // Refresh to fetch true server record & sync with other players
+        await fetchMessages(false);
+        requestAnimationFrame(() => scrollToBottom(true));
       }
     } catch {
-      // Message is safely stored locally in localStorage
+      // Message remains safely cached in localStorage
     }
   };
 
@@ -224,22 +301,22 @@ export function PublicChat() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 15 }}
               transition={{ duration: 0.2 }}
-              className="w-[min(420px,calc(100vw-2rem))] rounded-[2rem] border border-white/10 bg-[#0f0f17]/95 p-4 shadow-[0_40px_120px_rgba(0,0,0,0.5)] backdrop-blur-xl"
+              className="w-[min(420px,calc(100vw-2rem))] rounded-[2rem] border border-white/10 bg-[#0f0f17]/95 p-4 shadow-[0_40px_120px_rgba(0,0,0,0.5)] backdrop-blur-xl relative"
             >
               {/* Header */}
               <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3 mb-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="h-9 w-9 rounded-xl bg-primary/20 border border-primary/30 flex items-center justify-center text-primary">
+                  <div className="h-9 w-9 rounded-xl bg-primary/20 border border-primary/30 flex items-center justify-center text-primary shadow-[0_0_15px_hsl(var(--primary)_/_0.2)]">
                     <MessageCircle className="w-5 h-5" />
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
                       <p className="text-xs uppercase tracking-[0.25em] text-primary font-heading font-semibold">
-                        Heronika Chat
+                        Heronika Live Chat
                       </p>
                       <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
                     </div>
-                    <p className="text-xs text-muted-foreground">Community & Live Support</p>
+                    <p className="text-[11px] text-muted-foreground">Free for all • 7-day auto cleanup</p>
                   </div>
                 </div>
                 <button
@@ -252,72 +329,88 @@ export function PublicChat() {
               </div>
 
               {/* Messages list */}
-              <div
-                ref={messagesRef}
-                className="min-h-[220px] max-h-[300px] overflow-y-auto space-y-3 rounded-2xl border border-white/5 bg-[#09090f]/80 p-3 shadow-[inset_0_0_20px_rgba(0,0,0,0.4)]"
-              >
-                {loading && messages.length === 0 ? (
-                  <div className="flex h-32 flex-col items-center justify-center text-center text-xs text-muted-foreground">
-                    <p>Loading conversation...</p>
-                  </div>
-                ) : messages.length === 0 ? (
-                  <div className="flex h-32 flex-col items-center justify-center text-center text-xs text-muted-foreground">
-                    <p className="mb-1 text-sm font-medium text-white/70">No messages yet</p>
-                    <p>Type your question below to start chatting!</p>
-                  </div>
-                ) : (
-                  messages.map((message) => {
-                    const isSystem = message.role === "system";
-                    const isStaff = message.role === "staff";
-                    return (
-                      <div
-                        key={message.id}
-                        className={`rounded-2xl border p-3 transition-all ${
-                          isSystem
-                            ? "border-amber-500/30 bg-amber-500/10 text-amber-100"
-                            : isStaff
-                            ? "border-primary/40 bg-primary/15 text-white"
-                            : "border-white/10 bg-white/[0.04] text-white/95"
-                        } ${message.pending ? "opacity-75" : ""}`}
-                      >
-                        <div className="flex items-center justify-between gap-2 text-[10px] font-semibold tracking-wider text-muted-foreground mb-1.5">
-                          <div className="flex items-center gap-1.5">
-                            {isSystem ? (
-                              <Bot className="w-3.5 h-3.5 text-amber-400" />
-                            ) : isStaff ? (
-                              <Shield className="w-3.5 h-3.5 text-primary" />
-                            ) : (
-                              <User className="w-3.5 h-3.5 text-muted-foreground" />
-                            )}
-                            <span className={isSystem ? "text-amber-400 font-bold" : isStaff ? "text-primary font-bold" : "text-white/80"}>
-                              {message.author}
-                            </span>
-                            {isStaff && (
-                              <span className="rounded bg-primary/30 px-1.5 py-0.2 text-[9px] uppercase tracking-wider text-primary-foreground font-bold">
-                                Staff
+              <div className="relative">
+                <div
+                  ref={messagesRef}
+                  onScroll={handleScrollContainer}
+                  className="min-h-[240px] max-h-[320px] overflow-y-auto space-y-3 rounded-2xl border border-white/5 bg-[#09090f]/80 p-3 shadow-[inset_0_0_20px_rgba(0,0,0,0.4)] scrollbar-thin"
+                >
+                  {loading && messages.length === 0 ? (
+                    <div className="flex h-36 flex-col items-center justify-center text-center text-xs text-muted-foreground">
+                      <p>Loading messages...</p>
+                    </div>
+                  ) : messages.length === 0 ? (
+                    <div className="flex h-36 flex-col items-center justify-center text-center text-xs text-muted-foreground">
+                      <p className="mb-1 text-sm font-medium text-white/70">No messages yet</p>
+                      <p>Send a message to start the conversation!</p>
+                    </div>
+                  ) : (
+                    messages.map((message) => {
+                      const isSystem = message.role === "system";
+                      const isStaff = message.role === "staff";
+                      return (
+                        <div
+                          key={message.id}
+                          className={`rounded-2xl border p-3 transition-all ${
+                            isSystem
+                              ? "border-amber-500/30 bg-amber-500/10 text-amber-100"
+                              : isStaff
+                              ? "border-primary/40 bg-primary/15 text-white"
+                              : "border-white/10 bg-white/[0.04] text-white/95"
+                          } ${message.pending ? "opacity-75" : ""}`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[10px] font-semibold tracking-wider text-muted-foreground mb-1.5">
+                            <div className="flex items-center gap-1.5">
+                              {isSystem ? (
+                                <Bot className="w-3.5 h-3.5 text-amber-400" />
+                              ) : isStaff ? (
+                                <Shield className="w-3.5 h-3.5 text-primary" />
+                              ) : (
+                                <User className="w-3.5 h-3.5 text-muted-foreground" />
+                              )}
+                              <span
+                                className={
+                                  isSystem
+                                    ? "text-amber-400 font-bold"
+                                    : isStaff
+                                    ? "text-primary font-bold"
+                                    : "text-white/85 font-medium"
+                                }
+                              >
+                                {message.author}
                               </span>
-                            )}
-                            {isSystem && (
-                              <span className="rounded bg-amber-500/20 px-1.5 py-0.2 text-[9px] uppercase tracking-wider text-amber-300 font-bold">
-                                System
-                              </span>
-                            )}
+                              {isStaff && (
+                                <span className="rounded bg-primary/30 px-1.5 py-0.2 text-[9px] uppercase tracking-wider text-primary-foreground font-bold">
+                                  Staff
+                                </span>
+                              )}
+                              {isSystem && (
+                                <span className="rounded bg-amber-500/20 px-1.5 py-0.2 text-[9px] uppercase tracking-wider text-amber-300 font-bold">
+                                  System
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[10px] opacity-70">{formatTime(message.time)}</span>
                           </div>
-                          <span className="text-[10px] opacity-70">{formatTime(message.time)}</span>
+                          <p className="text-xs leading-relaxed break-words">{message.text}</p>
                         </div>
-                        <p className="text-xs leading-relaxed break-words">{message.text}</p>
-                      </div>
-                    );
-                  })
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Quick Scroll to Bottom Button */}
+                {showScrollBottom && (
+                  <button
+                    type="button"
+                    onClick={() => scrollToBottom(true)}
+                    className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-primary/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-lg backdrop-blur hover:bg-primary transition cursor-pointer border border-white/20"
+                  >
+                    <span>Latest</span>
+                    <ChevronDown className="w-3 h-3" />
+                  </button>
                 )}
               </div>
-
-              {syncNotice && (
-                <div className="mt-2 flex items-center gap-1.5 px-2 text-[11px] text-amber-300/90">
-                  <Sparkles className="w-3 h-3" />
-                  <span>{syncNotice}</span>
-                </div>
-              )}
 
               {/* Input box */}
               <div className="mt-3 flex gap-2">
@@ -325,7 +418,11 @@ export function PublicChat() {
                   type="text"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  placeholder={player ? `Chat as ${player.username}...` : "Type your message as Guest..."}
+                  placeholder={
+                    player
+                      ? `Chat as ${player.minecraftUsername || player.username}...`
+                      : "Type a message as Guest..."
+                  }
                   className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#111118] px-3.5 py-2.5 text-xs text-white placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/20"
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
@@ -354,11 +451,16 @@ export function PublicChat() {
           onClick={() => setOpen((current) => !current)}
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
-          className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-primary to-accent px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-[0_10px_30px_hsl(var(--primary)_/_0.4)] transition cursor-pointer border border-white/20 hover:shadow-[0_10px_40px_hsl(var(--primary)_/_0.6)]"
+          className="relative inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-primary to-accent px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-[0_10px_30px_hsl(var(--primary)_/_0.4)] transition cursor-pointer border border-white/20 hover:shadow-[0_10px_40px_hsl(var(--primary)_/_0.6)]"
         >
           <MessageCircle className="w-4 h-4" />
           <span>{open ? "Close Chat" : "Live Chat"}</span>
           <span className="flex h-2 w-2 rounded-full bg-emerald-400 animate-pulse ml-0.5" />
+          {unreadCount > 0 && !open && (
+            <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white shadow-md">
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </span>
+          )}
         </motion.button>
       </div>
     </>
