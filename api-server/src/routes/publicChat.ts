@@ -2,9 +2,61 @@ import { Router } from "express";
 import { db } from "../../lib/db/src/index.js";
 import { publicChatMessagesTable } from "../../lib/db/src/schema/index.js";
 import { desc, sql, and, eq } from "drizzle-orm";
+import jwt from "jsonwebtoken";
 
 const router = Router();
 const SEVEN_DAYS_SECONDS = 7 * 24 * 60 * 60;
+const JWT_SECRET = process.env.JWT_SECRET || "nexcore-admin-secret-2025";
+
+const CHAT_RATE_LIMITS = new Map<string, { count: number; firstSeen: number; lastText?: string; lastTime?: number }>();
+
+function checkRateLimit(identifier: string, text?: string): { allowed: boolean; reason?: string } {
+  const now = Date.now();
+  const entry = CHAT_RATE_LIMITS.get(identifier) || { count: 0, firstSeen: now };
+
+  if (now - entry.firstSeen > 10000) {
+    entry.count = 1;
+    entry.firstSeen = now;
+  } else {
+    entry.count += 1;
+    if (entry.count > 5) {
+      return { allowed: false, reason: "You are sending messages too fast. Please slow down (rate limit: 5 messages per 10s)." };
+    }
+  }
+
+  if (text && entry.lastText === text && entry.lastTime && now - entry.lastTime < 45000) {
+    return { allowed: false, reason: "Duplicate message detected. Please do not spam the same message." };
+  }
+
+  entry.lastText = text;
+  entry.lastTime = now;
+  CHAT_RATE_LIMITS.set(identifier, entry);
+
+  if (CHAT_RATE_LIMITS.size > 1000) {
+    for (const [k, v] of CHAT_RATE_LIMITS.entries()) {
+      if (now - v.firstSeen > 30000) CHAT_RATE_LIMITS.delete(k);
+    }
+  }
+
+  return { allowed: true };
+}
+
+const RESERVED_STAFF_NAMES = [
+  "admin", "administrator", "owner", "co-owner", "staff", "system", "heronika", "heronika network",
+  "moderator", "mod", "apex", "supervisor", "developer", "builder", "support"
+];
+
+function sanitizeAttachmentUrl(url?: unknown): string | null {
+  if (!url || typeof url !== "string") return null;
+  const trimmed = url.trim();
+  if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
+    return trimmed.slice(0, 1000);
+  }
+  if (trimmed.startsWith("data:image/") && trimmed.length <= 3 * 1024 * 1024) {
+    return trimmed;
+  }
+  return null;
+}
 
 router.get("/", async (req, res) => {
   try {
@@ -45,9 +97,8 @@ router.get("/", async (req, res) => {
 
 router.post("/", async (req, res) => {
   try {
+    const clientIp = req.ip || req.headers["x-forwarded-for"] || "client";
     const {
-      author = "Guest",
-      role = "player",
       text,
       replyTo,
       reactions,
@@ -55,11 +106,58 @@ router.post("/", async (req, res) => {
       attachment,
     } = req.body || {};
 
-    const trimmedText = String(text || "").trim();
-    if (!trimmedText && !attachment) {
+    let rawText = String(text || "").trim();
+    if (rawText.length > 350) {
+      rawText = rawText.slice(0, 350);
+    }
+
+    const cleanAttachment = attachment ? sanitizeAttachmentUrl(typeof attachment === "object" ? attachment.url : attachment) : null;
+    const attachmentObj = cleanAttachment ? (typeof attachment === "object" ? { ...attachment, url: cleanAttachment } : { type: "image", url: cleanAttachment }) : null;
+
+    if (!rawText && !attachmentObj) {
       res.status(400).json({ error: "Message text or attachment required" });
       return;
     }
+
+    const rateCheck = checkRateLimit(String(clientIp), rawText);
+    if (!rateCheck.allowed) {
+      res.status(429).json({ error: rateCheck.reason || "Rate limit exceeded" });
+      return;
+    }
+
+    // Verify staff auth
+    const authHeader = req.headers.authorization;
+    let isVerifiedStaff = false;
+    let verifiedUsername: string | null = null;
+
+    if (authHeader?.startsWith("Bearer ")) {
+      try {
+        const decoded: any = jwt.verify(authHeader.slice(7), JWT_SECRET);
+        if (decoded) {
+          const userRole = String(decoded.role || "").toLowerCase();
+          if (["admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor", "developer", "developer+", "builder"].includes(userRole)) {
+            isVerifiedStaff = true;
+          }
+          verifiedUsername = decoded.minecraftUsername || decoded.username || null;
+        }
+      } catch {}
+    }
+
+    const role: "staff" | "player" = isVerifiedStaff && req.body.role === "staff" ? "staff" : "player";
+    let author = (verifiedUsername || String(req.body.author || "Guest")).trim();
+
+    if (!isVerifiedStaff) {
+      const lower = author.toLowerCase();
+      const isImpersonating = RESERVED_STAFF_NAMES.some(
+        (name) => lower === name || lower.startsWith(name + " ") || lower.includes("heronika")
+      );
+      if (isImpersonating) {
+        author = `Guest_${Math.floor(1000 + Math.random() * 9000)}`;
+      }
+    }
+
+    if (author.length > 30) author = author.slice(0, 30);
+    const allowPin = isVerifiedStaff && pinned ? 1 : 0;
 
     const cutoffSeconds = Math.floor(Date.now() / 1000) - SEVEN_DAYS_SECONDS;
 
@@ -73,13 +171,13 @@ router.post("/", async (req, res) => {
     const [created] = await db
       .insert(publicChatMessagesTable)
       .values({
-        author: String(author || "Guest").trim() || "Guest",
-        role: String(role || "player").trim() || "player",
-        text: trimmedText,
+        author,
+        role,
+        text: rawText,
         replyTo: replyTo ? JSON.stringify(replyTo) : null,
         reactions: reactions ? JSON.stringify(reactions) : null,
-        pinned: pinned ? 1 : 0,
-        attachment: attachment ? (typeof attachment === "string" ? attachment : JSON.stringify(attachment)) : null,
+        pinned: allowPin,
+        attachment: attachmentObj ? JSON.stringify(attachmentObj) : null,
         edited: 0,
         createdAt: new Date(),
       })
@@ -100,17 +198,28 @@ router.patch("/:id", async (req, res) => {
       return;
     }
 
+    const authHeader = req.headers.authorization;
+    let isVerifiedStaff = false;
+    if (authHeader?.startsWith("Bearer ")) {
+      try {
+        const decoded: any = jwt.verify(authHeader.slice(7), JWT_SECRET);
+        if (decoded && ["admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor", "developer", "developer+", "builder"].includes(String(decoded.role || "").toLowerCase())) {
+          isVerifiedStaff = true;
+        }
+      } catch {}
+    }
+
     const { text, reactions, pinned } = req.body || {};
     const updates: Record<string, any> = {};
 
     if (text !== undefined) {
-      updates.text = String(text).trim();
+      updates.text = String(text).trim().slice(0, 350);
       updates.edited = 1;
     }
     if (reactions !== undefined) {
       updates.reactions = typeof reactions === "string" ? reactions : JSON.stringify(reactions);
     }
-    if (pinned !== undefined) {
+    if (pinned !== undefined && isVerifiedStaff) {
       updates.pinned = pinned ? 1 : 0;
     }
 

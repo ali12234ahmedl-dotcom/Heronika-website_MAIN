@@ -356,14 +356,108 @@ route("GET", ["public-chat"], async (ctx) => {
   return json(rows.reverse());
 });
 
+const CHAT_RATE_LIMITS = new Map<string, { count: number; firstSeen: number; lastText?: string; lastTime?: number }>();
+
+function checkChatRateLimit(identifier: string, text?: string): { allowed: boolean; reason?: string } {
+  const now = Date.now();
+  const entry = CHAT_RATE_LIMITS.get(identifier) || { count: 0, firstSeen: now };
+
+  if (now - entry.firstSeen > 10000) {
+    entry.count = 1;
+    entry.firstSeen = now;
+  } else {
+    entry.count += 1;
+    if (entry.count > 5) {
+      return { allowed: false, reason: "You are sending messages too fast. Please slow down (rate limit: 5 messages per 10s)." };
+    }
+  }
+
+  if (text && entry.lastText === text && entry.lastTime && now - entry.lastTime < 45000) {
+    return { allowed: false, reason: "Duplicate message detected. Please do not spam the same message." };
+  }
+
+  entry.lastText = text;
+  entry.lastTime = now;
+  CHAT_RATE_LIMITS.set(identifier, entry);
+
+  if (CHAT_RATE_LIMITS.size > 1000) {
+    for (const [k, v] of CHAT_RATE_LIMITS.entries()) {
+      if (now - v.firstSeen > 30000) CHAT_RATE_LIMITS.delete(k);
+    }
+  }
+
+  return { allowed: true };
+}
+
+const RESERVED_STAFF_NAMES = [
+  "admin", "administrator", "owner", "co-owner", "staff", "system", "heronika", "heronika network",
+  "moderator", "mod", "apex", "supervisor", "developer", "builder", "support"
+];
+
+function sanitizeAttachmentUrl(url?: unknown): string | null {
+  if (!url || typeof url !== "string") return null;
+  const trimmed = url.trim();
+  if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
+    return trimmed.slice(0, 1000);
+  }
+  if (trimmed.startsWith("data:image/") && trimmed.length <= 3 * 1024 * 1024) {
+    return trimmed;
+  }
+  return null;
+}
+
 route("POST", ["public-chat"], async (ctx) => {
+  const clientIp = ctx.request.headers.get("cf-connecting-ip") || ctx.request.headers.get("x-forwarded-for") || "client";
   const body = ctx.body as any || {};
-  const author = String(body.author || "Guest").trim() || "Guest";
-  const role = String(body.role || "player").trim() || "player";
-  const text = String(body.text || "").trim();
+  let rawText = String(body.text || "").trim();
   const { replyTo, reactions, pinned = 0, attachment } = body;
 
-  if (!text && !attachment) return error("Message text or attachment required", 400);
+  if (rawText.length > 350) {
+    rawText = rawText.slice(0, 350);
+  }
+
+  const cleanAttachment = attachment ? sanitizeAttachmentUrl(typeof attachment === "object" ? attachment.url : attachment) : null;
+  const attachmentObj = cleanAttachment ? (typeof attachment === "object" ? { ...attachment, url: cleanAttachment } : { type: "image", url: cleanAttachment }) : null;
+
+  if (!rawText && !attachmentObj) {
+    return error("Message text or attachment required", 400);
+  }
+
+  const rateCheck = checkChatRateLimit(clientIp, rawText);
+  if (!rateCheck.allowed) {
+    return error(rateCheck.reason || "Rate limit exceeded", 429);
+  }
+
+  const authHeader = ctx.request.headers.get("authorization");
+  let isVerifiedStaff = false;
+  let verifiedUsername: string | null = null;
+  if (authHeader?.startsWith("Bearer ")) {
+    const token = authHeader.slice(7);
+    const payload = await verifyToken(token, getSecret(ctx.env));
+    if (payload) {
+      const userRole = String(payload.role || "").toLowerCase();
+      if (ADMIN_VALID_ROLES.includes(userRole)) {
+        isVerifiedStaff = true;
+      }
+      verifiedUsername = (typeof payload.minecraftUsername === "string" ? payload.minecraftUsername : typeof payload.username === "string" ? payload.username : null);
+    }
+  }
+
+  const role: "staff" | "player" = isVerifiedStaff && body.role === "staff" ? "staff" : "player";
+  let author = (verifiedUsername || String(body.author || "Guest")).trim();
+
+  if (!isVerifiedStaff) {
+    const lower = author.toLowerCase();
+    const isImpersonating = RESERVED_STAFF_NAMES.some(
+      (name) => lower === name || lower.startsWith(name + " ") || lower.includes("heronika")
+    );
+    if (isImpersonating) {
+      author = `Guest_${Math.floor(1000 + Math.random() * 9000)}`;
+    }
+  }
+
+  if (author.length > 30) author = author.slice(0, 30);
+  const allowPin = isVerifiedStaff && pinned ? 1 : 0;
 
   const SEVEN_DAYS_SECONDS = 7 * 24 * 60 * 60;
   const cutoffSeconds = Math.floor(Date.now() / 1000) - SEVEN_DAYS_SECONDS;
@@ -373,11 +467,11 @@ route("POST", ["public-chat"], async (ctx) => {
       id: Date.now() + Math.floor(Math.random() * 1000),
       author,
       role,
-      text,
+      text: rawText,
       replyTo: replyTo ? (typeof replyTo === "string" ? replyTo : JSON.stringify(replyTo)) : null,
       reactions: reactions ? (typeof reactions === "string" ? reactions : JSON.stringify(reactions)) : null,
-      pinned: pinned ? 1 : 0,
-      attachment: attachment ? (typeof attachment === "string" ? attachment : JSON.stringify(attachment)) : null,
+      pinned: allowPin,
+      attachment: attachmentObj ? JSON.stringify(attachmentObj) : null,
       edited: 0,
       createdAt: Date.now(),
     };
@@ -399,11 +493,11 @@ route("POST", ["public-chat"], async (ctx) => {
       .values({
         author,
         role,
-        text,
+        text: rawText,
         replyTo: replyTo ? (typeof replyTo === "string" ? replyTo : JSON.stringify(replyTo)) : null,
         reactions: reactions ? (typeof reactions === "string" ? reactions : JSON.stringify(reactions)) : null,
-        pinned: pinned ? 1 : 0,
-        attachment: attachment ? (typeof attachment === "string" ? attachment : JSON.stringify(attachment)) : null,
+        pinned: allowPin,
+        attachment: attachmentObj ? JSON.stringify(attachmentObj) : null,
         edited: 0,
         createdAt: new Date(),
       })
@@ -420,19 +514,29 @@ route("PATCH", ["public-chat", ":id"], async (ctx) => {
   const id = Number(ctx.pathParams.id);
   if (isNaN(id)) return error("Invalid message ID", 400);
 
+  const authHeader = ctx.request.headers.get("authorization");
+  let isVerifiedStaff = false;
+  if (authHeader?.startsWith("Bearer ")) {
+    const token = authHeader.slice(7);
+    const payload = await verifyToken(token, getSecret(ctx.env));
+    if (payload && ADMIN_VALID_ROLES.includes(String(payload.role || "").toLowerCase())) {
+      isVerifiedStaff = true;
+    }
+  }
+
   const { text, reactions, pinned } = (ctx.body as any) || {};
 
   if (!ctx.env.TURSO_DATABASE_URL) {
     const msg = LOCAL_PUBLIC_CHAT_MESSAGES.find((m) => m.id === id);
     if (!msg) return error("Message not found", 404);
     if (text !== undefined) {
-      msg.text = String(text).trim();
+      msg.text = String(text).trim().slice(0, 350);
       msg.edited = 1;
     }
     if (reactions !== undefined) {
       msg.reactions = typeof reactions === "string" ? reactions : JSON.stringify(reactions);
     }
-    if (pinned !== undefined) {
+    if (pinned !== undefined && isVerifiedStaff) {
       msg.pinned = pinned ? 1 : 0;
     }
     return json({ success: true, localOnly: true, message: msg });
@@ -441,13 +545,13 @@ route("PATCH", ["public-chat", ":id"], async (ctx) => {
   try {
     const updates: Record<string, any> = {};
     if (text !== undefined) {
-      updates.text = String(text).trim();
+      updates.text = String(text).trim().slice(0, 350);
       updates.edited = 1;
     }
     if (reactions !== undefined) {
       updates.reactions = typeof reactions === "string" ? reactions : JSON.stringify(reactions);
     }
-    if (pinned !== undefined) {
+    if (pinned !== undefined && isVerifiedStaff) {
       updates.pinned = pinned ? 1 : 0;
     }
 
