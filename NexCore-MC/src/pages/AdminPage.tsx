@@ -252,6 +252,18 @@ function GradientBadge({ role, start, end, className = "" }: { role: string; sta
   );
 }
 
+function parseRoles(role?: string | null): string[] {
+  if (!role) return ["player"];
+  if (role.startsWith("[") && role.endsWith("]")) {
+    try {
+      const arr = JSON.parse(role);
+      if (Array.isArray(arr) && arr.length > 0) return arr.map(r => String(r).toLowerCase().trim());
+    } catch {}
+  }
+  const parts = String(role).split(",").map(r => r.trim().toLowerCase()).filter(Boolean);
+  return parts.length > 0 ? parts : ["player"];
+}
+
 
 function parseDiscordColor(raw: string): string | null {
   let s = raw.trim().toLowerCase();
@@ -683,7 +695,7 @@ export default function AdminPage() {
   const [playerActionSuccess, setPlayerActionSuccess] = useState("");
   const [editPlayerForm, setEditPlayerForm] = useState({ minecraftUsername: "", email: "" });
   const [resetPwForm, setResetPwForm] = useState({ newPassword: "", confirm: "" });
-  const [playerRoleDraft, setPlayerRoleDraft] = useState("player");
+  const [playerRolesDraft, setPlayerRolesDraft] = useState<string[]>(["player"]);
 
   
   const [staffList, setStaffList] = useState<AdminUser[]>([]);
@@ -1153,7 +1165,7 @@ export default function AdminPage() {
     setPlayerActionSuccess("");
     setEditPlayerForm({ minecraftUsername: p.minecraftUsername, email: p.email ?? "" });
     setResetPwForm({ newPassword: "", confirm: "" });
-    setPlayerRoleDraft(p.role ?? "player");
+    setPlayerRolesDraft(parseRoles(p.role));
   };
   const closePlayerPanel = () => { setSelectedPlayer(null); setPlayerAction(null); };
 
@@ -1214,17 +1226,18 @@ export default function AdminPage() {
   const savePlayerRole = async () => {
     if (!selectedPlayer) return;
     setPlayerActionLoading(true); setPlayerActionError(""); setPlayerActionSuccess("");
+    const rolePayload = playerRolesDraft.length > 0 ? playerRolesDraft.join(",") : "player";
     const r = await fetch(`${BASE}/api/players/${selectedPlayer.id}/role`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ role: playerRoleDraft }),
+      body: JSON.stringify({ role: rolePayload }),
     });
     const d = await r.json();
     setPlayerActionLoading(false);
     if (!r.ok) { setPlayerActionError(d.error || "Failed to update role"); return; }
     setPlayers(prev => prev.map(p => p.id === selectedPlayer.id ? d : p));
     setSelectedPlayer(d);
-    setPlayerActionSuccess(`Role updated to "${playerRoleDraft}"!`);
+    setPlayerActionSuccess(`Roles updated to "${rolePayload}"!`);
     setPlayerAction(null);
   };
 
@@ -2344,6 +2357,20 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             <div>
                               <div className="font-heading font-bold text-white text-sm">{p.username}</div>
                               <div className="text-xs text-muted-foreground font-sans">⛏ {p.minecraftUsername}</div>
+                              <div className="flex items-center gap-1 mt-1 flex-wrap">
+                                {parseRoles(p.role).map((r) => {
+                                  const g = ROLE_GRADIENTS[r] || { start: "#64748b", end: "#334155" };
+                                  return (
+                                    <span
+                                      key={r}
+                                      className="text-[9px] font-heading font-extrabold px-1.5 py-0.2 rounded text-white uppercase tracking-wider"
+                                      style={{ background: `linear-gradient(135deg, ${g.start}, ${g.end})` }}
+                                    >
+                                      {r}
+                                    </span>
+                                  );
+                                })}
+                              </div>
                             </div>
                             <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${p.suspended ? "text-red-400 bg-red-400/10 border-red-400/30" : "text-green-400 bg-green-400/10 border-green-400/30"}`}>
                               {p.suspended ? "Banned" : "Active"}
@@ -2357,7 +2384,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   )}
                 </div>
 
-                {}
+                {/* Player Detail Slide-over Panel */}
                 <AnimatePresence>
                   {selectedPlayer && (
                     <motion.div
@@ -2367,7 +2394,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       exit={{ opacity: 0, x: 20 }}
                       className="flex-1 bg-card border border-border/40 rounded-2xl overflow-hidden"
                     >
-                      {}
+                      {/* Panel Header */}
                       <div className="flex items-center justify-between px-5 py-4 border-b border-border/30">
                         <div className="flex items-center gap-3">
                           <button onClick={closePlayerPanel} className="md:hidden p-1.5 rounded-lg text-muted-foreground hover:text-white transition-colors">
@@ -2379,16 +2406,18 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           </div>
                         </div>
                         <div className="flex items-center gap-2 flex-wrap justify-end">
-                          {(() => {
-                            const roleCfg: Record<string, string> = {
-                              owner: "text-amber-400 bg-amber-400/10 border-amber-400/30",
-                              admin: "text-purple-400 bg-purple-400/10 border-purple-400/30",
-                              mod: "text-blue-400 bg-blue-400/10 border-blue-400/30",
-                              player: "text-muted-foreground bg-white/5 border-white/10",
-                            };
-                            const cls = roleCfg[selectedPlayer.role ?? "player"] ?? roleCfg.player;
-                            return <span className={`text-xs font-heading font-bold px-2.5 py-1 rounded-full border uppercase ${cls}`}>{selectedPlayer.role ?? "player"}</span>;
-                          })()}
+                          {parseRoles(selectedPlayer.role).map((r) => {
+                            const g = ROLE_GRADIENTS[r] || { start: "#64748b", end: "#334155" };
+                            return (
+                              <span
+                                key={r}
+                                className="text-xs font-heading font-bold px-2.5 py-1 rounded-full text-white shadow-sm uppercase tracking-wider"
+                                style={{ background: `linear-gradient(135deg, ${g.start}, ${g.end})` }}
+                              >
+                                {r}
+                              </span>
+                            );
+                          })}
                           <span className={`text-xs font-heading font-bold px-2.5 py-1 rounded-full border ${selectedPlayer.suspended ? "text-red-400 bg-red-400/10 border-red-400/30" : "text-green-400 bg-green-400/10 border-green-400/30"}`}>
                             {selectedPlayer.suspended ? "Suspended" : "Active"}
                           </span>
@@ -2398,7 +2427,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </div>
                       </div>
 
-                      {}
+                      {/* Panel Info Cards */}
                       <div className="px-5 py-4 border-b border-border/20 grid grid-cols-2 gap-3 text-sm">
                         <div>
                           <div className="text-xs text-muted-foreground font-heading uppercase tracking-wider mb-1">Email</div>
@@ -2414,19 +2443,19 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </div>
                       </div>
 
-                      {}
+                      {/* Success / Error Feedback */}
                       {playerActionSuccess && !playerAction && (
                         <div className="mx-5 mt-4 px-4 py-2.5 rounded-xl bg-green-500/10 border border-green-500/30 text-green-400 text-sm font-sans flex items-center gap-2">
                           <Check className="w-4 h-4 shrink-0" /> {playerActionSuccess}
                         </div>
                       )}
 
-                      {}
+                      {/* Action Menu (Default State) */}
                       {!playerAction && (
                         <div className="p-5 flex flex-col gap-2">
-                          <button onClick={() => { setPlayerAction("role"); setPlayerRoleDraft(selectedPlayer.role ?? "player"); setPlayerActionError(""); setPlayerActionSuccess(""); }}
+                          <button onClick={() => { setPlayerAction("role"); setPlayerRolesDraft(parseRoles(selectedPlayer.role)); setPlayerActionError(""); setPlayerActionSuccess(""); }}
                             className="flex items-center gap-3 px-4 py-3 rounded-xl border border-purple-500/30 hover:bg-purple-500/5 text-purple-400 transition-colors text-sm font-heading font-bold text-left">
-                            <Shield className="w-4 h-4" /> Manage Role
+                            <Shield className="w-4 h-4" /> Manage Roles (Multi-Role)
                             <ChevronRight className="w-4 h-4 ml-auto opacity-50" />
                           </button>
                           <button onClick={() => { setPlayerAction("edit"); setPlayerActionError(""); setPlayerActionSuccess(""); }}
@@ -2452,14 +2481,46 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </div>
                       )}
 
-                      {}
+                      {/* Sub-Panel: Change Role (Multi-Role Support) */}
                       {playerAction === "role" && (
                         <div className="p-5 flex flex-col gap-3">
                           <div className="flex items-center gap-2 mb-1">
                             <button type="button" onClick={() => setPlayerAction(null)} className="p-1.5 rounded-lg text-muted-foreground hover:text-white transition-colors"><ChevronLeft className="w-4 h-4" /></button>
-                            <span className="font-heading font-bold text-white">Manage Role</span>
+                            <span className="font-heading font-bold text-white">Manage Roles</span>
                           </div>
-                          <p className="text-xs text-muted-foreground font-sans">Assign a rank to this player. Staff ranks automatically grant verified staff status in Live Chat and Admin permissions.</p>
+                          <p className="text-xs text-muted-foreground font-sans">Assign multiple ranks to this player. Click to toggle ranks on or off. Staff ranks grant verified staff status in Live Chat and Admin permissions.</p>
+
+                          {/* Selected Active Roles Summary */}
+                          <div className="flex items-center gap-1.5 flex-wrap p-2.5 rounded-xl border border-white/10 bg-white/[0.03] min-h-[40px]">
+                            <span className="text-[11px] text-muted-foreground font-heading uppercase tracking-wider mr-1">Active Roles:</span>
+                            {playerRolesDraft.map((r) => {
+                              const g = ROLE_GRADIENTS[r] || { start: "#64748b", end: "#334155" };
+                              return (
+                                <span
+                                  key={r}
+                                  className="inline-flex items-center gap-1 text-[10px] font-heading font-black px-2.5 py-0.5 rounded-full text-white shadow-sm uppercase tracking-wider"
+                                  style={{ background: `linear-gradient(135deg, ${g.start}, ${g.end})` }}
+                                >
+                                  <span>{r}</span>
+                                  {playerRolesDraft.length > 1 && (
+                                    <span
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setPlayerRolesDraft(prev => {
+                                          const filtered = prev.filter(x => x !== r);
+                                          return filtered.length > 0 ? filtered : ["player"];
+                                        });
+                                      }}
+                                      className="hover:opacity-80 text-white cursor-pointer ml-0.5"
+                                    >
+                                      ×
+                                    </span>
+                                  )}
+                                </span>
+                              );
+                            })}
+                          </div>
+
                           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
                             {([
                               { r: "apex", label: "Apex", cls: "border-amber-400/50 text-amber-300", desc: "Top Apex Rank" },
@@ -2480,11 +2541,30 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                               { r: "staff", label: "Staff", cls: "border-cyan-500/40 text-cyan-400", desc: "General Staff" },
                               { r: "player", label: "Player", cls: "border-white/20 text-muted-foreground", desc: "Standard Player" },
                             ] as const).map(({ r, label, cls, desc }) => {
-                              const selected = playerRoleDraft.toLowerCase() === r;
+                              const selected = playerRolesDraft.includes(r);
+                              const toggleThisRole = () => {
+                                if (r === "player") {
+                                  setPlayerRolesDraft(["player"]);
+                                  return;
+                                }
+                                setPlayerRolesDraft(prev => {
+                                  const withoutPlayer = prev.filter(x => x !== "player");
+                                  if (withoutPlayer.includes(r)) {
+                                    const filtered = withoutPlayer.filter(x => x !== r);
+                                    return filtered.length > 0 ? filtered : ["player"];
+                                  } else {
+                                    return [...withoutPlayer, r];
+                                  }
+                                });
+                              };
+
                               return (
-                                <button key={r} type="button" onClick={() => setPlayerRoleDraft(r)}
-                                  className={`flex flex-col items-start px-3 py-2.5 rounded-xl border-2 transition-all text-left ${selected ? `${cls} bg-white/5` : "border-transparent bg-white/3 hover:bg-white/5"}`}>
-                                  <span className={`font-heading font-bold text-xs uppercase ${selected ? cls.split(" ")[1] : "text-white"}`}>{label}</span>
+                                <button key={r} type="button" onClick={toggleThisRole}
+                                  className={`flex flex-col items-start px-3 py-2.5 rounded-xl border-2 transition-all text-left relative ${selected ? `${cls} bg-white/10 ring-1 ring-white/20 shadow-md` : "border-transparent bg-white/3 hover:bg-white/5"}`}>
+                                  <div className="flex items-center justify-between w-full">
+                                    <span className={`font-heading font-bold text-xs uppercase ${selected ? cls.split(" ")[1] : "text-white"}`}>{label}</span>
+                                    {selected && <Check className="w-3.5 h-3.5 text-primary" />}
+                                  </div>
                                   <span className="text-[10px] text-muted-foreground font-sans line-clamp-1">{desc}</span>
                                 </button>
                               );
@@ -2493,9 +2573,9 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           {playerActionError && <p className="text-red-400 text-sm font-sans">{playerActionError}</p>}
                           <div className="flex gap-2">
                             <button type="button" onClick={() => setPlayerAction(null)} className="flex-1 px-4 py-2.5 rounded-xl border border-white/10 text-muted-foreground font-heading font-bold text-sm hover:bg-white/5 transition-colors">Cancel</button>
-                            <button type="button" onClick={savePlayerRole} disabled={playerActionLoading || playerRoleDraft === (selectedPlayer?.role ?? "player")}
+                            <button type="button" onClick={savePlayerRole} disabled={playerActionLoading || playerRolesDraft.join(",") === (selectedPlayer?.role ?? "player")}
                               className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-purple-500/20 border border-purple-500/40 text-purple-400 font-heading font-bold text-sm hover:bg-purple-500/30 transition-colors disabled:opacity-50">
-                              {playerActionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save Role
+                              {playerActionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save Roles
                             </button>
                           </div>
                         </div>

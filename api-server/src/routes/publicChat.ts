@@ -125,7 +125,8 @@ router.post("/", async (req, res) => {
           if (userRole) {
             verifiedRole = userRole;
           }
-          if (["admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor", "associate", "apprentice", "coordinator", "tier test manager", "developer", "developer+", "builder", "mod", "moderator"].includes(userRole)) {
+          const userRoles = userRole.split(",").map(r => r.trim());
+          if (userRoles.some(r => ["admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor", "associate", "apprentice", "coordinator", "tier test manager", "developer", "developer+", "builder", "mod", "moderator"].includes(r))) {
             isVerifiedStaff = true;
           }
           verifiedUsername = decoded.minecraftUsername || decoded.username || null;

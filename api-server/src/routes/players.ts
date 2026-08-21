@@ -120,8 +120,8 @@ const ALL_PLAYER_ROLES = [
 
 router.post("/claim-admin", requirePlayer, (req: Request & { player?: PlayerPayload }, res) => {
   const player = req.player!;
-  const r = String(player.role || "").toLowerCase();
-  if (!STAFF_ROLES.includes(r)) {
+  const roles = String(player.role || "").split(",").map(r => r.trim().toLowerCase());
+  if (!roles.some(r => STAFF_ROLES.includes(r))) {
     res.status(403).json({ error: "Insufficient role" });
     return;
   }
@@ -165,12 +165,26 @@ router.patch("/:id/role", requireAuth, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const { role } = req.body;
-    const valid = ALL_PLAYER_ROLES;
-    const normalizedRole = String(role || "").toLowerCase();
-    if (!role || !valid.includes(normalizedRole)) {
-      res.status(400).json({ error: `Role must be one of: ${valid.join(", ")}` });
+    if (!role) {
+      res.status(400).json({ error: "Role is required" });
       return;
     }
+    let rolesArr: string[] = [];
+    if (Array.isArray(role)) {
+      rolesArr = role.map(r => String(r).trim().toLowerCase()).filter(Boolean);
+    } else {
+      rolesArr = String(role).split(",").map(r => r.trim().toLowerCase()).filter(Boolean);
+    }
+    const valid = ALL_PLAYER_ROLES;
+    for (const r of rolesArr) {
+      if (!valid.includes(r)) {
+        res.status(400).json({ error: `Invalid role '${r}'. Allowed: ${valid.join(", ")}` });
+        return;
+      }
+    }
+    if (rolesArr.length === 0) rolesArr = ["player"];
+    const normalizedRole = rolesArr.join(",");
+
     const [updated] = await db.update(playersTable).set({ role: normalizedRole }).where(eq(playersTable.id, id)).returning({
       id: playersTable.id, username: playersTable.username, minecraftUsername: playersTable.minecraftUsername,
       email: playersTable.email, suspended: playersTable.suspended, role: playersTable.role, createdAt: playersTable.createdAt,

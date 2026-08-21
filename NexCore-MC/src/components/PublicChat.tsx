@@ -104,6 +104,32 @@ type RoleBadgeInfo = {
   iconType: "crown" | "shield" | "zap" | "star" | "code" | "hammer" | "sparkles" | "swords" | "flame" | "skull" | "bot" | "user";
 };
 
+const ROLE_PRIORITY = [
+  "owner", "co-owner", "apex", "administrator", "admin", "supervisor", "developer", "developer+",
+  "sovereign", "divine", "reaper", "titan", "knight", "rogue",
+  "builder", "associate", "apprentice", "coordinator", "tier test manager", "mod", "moderator", "staff", "system", "player"
+];
+
+function parseRoles(role?: string | null): string[] {
+  if (!role) return ["player"];
+  if (role.startsWith("[") && role.endsWith("]")) {
+    try {
+      const arr = JSON.parse(role);
+      if (Array.isArray(arr) && arr.length > 0) return arr.map(r => String(r).toLowerCase().trim());
+    } catch {}
+  }
+  const parts = String(role).split(",").map(r => r.trim().toLowerCase()).filter(Boolean);
+  return parts.length > 0 ? parts : ["player"];
+}
+
+function getPrimaryRole(roles: string[]): string {
+  if (!roles || roles.length === 0) return "player";
+  for (const p of ROLE_PRIORITY) {
+    if (roles.includes(p)) return p;
+  }
+  return roles[0];
+}
+
 const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
   const r = String(rawRole || "player").toLowerCase().trim();
 
@@ -445,7 +471,7 @@ export function PublicChat() {
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const isStaff =
-    (player && STAFF_ROLES.includes(String(player.role || "").toLowerCase())) ||
+    (player && parseRoles(player.role).some(r => STAFF_ROLES.includes(r))) ||
     Boolean(typeof window !== "undefined" && window.localStorage.getItem("admin_token"));
 
   const currentUsername = player?.minecraftUsername || player?.username || "Guest";
@@ -1161,7 +1187,9 @@ export function PublicChat() {
                       const editable = canEditMessage(message);
                       const pinnable = canPinMessage();
                       const isHighlighted = highlightedMessageId === message.id;
-                      const badge = getRoleBadgeInfo(message.role);
+                      const rolesList = parseRoles(message.role);
+                      const primaryRole = getPrimaryRole(rolesList);
+                      const badge = getRoleBadgeInfo(primaryRole);
 
                       return (
                         <motion.div
@@ -1195,14 +1223,19 @@ export function PublicChat() {
                               <span className={badge.nameClass}>
                                 {message.author}
                               </span>
-                              {badge.label !== "PLAYER" && (
-                                <span
-                                  className={`rounded-md px-1.5 py-0.5 text-[9px] uppercase tracking-wider font-extrabold ${badge.badgeClass}`}
-                                  style={badge.badgeStyle}
-                                >
-                                  {badge.label}
-                                </span>
-                              )}
+                              {rolesList.map((r) => {
+                                const b = getRoleBadgeInfo(r);
+                                if (b.label === "PLAYER" && rolesList.length > 1) return null;
+                                return (
+                                  <span
+                                    key={r}
+                                    className={`rounded-md px-1.5 py-0.5 text-[9px] uppercase tracking-wider font-extrabold ${b.badgeClass}`}
+                                    style={b.badgeStyle}
+                                  >
+                                    {b.label}
+                                  </span>
+                                );
+                              })}
                               {message.pinned && (
                                 <span className="flex items-center gap-0.5 text-amber-400 text-[9px] uppercase font-bold">
                                   <Pin className="w-2.5 h-2.5" /> Pinned

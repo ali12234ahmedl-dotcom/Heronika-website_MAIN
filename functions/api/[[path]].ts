@@ -451,7 +451,8 @@ route("POST", ["public-chat"], async (ctx) => {
       if (userRole) {
         verifiedRole = userRole;
       }
-      if (ADMIN_VALID_ROLES.includes(userRole)) {
+      const userRoles = userRole.split(",").map(r => r.trim());
+      if (userRoles.some(r => ADMIN_VALID_ROLES.includes(r))) {
         isVerifiedStaff = true;
       }
       verifiedUsername = (typeof payload.minecraftUsername === "string" ? payload.minecraftUsername : typeof payload.username === "string" ? payload.username : null);
@@ -1032,8 +1033,8 @@ route("DELETE", ["players", "me"], async (ctx) => {
 route("POST", ["players", "claim-admin"], async (ctx) => {
   const player = await requirePlayer(ctx);
   if (player instanceof Response) return player;
-  const r = String(player.role || "").toLowerCase();
-  if (!ADMIN_VALID_ROLES.includes(r)) {
+  const roles = String(player.role || "").split(",").map(r => r.trim().toLowerCase());
+  if (!roles.some(r => ADMIN_VALID_ROLES.includes(r))) {
     return error("Insufficient role", 403);
   }
   const adminToken = await signToken({ id: player.id, username: player.username, role: player.role }, getSecret(ctx.env), 604800);
@@ -1084,11 +1085,24 @@ route("PATCH", ["players", ":id", "role"], async (ctx) => {
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
   const { role } = ctx.body as any || {};
-  const valid = ALL_PLAYER_ROLES;
-  const normalizedRole = String(role || "").toLowerCase();
-  if (!role || !valid.includes(normalizedRole)) {
-    return error(`Role must be one of: ${valid.join(", ")}`, 400);
+  if (!role) return error("Role is required", 400);
+
+  let rolesArr: string[] = [];
+  if (Array.isArray(role)) {
+    rolesArr = role.map(r => String(r).trim().toLowerCase()).filter(Boolean);
+  } else {
+    rolesArr = String(role).split(",").map(r => r.trim().toLowerCase()).filter(Boolean);
   }
+
+  const valid = ALL_PLAYER_ROLES;
+  for (const r of rolesArr) {
+    if (!valid.includes(r)) {
+      return error(`Invalid role '${r}'. Allowed: ${valid.join(", ")}`, 400);
+    }
+  }
+  if (rolesArr.length === 0) rolesArr = ["player"];
+  const normalizedRole = rolesArr.join(",");
+
   const [updated] = await ctx.db
     .update(schema.playersTable)
     .set({ role: normalizedRole })

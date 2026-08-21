@@ -34,7 +34,8 @@ const STAFF_ROLES = [
 ];
 
 async function maybeClaimAdminToken(playerToken: string, role: string) {
-  if (!STAFF_ROLES.includes(String(role || "").toLowerCase())) return;
+  const roles = String(role || "").split(",").map(r => r.trim().toLowerCase());
+  if (!roles.some(r => STAFF_ROLES.includes(r))) return;
   try {
     const r = await fetch(`${BASE}/api/players/claim-admin`, {
       method: "POST",
