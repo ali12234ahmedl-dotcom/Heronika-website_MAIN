@@ -106,10 +106,14 @@ type RoleBadgeInfo = {
 };
 
 const ROLE_PRIORITY = [
-  "owner", "co-owner", "apex", "administrator", "admin", "supervisor", "developer+", "developer",
+  "apex", "administrator", "admin", "owner", "co-owner",
+  "developer+", "developer",
+  "supervisor",
+  "tier test coordinator", "tier test manager", "coordinator tier tests", "coordinator",
+  "associate", "apprentice",
+  "builder", "staff",
   "sovereign", "divine", "reaper", "titan", "knight", "rogue",
-  "builder", "coordinator tier tests", "tier test coordinator", "coordinator", "tier test manager",
-  "associate", "apprentice", "staff", "system", "player"
+  "system", "player"
 ];
 
 function parseRoles(role?: string | null): string[] {
@@ -127,9 +131,12 @@ function parseRoles(role?: string | null): string[] {
 function getPrimaryRole(roles: string[]): string {
   if (!roles || roles.length === 0) return "player";
   for (const p of ROLE_PRIORITY) {
+    if (p === "player") continue;
     if (roles.includes(p)) return p;
   }
-  return roles[0];
+  const customRole = roles.find(r => r !== "player");
+  if (customRole) return customRole;
+  return "player";
 }
 
 const getRoleBadgeInfo = (rawRole?: string, customGradient?: { start: string; end: string }): RoleBadgeInfo => {
@@ -1131,7 +1138,9 @@ export function PublicChat() {
                         className="border-t border-amber-500/20 max-h-48 overflow-y-auto divide-y divide-amber-500/10 p-1.5 space-y-1.5 scrollbar-thin"
                       >
                         {pinnedMessages.map((pinMsg, index) => {
-                          const badge = getRoleBadgeInfo(pinMsg.role, getRoleGradient(pinMsg.role));
+                          const pinRoles = parseRoles(pinMsg.role);
+                          const pinPrimary = getPrimaryRole(pinRoles);
+                          const badge = getRoleBadgeInfo(pinPrimary, getRoleGradient(pinPrimary));
                           return (
                             <div
                               key={pinMsg.id}
@@ -1259,19 +1268,12 @@ export function PublicChat() {
                               <span className={badge.nameClass}>
                                 {message.author}
                               </span>
-                              {rolesList.map((r) => {
-                                const b = getRoleBadgeInfo(r, getRoleGradient(r));
-                                if (b.label === "PLAYER" && rolesList.length > 1) return null;
-                                return (
-                                  <span
-                                    key={r}
-                                    className={`rounded-md px-1.5 py-0.5 text-[9px] uppercase tracking-wider font-extrabold ${b.badgeClass}`}
-                                    style={b.badgeStyle}
-                                  >
-                                    {b.label}
-                                  </span>
-                                );
-                              })}
+                              <span
+                                className={`rounded-md px-1.5 py-0.5 text-[9px] uppercase tracking-wider font-extrabold ${badge.badgeClass}`}
+                                style={badge.badgeStyle}
+                              >
+                                {badge.label}
+                              </span>
                               {message.pinned && (
                                 <span className="flex items-center gap-0.5 text-amber-400 text-[9px] uppercase font-bold">
                                   <Pin className="w-2.5 h-2.5" /> Pinned
