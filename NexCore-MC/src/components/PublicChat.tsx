@@ -87,12 +87,12 @@ const STAFF_ROLES = [
   "associate",
   "apprentice",
   "coordinator",
+  "coordinator tier tests",
+  "tier test coordinator",
   "tier test manager",
   "developer",
   "developer+",
   "builder",
-  "mod",
-  "moderator",
 ];
 
 type RoleBadgeInfo = {
@@ -105,9 +105,10 @@ type RoleBadgeInfo = {
 };
 
 const ROLE_PRIORITY = [
-  "owner", "co-owner", "apex", "administrator", "admin", "supervisor", "developer", "developer+",
+  "owner", "co-owner", "apex", "administrator", "admin", "supervisor", "developer+", "developer",
   "sovereign", "divine", "reaper", "titan", "knight", "rogue",
-  "builder", "associate", "apprentice", "coordinator", "tier test manager", "mod", "moderator", "staff", "system", "player"
+  "builder", "coordinator tier tests", "tier test coordinator", "coordinator", "tier test manager",
+  "associate", "apprentice", "staff", "system", "player"
 ];
 
 function parseRoles(role?: string | null): string[] {
@@ -289,12 +290,24 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     };
   }
 
-  // Developer / Developer+
-  if (r === "developer" || r === "developer+") {
+  // Developer+ (Neon Fuchsia to Deep Electric Purple)
+  if (r === "developer+") {
     return {
-      label: r === "developer+" ? "DEV+" : "DEVELOPER",
+      label: "DEV+",
+      badgeClass: "text-white font-black shadow-[0_0_14px_rgba(236,72,153,0.6)] border border-pink-400/60",
+      badgeStyle: { background: "linear-gradient(135deg, #ec4899, #8b5cf6)" },
+      nameClass: "bg-gradient-to-r from-pink-300 via-fuchsia-300 to-purple-300 bg-clip-text text-transparent font-black drop-shadow-[0_0_8px_rgba(236,72,153,0.5)]",
+      cardClass: "border-pink-500/40 bg-gradient-to-r from-pink-500/[0.09] to-purple-500/[0.06] shadow-[0_0_15px_rgba(236,72,153,0.1)]",
+      iconType: "code",
+    };
+  }
+
+  // Developer
+  if (r === "developer") {
+    return {
+      label: "DEVELOPER",
       badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(217,70,239,0.5)] border border-pink-400/40",
-      badgeStyle: { background: "linear-gradient(135deg, #8b5cf6, #d946ef)" },
+      badgeStyle: { background: "linear-gradient(135deg, #d946ef, #f472b6)" },
       nameClass: "bg-gradient-to-r from-fuchsia-300 via-pink-300 to-rose-300 bg-clip-text text-transparent font-bold",
       cardClass: "border-fuchsia-500/40 bg-fuchsia-500/[0.08]",
       iconType: "code",
@@ -313,15 +326,21 @@ const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
     };
   }
 
-  // Mod / Moderator
-  if (r === "mod" || r === "moderator") {
+  // Coordinator Tier Tests / Tier Test Coordinator / Tier Test Manager / Coordinator
+  if (
+    r === "coordinator tier tests" ||
+    r === "tier test coordinator" ||
+    r === "tier test manager" ||
+    r === "coordinator"
+  ) {
+    const isTier = r.includes("tier") || r.includes("test");
     return {
-      label: "MOD",
-      badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(14,165,233,0.5)] border border-sky-400/40",
-      badgeStyle: { background: "linear-gradient(135deg, #0ea5e9, #3b82f6)" },
-      nameClass: "bg-gradient-to-r from-sky-300 to-blue-300 bg-clip-text text-transparent font-bold",
-      cardClass: "border-sky-500/40 bg-sky-500/[0.08]",
-      iconType: "shield",
+      label: isTier ? "TEST COORDINATOR" : "COORDINATOR",
+      badgeClass: "text-white font-extrabold shadow-[0_0_12px_rgba(245,158,11,0.5)] border border-amber-400/50",
+      badgeStyle: { background: "linear-gradient(135deg, #f59e0b, #06b6d4)" },
+      nameClass: "bg-gradient-to-r from-amber-300 via-teal-300 to-cyan-300 bg-clip-text text-transparent font-extrabold drop-shadow-[0_0_8px_rgba(245,158,11,0.4)]",
+      cardClass: "border-amber-500/40 bg-amber-500/[0.08] shadow-[0_0_15px_rgba(245,158,11,0.08)]",
+      iconType: "swords",
     };
   }
 

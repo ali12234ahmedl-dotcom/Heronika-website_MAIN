@@ -43,7 +43,7 @@ function checkRateLimit(identifier: string, text?: string): { allowed: boolean; 
 
 const RESERVED_STAFF_NAMES = [
   "admin", "administrator", "owner", "co-owner", "staff", "system", "heronika", "heronika network",
-  "moderator", "mod", "apex", "supervisor", "developer", "builder", "support"
+  "apex", "supervisor", "developer", "builder", "support"
 ];
 
 function sanitizeAttachmentUrl(url?: unknown): string | null {
@@ -126,7 +126,7 @@ router.post("/", async (req, res) => {
             verifiedRole = userRole;
           }
           const userRoles = userRole.split(",").map(r => r.trim());
-          if (userRoles.some(r => ["admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor", "associate", "apprentice", "coordinator", "tier test manager", "developer", "developer+", "builder", "mod", "moderator"].includes(r))) {
+          if (userRoles.some(r => ["admin", "administrator", "owner", "co-owner", "staff", "apex", "supervisor", "associate", "apprentice", "coordinator", "coordinator tier tests", "tier test coordinator", "tier test manager", "developer", "developer+", "builder"].includes(r))) {
             isVerifiedStaff = true;
           }
           verifiedUsername = decoded.minecraftUsername || decoded.username || null;

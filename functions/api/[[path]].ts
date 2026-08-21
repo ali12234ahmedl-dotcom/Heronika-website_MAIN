@@ -175,17 +175,17 @@ async function requireOwnerOf(ctx: HandlerCtx): Promise<TokenPayload | Response>
 }
 
 const ADMIN_VALID_ROLES = [
-  "apex", "administrator", "admin", "supervisor", "associate", "coordinator", "tier test manager", "apprentice",
+  "apex", "administrator", "admin", "supervisor", "associate", "coordinator", "coordinator tier tests", "tier test coordinator", "tier test manager", "apprentice",
   "developer", "developer+", "builder",
-  "owner", "co-owner", "staff", "mod", "moderator",
+  "owner", "co-owner", "staff",
 ];
 
 const ALL_PLAYER_ROLES = [
   "player",
-  "apex", "administrator", "admin", "supervisor", "associate", "coordinator", "tier test manager", "apprentice",
+  "apex", "administrator", "admin", "supervisor", "associate", "coordinator", "coordinator tier tests", "tier test coordinator", "tier test manager", "apprentice",
   "rogue", "knight", "titan", "divine", "reaper", "sovereign",
   "developer", "developer+", "builder",
-  "owner", "co-owner", "staff", "mod", "moderator",
+  "owner", "co-owner", "staff",
 ];
 
 function parseRoleColors(raw: string | null): Record<string, { start: string; end: string }> {

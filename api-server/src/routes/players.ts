@@ -106,16 +106,16 @@ router.get("/me", requirePlayer, (req: Request & { player?: PlayerPayload }, res
 
 const STAFF_ROLES = [
   "admin", "administrator", "owner", "co-owner", "staff", "apex", "supervisor",
-  "associate", "apprentice", "coordinator", "tier test manager", "developer",
-  "developer+", "builder", "mod", "moderator"
+  "associate", "apprentice", "coordinator", "coordinator tier tests", "tier test coordinator", "tier test manager", "developer",
+  "developer+", "builder"
 ];
 
 const ALL_PLAYER_ROLES = [
   "player",
-  "apex", "administrator", "admin", "supervisor", "associate", "coordinator", "tier test manager", "apprentice",
+  "apex", "administrator", "admin", "supervisor", "associate", "coordinator", "coordinator tier tests", "tier test coordinator", "tier test manager", "apprentice",
   "rogue", "knight", "titan", "divine", "reaper", "sovereign",
   "developer", "developer+", "builder",
-  "owner", "co-owner", "staff", "mod", "moderator",
+  "owner", "co-owner", "staff",
 ];
 
 router.post("/claim-admin", requirePlayer, (req: Request & { player?: PlayerPayload }, res) => {
