@@ -14,6 +14,8 @@ export interface Announcement {
   updatedAt: string;
 }
 
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+
 export function useAnnouncements() {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
@@ -22,7 +24,7 @@ export function useAnnouncements() {
   const fetch_ = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch("/api/announcements");
+      const res = await fetch(`${BASE}/api/announcements`);
       if (!res.ok) throw new Error("Failed to fetch");
       const data = await res.json();
       setAnnouncements(data);

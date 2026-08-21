@@ -58,14 +58,27 @@ const FALLBACK_GAMEMODES = [
 
 export default function GamemodesPage() {
   const { serverIp } = useServerSettings();
-  const [gamemodes, setGamemodes] = useState(FALLBACK_GAMEMODES);
+  const [gamemodes, setGamemodes] = useState<Array<{
+    title: string;
+    desc: string;
+    icon: string;
+    color: string;
+    borderColor: string;
+    glowColor: string;
+    active: boolean;
+    label: string;
+    players: string;
+    features: string[];
+  }>>([]);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     fetch(`${BASE}/api/gamemodes`)
-      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(r => r.ok ? r.json() : [])
       .then((data: Array<Record<string, unknown>>) => {
-        const mapped = data.map(gm => {
-          const theme = GM_COLOR_THEMES[(gm.color_theme as string) ?? "red"] ?? GM_COLOR_THEMES.red;
+        const mapped = (Array.isArray(data) ? data : []).map(gm => {
+          const themeKey = String(gm.colorTheme || gm.color_theme || "red").toLowerCase();
+          const theme = GM_COLOR_THEMES[themeKey] ?? GM_COLOR_THEMES.red;
           const isActive = gm.status === "active";
           return {
             title: gm.title as string,
@@ -77,12 +90,15 @@ export default function GamemodesPage() {
             active: isActive,
             label: isActive ? "LIVE NOW" : "COMING SOON",
             players: (gm.players as string) || "Open",
-            features: (gm.features as string[]) || [],
+            features: Array.isArray(gm.features) ? (gm.features as string[]) : [],
           };
         });
-        if (mapped.length > 0) setGamemodes(mapped);
+        setGamemodes(mapped);
+        setLoaded(true);
       })
-      .catch(() => {});
+      .catch(() => {
+        setLoaded(true);
+      });
   }, []);
 
   return (
@@ -128,20 +144,25 @@ export default function GamemodesPage() {
       {/* Gamemodes */}
       <section className="py-8 pb-24">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-          {gamemodes.map((mode, i) => (
-            <motion.div
-              key={mode.title}
-              initial={{ opacity: 0, y: 40 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.5, delay: i * 0.1 }}
-              className={`relative bg-card border ${mode.borderColor} rounded-3xl overflow-hidden transition-all duration-300`}
-              style={mode.active ? { boxShadow: `0 0 40px ${mode.glowColor}` } : {}}
-            >
-              {/* Glow blob */}
-                  <div className={`hidden md:block absolute top-0 right-0 w-64 h-64 bg-gradient-to-br ${mode.color} opacity-10 blur-3xl rounded-full pointer-events-none`} />
+          {loaded && gamemodes.length === 0 ? (
+            <div className="text-center py-20 text-muted-foreground font-sans bg-card border border-white/5 rounded-3xl p-12">
+              No gamemodes are active right now. Please check back soon!
+            </div>
+          ) : (
+            gamemodes.map((mode, i) => (
+              <motion.div
+                key={mode.title}
+                initial={{ opacity: 0, y: 40 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.5, delay: i * 0.1 }}
+                className={`relative bg-card border ${mode.borderColor} rounded-3xl overflow-hidden transition-all duration-300`}
+                style={mode.active ? { boxShadow: `0 0 40px ${mode.glowColor}` } : {}}
+              >
+                {/* Glow blob */}
+                    <div className={`hidden md:block absolute top-0 right-0 w-64 h-64 bg-gradient-to-br ${mode.color} opacity-10 blur-3xl rounded-full pointer-events-none`} />
 
-              <div className="p-8 md:p-10 flex flex-col md:flex-row gap-8">
+                <div className="p-8 md:p-10 flex flex-col md:flex-row gap-8">
                 {/* Icon + Title */}
                 <div className="md:w-56 shrink-0">
                   <div className="text-6xl mb-4">{mode.icon}</div>
@@ -194,7 +215,7 @@ export default function GamemodesPage() {
                 </div>
               </div>
             </motion.div>
-          ))}
+          )))}
         </div>
       </section>
 

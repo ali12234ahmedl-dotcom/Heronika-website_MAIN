@@ -1,39 +1,49 @@
 import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Link } from "wouter";
+
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+const GM_COLOR_THEMES: Record<string, string> = {
+  red: "from-primary to-red-900",
+  orange: "from-orange-500 to-amber-700",
+  blue: "from-blue-500 to-cyan-700",
+  green: "from-green-500 to-emerald-700",
+  purple: "from-purple-500 to-violet-800",
+  cyan: "from-cyan-500 to-blue-700",
+  yellow: "from-yellow-500 to-amber-700",
+};
 
 export function Gamemodes() {
-  const modes = [
-    {
-      title: "SkyWars",
-      desc: "Battle on floating islands. Last player standing wins. Custom loot and ranked progression.",
-      icon: "⚔️",
-      color: "from-blue-500 to-cyan-400"
-    },
-    {
-      title: "BedWars",
-      desc: "Protect your bed, destroy others. Fast-paced strategic team combat.",
-      icon: "🛏️",
-      color: "from-primary to-accent"
-    },
-    {
-      title: "KitPvP",
-      desc: "Choose a kit, drop into the arena, and fight for glory. Custom abilities and killstreaks.",
-      icon: "🛡️",
-      color: "from-purple-500 to-indigo-500"
-    },
-    {
-      title: "Survival",
-      desc: "Classic SMP with an economy, land claims, custom items, and dungeons.",
-      icon: "🌲",
-      color: "from-emerald-500 to-green-400"
-    },
-    {
-      title: "SkyBlock",
-      desc: "Start with nothing, build an empire. Minions, custom enchants, and boss fights.",
-      icon: "🏝️",
-      color: "from-amber-500 to-yellow-400"
-    }
-  ];
+  const [modes, setModes] = useState<Array<{
+    title: string;
+    desc: string;
+    icon: string;
+    color: string;
+  }>>([]);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    fetch(`${BASE}/api/gamemodes`)
+      .then(r => r.ok ? r.json() : [])
+      .then((data: Array<Record<string, unknown>>) => {
+        const mapped = (Array.isArray(data) ? data : []).map(gm => {
+          const themeKey = String(gm.colorTheme || gm.color_theme || "red").toLowerCase();
+          return {
+            title: String(gm.title || ""),
+            desc: String(gm.description || ""),
+            icon: String(gm.icon || "⚔️"),
+            color: GM_COLOR_THEMES[themeKey] ?? GM_COLOR_THEMES.red,
+          };
+        });
+        setModes(mapped);
+        setLoaded(true);
+      })
+      .catch(() => setLoaded(true));
+  }, []);
+
+  if (loaded && modes.length === 0) return null;
 
   return (
     <section id="gamemodes" className="py-24 relative">
