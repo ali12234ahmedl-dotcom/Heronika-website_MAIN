@@ -424,6 +424,56 @@ route("GET", ["admin", "public-chat"], async (ctx) => {
   return json(rows);
 });
 
+route("DELETE", ["public-chat", ":id"], async (ctx) => {
+  const id = Number(ctx.pathParams.id);
+  if (isNaN(id)) return error("Invalid message ID", 400);
+
+  if (!ctx.env.TURSO_DATABASE_URL) {
+    const idx = LOCAL_PUBLIC_CHAT_MESSAGES.findIndex((m) => m.id === id);
+    if (idx !== -1) {
+      LOCAL_PUBLIC_CHAT_MESSAGES.splice(idx, 1);
+    }
+    return json({ success: true, localOnly: true });
+  }
+
+  try {
+    await ctx.db
+      .delete(schema.publicChatMessagesTable)
+      .where(eq(schema.publicChatMessagesTable.id, id));
+    return json({ success: true });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error("Public chat delete failed:", message);
+    return error("Failed to delete message", 500);
+  }
+});
+
+route("DELETE", ["admin", "public-chat", ":id"], async (ctx) => {
+  const adminRes = await requireAdmin(ctx);
+  if (adminRes instanceof Response) return adminRes;
+  const id = Number(ctx.pathParams.id);
+  if (isNaN(id)) return error("Invalid message ID", 400);
+
+  if (!ctx.env.TURSO_DATABASE_URL) {
+    const idx = LOCAL_PUBLIC_CHAT_MESSAGES.findIndex((m) => m.id === id);
+    if (idx !== -1) {
+      LOCAL_PUBLIC_CHAT_MESSAGES.splice(idx, 1);
+    }
+    return json({ success: true, localOnly: true });
+  }
+
+  try {
+    await ctx.db
+      .delete(schema.publicChatMessagesTable)
+      .where(eq(schema.publicChatMessagesTable.id, id));
+    return json({ success: true });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error("Admin public chat delete failed:", message);
+    return error("Failed to delete message", 500);
+  }
+});
+
 route("GET", ["admin", "role-colors"], async (ctx) => {
   const adminRes = await requireOwnerOf(ctx);
   if (adminRes instanceof Response) return adminRes;

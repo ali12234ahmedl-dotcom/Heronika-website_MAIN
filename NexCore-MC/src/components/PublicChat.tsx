@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { MessageCircle, Send, X, Shield, Bot, User, ChevronDown } from "lucide-react";
+import { MessageCircle, Send, X, Shield, Bot, User, ChevronDown, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
 
@@ -14,6 +14,7 @@ type ChatMessage = {
 
 const STORAGE_KEY = "heronika_public_chat_messages";
 const LAST_SEEN_KEY = "heronika_chat_last_seen";
+const MY_SENT_KEY = "heronika_my_sent_message_ids";
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const API_BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const getApiUrl = (path: string) => `${API_BASE || ""}/api/${path}`;
@@ -33,6 +34,24 @@ const pruneOldMessages = (messages: ChatMessage[]) => {
   const cutoff = Date.now() - SEVEN_DAYS_MS;
   return messages.filter((message) => message.time >= cutoff);
 };
+
+function getStoredMySentIds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(MY_SENT_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveMySentId(id: string) {
+  try {
+    const current = getStoredMySentIds();
+    if (!current.includes(id)) {
+      window.localStorage.setItem(MY_SENT_KEY, JSON.stringify([...current.slice(-200), id]));
+    }
+  } catch {}
+}
 
 const normalizeServerMessage = (message: any): ChatMessage => {
   const rawTime = message.createdAt ?? message.created_at ?? Date.now();
@@ -65,6 +84,7 @@ export function PublicChat() {
   const [open, setOpen] = useState(false);
   const [visible, setVisible] = useState(true);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [mySentIds, setMySentIds] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
   const [hydrated, setHydrated] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -74,9 +94,13 @@ export function PublicChat() {
   const lastY = useRef(0);
   const isScrolledNearBottom = useRef(true);
 
+  const staffRoles = ["admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor", "developer", "developer+", "builder"];
+  const isStaff = player && staffRoles.includes(String(player.role || "").toLowerCase());
+
   // Initialize and load saved messages
   useEffect(() => {
     setHydrated(true);
+    setMySentIds(getStoredMySentIds());
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
       if (saved) {
@@ -124,7 +148,6 @@ export function PublicChat() {
       try {
         window.localStorage.setItem(LAST_SEEN_KEY, String(Date.now()));
       } catch {}
-      // Immediate scroll to bottom
       requestAnimationFrame(() => {
         scrollToBottom(false);
         setTimeout(() => scrollToBottom(true), 80);
@@ -248,18 +271,20 @@ export function PublicChat() {
     if (!trimmed) return;
 
     const authorName = player?.minecraftUsername || player?.username || "Guest";
-    const staffRoles = ["admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor", "developer", "developer+", "builder"];
-    const isStaff = player && staffRoles.includes(String(player.role || "").toLowerCase());
     const role: "staff" | "player" = isStaff ? "staff" : "player";
 
+    const localMessageId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const localMessage: ChatMessage = {
-      id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      id: localMessageId,
       author: authorName,
       role,
       text: trimmed,
       time: Date.now(),
       pending: true,
     };
+
+    saveMySentId(localMessageId);
+    setMySentIds((prev) => [...prev, localMessageId]);
 
     // Instantly append to messages so UI is lightning fast
     setMessages((prev) => pruneOldMessages([...prev, localMessage]));
@@ -278,12 +303,52 @@ export function PublicChat() {
         }),
       });
       if (response.ok) {
-        // Refresh to fetch true server record & sync with other players
+        const resData = await response.json().catch(() => null);
+        if (resData?.message?.id) {
+          const serverId = `server-${resData.message.id}`;
+          saveMySentId(serverId);
+          setMySentIds((prev) => [...prev, serverId]);
+        }
         await fetchMessages(false);
         requestAnimationFrame(() => scrollToBottom(true));
       }
     } catch {
       // Message remains safely cached in localStorage
+    }
+  };
+
+  const canDeleteMessage = (message: ChatMessage) => {
+    if (message.role === "system") return false;
+    if (isStaff) return true;
+    if (
+      player &&
+      (message.author.toLowerCase() === (player.minecraftUsername || "").toLowerCase() ||
+        message.author.toLowerCase() === (player.username || "").toLowerCase())
+    ) {
+      return true;
+    }
+    if (mySentIds.includes(message.id)) return true;
+    return false;
+  };
+
+  const handleDeleteMessage = async (messageId: string) => {
+    // Optimistically remove from state
+    setMessages((prev) => prev.filter((m) => m.id !== messageId));
+
+    // Remove from local tracked sent IDs
+    setMySentIds((prev) => prev.filter((id) => id !== messageId));
+
+    // If it's a server message or has an ID, request deletion from backend
+    const numericPart = messageId.replace(/^server-/, "");
+    if (/^\d+$/.test(numericPart)) {
+      try {
+        await fetch(getApiUrl(`public-chat/${numericPart}`), {
+          method: "DELETE",
+          headers: player?.token ? { Authorization: `Bearer ${player.token}` } : undefined,
+        });
+      } catch {
+        // Handled locally
+      }
     }
   };
 
@@ -347,14 +412,20 @@ export function PublicChat() {
                   ) : (
                     messages.map((message) => {
                       const isSystem = message.role === "system";
-                      const isStaff = message.role === "staff";
+                      const isMessageStaff = message.role === "staff";
+                      const deletable = canDeleteMessage(message);
+
                       return (
-                        <div
+                        <motion.div
                           key={message.id}
-                          className={`rounded-2xl border p-3 transition-all ${
+                          layout
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, scale: 0.9 }}
+                          className={`group/msg rounded-2xl border p-3 transition-all relative ${
                             isSystem
                               ? "border-amber-500/30 bg-amber-500/10 text-amber-100"
-                              : isStaff
+                              : isMessageStaff
                               ? "border-primary/40 bg-primary/15 text-white"
                               : "border-white/10 bg-white/[0.04] text-white/95"
                           } ${message.pending ? "opacity-75" : ""}`}
@@ -363,7 +434,7 @@ export function PublicChat() {
                             <div className="flex items-center gap-1.5">
                               {isSystem ? (
                                 <Bot className="w-3.5 h-3.5 text-amber-400" />
-                              ) : isStaff ? (
+                              ) : isMessageStaff ? (
                                 <Shield className="w-3.5 h-3.5 text-primary" />
                               ) : (
                                 <User className="w-3.5 h-3.5 text-muted-foreground" />
@@ -372,14 +443,14 @@ export function PublicChat() {
                                 className={
                                   isSystem
                                     ? "text-amber-400 font-bold"
-                                    : isStaff
+                                    : isMessageStaff
                                     ? "text-primary font-bold"
                                     : "text-white/85 font-medium"
                                 }
                               >
                                 {message.author}
                               </span>
-                              {isStaff && (
+                              {isMessageStaff && (
                                 <span className="rounded bg-primary/30 px-1.5 py-0.2 text-[9px] uppercase tracking-wider text-primary-foreground font-bold">
                                   Staff
                                 </span>
@@ -390,10 +461,23 @@ export function PublicChat() {
                                 </span>
                               )}
                             </div>
-                            <span className="text-[10px] opacity-70">{formatTime(message.time)}</span>
+
+                            <div className="flex items-center gap-2">
+                              <span className="text-[10px] opacity-70">{formatTime(message.time)}</span>
+                              {deletable && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteMessage(message.id)}
+                                  title="Delete this message"
+                                  className="opacity-70 group-hover/msg:opacity-100 hover:text-red-400 p-0.5 rounded transition cursor-pointer text-muted-foreground hover:bg-red-500/10"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
                           </div>
                           <p className="text-xs leading-relaxed break-words">{message.text}</p>
-                        </div>
+                        </motion.div>
                       );
                     })
                   )}

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "../../lib/db/src/index.js";
 import { publicChatMessagesTable } from "../../lib/db/src/schema/index.js";
-import { desc, sql, and } from "drizzle-orm";
+import { desc, sql, and, eq } from "drizzle-orm";
 
 const router = Router();
 const SEVEN_DAYS_SECONDS = 7 * 24 * 60 * 60;
@@ -75,6 +75,23 @@ router.post("/", async (req, res) => {
   } catch (err) {
     console.error("Failed to save chat message:", err);
     res.status(500).json({ error: "Failed to save chat message" });
+  }
+});
+
+router.delete("/:id", async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (isNaN(id)) {
+      res.status(400).json({ error: "Invalid message ID" });
+      return;
+    }
+    await db
+      .delete(publicChatMessagesTable)
+      .where(eq(publicChatMessagesTable.id, id));
+    res.json({ success: true });
+  } catch (err) {
+    console.error("Failed to delete chat message:", err);
+    res.status(500).json({ error: "Failed to delete chat message" });
   }
 });
 
