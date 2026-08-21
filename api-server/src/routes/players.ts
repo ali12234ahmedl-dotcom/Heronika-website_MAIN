@@ -104,7 +104,19 @@ router.get("/me", requirePlayer, (req: Request & { player?: PlayerPayload }, res
 });
 
 
-const STAFF_ROLES = ["admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor", "developer", "developer+", "builder", "mod", "moderator"];
+const STAFF_ROLES = [
+  "admin", "administrator", "owner", "co-owner", "staff", "apex", "supervisor",
+  "associate", "apprentice", "coordinator", "tier test manager", "developer",
+  "developer+", "builder", "mod", "moderator"
+];
+
+const ALL_PLAYER_ROLES = [
+  "player",
+  "apex", "administrator", "admin", "supervisor", "associate", "coordinator", "tier test manager", "apprentice",
+  "rogue", "knight", "titan", "divine", "reaper", "sovereign",
+  "developer", "developer+", "builder",
+  "owner", "co-owner", "staff", "mod", "moderator",
+];
 
 router.post("/claim-admin", requirePlayer, (req: Request & { player?: PlayerPayload }, res) => {
   const player = req.player!;
@@ -153,7 +165,7 @@ router.patch("/:id/role", requireAuth, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const { role } = req.body;
-    const valid = ["player", ...STAFF_ROLES];
+    const valid = ALL_PLAYER_ROLES;
     const normalizedRole = String(role || "").toLowerCase();
     if (!role || !valid.includes(normalizedRole)) {
       res.status(400).json({ error: `Role must be one of: ${valid.join(", ")}` });

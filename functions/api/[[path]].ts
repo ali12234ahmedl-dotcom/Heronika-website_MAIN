@@ -175,9 +175,17 @@ async function requireOwnerOf(ctx: HandlerCtx): Promise<TokenPayload | Response>
 }
 
 const ADMIN_VALID_ROLES = [
-  "apex", "administrator", "supervisor", "associate", "coordinator", "tier test manager", "apprentice",
+  "apex", "administrator", "admin", "supervisor", "associate", "coordinator", "tier test manager", "apprentice",
   "developer", "developer+", "builder",
-  "owner", "co-owner", "admin", "staff",
+  "owner", "co-owner", "staff", "mod", "moderator",
+];
+
+const ALL_PLAYER_ROLES = [
+  "player",
+  "apex", "administrator", "admin", "supervisor", "associate", "coordinator", "tier test manager", "apprentice",
+  "rogue", "knight", "titan", "divine", "reaper", "sovereign",
+  "developer", "developer+", "builder",
+  "owner", "co-owner", "staff", "mod", "moderator",
 ];
 
 function parseRoleColors(raw: string | null): Record<string, { start: string; end: string }> {
@@ -440,15 +448,17 @@ route("POST", ["public-chat"], async (ctx) => {
     const payload = await verifyToken(token, getSecret(ctx.env));
     if (payload) {
       const userRole = String(payload.role || "").toLowerCase();
+      if (userRole) {
+        verifiedRole = userRole;
+      }
       if (ADMIN_VALID_ROLES.includes(userRole)) {
         isVerifiedStaff = true;
-        verifiedRole = userRole;
       }
       verifiedUsername = (typeof payload.minecraftUsername === "string" ? payload.minecraftUsername : typeof payload.username === "string" ? payload.username : null);
     }
   }
 
-  const role = isVerifiedStaff ? verifiedRole : "player";
+  const role = verifiedUsername ? verifiedRole : "player";
   let author = (verifiedUsername || String(body.author || "Guest")).trim();
 
   if (!isVerifiedStaff) {
@@ -1074,7 +1084,7 @@ route("PATCH", ["players", ":id", "role"], async (ctx) => {
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
   const { role } = ctx.body as any || {};
-  const valid = ["player", ...ADMIN_VALID_ROLES];
+  const valid = ALL_PLAYER_ROLES;
   const normalizedRole = String(role || "").toLowerCase();
   if (!role || !valid.includes(normalizedRole)) {
     return error(`Role must be one of: ${valid.join(", ")}`, 400);

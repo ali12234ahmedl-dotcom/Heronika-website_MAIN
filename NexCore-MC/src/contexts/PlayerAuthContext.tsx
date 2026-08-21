@@ -29,6 +29,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 const STAFF_ROLES = [
   "admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor",
+  "associate", "apprentice", "coordinator", "tier test manager",
   "developer", "developer+", "builder", "mod", "moderator"
 ];
 

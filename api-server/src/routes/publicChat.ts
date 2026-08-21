@@ -122,16 +122,18 @@ router.post("/", async (req, res) => {
         const decoded: any = jwt.verify(authHeader.slice(7), JWT_SECRET);
         if (decoded) {
           const userRole = String(decoded.role || "").toLowerCase();
-          if (["admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor", "developer", "developer+", "builder"].includes(userRole)) {
-            isVerifiedStaff = true;
+          if (userRole) {
             verifiedRole = userRole;
+          }
+          if (["admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor", "associate", "apprentice", "coordinator", "tier test manager", "developer", "developer+", "builder", "mod", "moderator"].includes(userRole)) {
+            isVerifiedStaff = true;
           }
           verifiedUsername = decoded.minecraftUsername || decoded.username || null;
         }
       } catch {}
     }
 
-    const role = isVerifiedStaff ? verifiedRole : "player";
+    const role = verifiedUsername ? verifiedRole : "player";
     let author = (verifiedUsername || String(req.body.author || "Guest")).trim();
 
     if (!isVerifiedStaff) {
