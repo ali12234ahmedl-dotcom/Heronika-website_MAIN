@@ -361,7 +361,9 @@ route("POST", ["public-chat"], async (ctx) => {
   const author = String(body.author || "Guest").trim() || "Guest";
   const role = String(body.role || "player").trim() || "player";
   const text = String(body.text || "").trim();
-  if (!text) return error("Message text required", 400);
+  const { replyTo, reactions, pinned = 0, attachment } = body;
+
+  if (!text && !attachment) return error("Message text or attachment required", 400);
 
   const SEVEN_DAYS_SECONDS = 7 * 24 * 60 * 60;
   const cutoffSeconds = Math.floor(Date.now() / 1000) - SEVEN_DAYS_SECONDS;
@@ -372,6 +374,11 @@ route("POST", ["public-chat"], async (ctx) => {
       author,
       role,
       text,
+      replyTo: replyTo ? (typeof replyTo === "string" ? replyTo : JSON.stringify(replyTo)) : null,
+      reactions: reactions ? (typeof reactions === "string" ? reactions : JSON.stringify(reactions)) : null,
+      pinned: pinned ? 1 : 0,
+      attachment: attachment ? (typeof attachment === "string" ? attachment : JSON.stringify(attachment)) : null,
+      edited: 0,
       createdAt: Date.now(),
     };
     LOCAL_PUBLIC_CHAT_MESSAGES.push(message);
@@ -389,13 +396,75 @@ route("POST", ["public-chat"], async (ctx) => {
 
     const [created] = await ctx.db
       .insert(schema.publicChatMessagesTable)
-      .values({ author, role, text, createdAt: new Date() })
+      .values({
+        author,
+        role,
+        text,
+        replyTo: replyTo ? (typeof replyTo === "string" ? replyTo : JSON.stringify(replyTo)) : null,
+        reactions: reactions ? (typeof reactions === "string" ? reactions : JSON.stringify(reactions)) : null,
+        pinned: pinned ? 1 : 0,
+        attachment: attachment ? (typeof attachment === "string" ? attachment : JSON.stringify(attachment)) : null,
+        edited: 0,
+        createdAt: new Date(),
+      })
       .returning();
     return json({ success: true, message: created }, 201);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("Public chat insert failed:", message);
     return error(message || "Unable to save message", 500);
+  }
+});
+
+route("PATCH", ["public-chat", ":id"], async (ctx) => {
+  const id = Number(ctx.pathParams.id);
+  if (isNaN(id)) return error("Invalid message ID", 400);
+
+  const { text, reactions, pinned } = (ctx.body as any) || {};
+
+  if (!ctx.env.TURSO_DATABASE_URL) {
+    const msg = LOCAL_PUBLIC_CHAT_MESSAGES.find((m) => m.id === id);
+    if (!msg) return error("Message not found", 404);
+    if (text !== undefined) {
+      msg.text = String(text).trim();
+      msg.edited = 1;
+    }
+    if (reactions !== undefined) {
+      msg.reactions = typeof reactions === "string" ? reactions : JSON.stringify(reactions);
+    }
+    if (pinned !== undefined) {
+      msg.pinned = pinned ? 1 : 0;
+    }
+    return json({ success: true, localOnly: true, message: msg });
+  }
+
+  try {
+    const updates: Record<string, any> = {};
+    if (text !== undefined) {
+      updates.text = String(text).trim();
+      updates.edited = 1;
+    }
+    if (reactions !== undefined) {
+      updates.reactions = typeof reactions === "string" ? reactions : JSON.stringify(reactions);
+    }
+    if (pinned !== undefined) {
+      updates.pinned = pinned ? 1 : 0;
+    }
+
+    if (Object.keys(updates).length === 0) return error("No fields to update", 400);
+
+    const [updated] = await ctx.db
+      .update(schema.publicChatMessagesTable)
+      .set(updates)
+      .where(eq(schema.publicChatMessagesTable.id, id))
+      .returning();
+
+    if (!updated) return error("Message not found", 404);
+    return json({ success: true, message: updated });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error("Public chat update failed:", message);
+    return error("Failed to update message", 500);
   }
 });
 
@@ -2295,9 +2364,20 @@ const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
 
-const LOCAL_PUBLIC_CHAT_MESSAGES: Array<{ id: number; author: string; role: string; text: string; createdAt: number }> = [];
+const LOCAL_PUBLIC_CHAT_MESSAGES: Array<{
+  id: number;
+  author: string;
+  role: string;
+  text: string;
+  replyTo?: string | null;
+  reactions?: string | null;
+  pinned?: number;
+  attachment?: string | null;
+  edited?: number;
+  createdAt: number;
+}> = [];
 
-function getLocalPublicChatMessages(query?: string): Array<{ id: number; author: string; role: string; text: string; createdAt: number }> {
+function getLocalPublicChatMessages(query?: string): Array<any> {
   const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
   const cutoff = Date.now() - SEVEN_DAYS_MS;
   const validMessages = LOCAL_PUBLIC_CHAT_MESSAGES.filter((message) => message.createdAt >= cutoff);

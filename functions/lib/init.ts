@@ -355,6 +355,24 @@ export async function initDb(client: Client, db: Db): Promise<void> {
     await client.execute(`ALTER TABLE partner_applications ADD COLUMN custom_answers TEXT NOT NULL DEFAULT '{}'`);
   }
 
+  const chatCols = await client.execute(`PRAGMA table_info("public_chat_messages")`);
+  const chatColNames = chatCols.rows.map((r: any) => r.name);
+  if (!chatColNames.includes("reply_to")) {
+    await client.execute(`ALTER TABLE public_chat_messages ADD COLUMN reply_to TEXT`);
+  }
+  if (!chatColNames.includes("reactions")) {
+    await client.execute(`ALTER TABLE public_chat_messages ADD COLUMN reactions TEXT`);
+  }
+  if (!chatColNames.includes("pinned")) {
+    await client.execute(`ALTER TABLE public_chat_messages ADD COLUMN pinned INTEGER DEFAULT 0`);
+  }
+  if (!chatColNames.includes("attachment")) {
+    await client.execute(`ALTER TABLE public_chat_messages ADD COLUMN attachment TEXT`);
+  }
+  if (!chatColNames.includes("edited")) {
+    await client.execute(`ALTER TABLE public_chat_messages ADD COLUMN edited INTEGER DEFAULT 0`);
+  }
+
   const settings = await db.select().from(siteSettingsTable).limit(1);
   if (settings.length === 0) {
     await db.insert(siteSettingsTable).values({});

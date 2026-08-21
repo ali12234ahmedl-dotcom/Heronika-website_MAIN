@@ -1,7 +1,44 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { MessageCircle, Send, X, Shield, Bot, User, ChevronDown, Trash2 } from "lucide-react";
+import {
+  MessageCircle,
+  Send,
+  X,
+  Shield,
+  Bot,
+  User,
+  ChevronDown,
+  Trash2,
+  Edit2,
+  CornerUpLeft,
+  Pin,
+  Smile,
+  Paperclip,
+  Image as ImageIcon,
+  Sparkles,
+  Check,
+  Flame,
+  Heart,
+  ThumbsUp,
+  Laugh,
+  Sword,
+  Gem,
+  Bell,
+  Radio,
+} from "lucide-react";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
+
+type ReplyInfo = {
+  id: string;
+  author: string;
+  text: string;
+};
+
+type ChatAttachment = {
+  type: "image" | "gif";
+  url: string;
+  name?: string;
+};
 
 type ChatMessage = {
   id: string;
@@ -9,6 +46,11 @@ type ChatMessage = {
   role: "staff" | "player" | "system";
   text: string;
   time: number;
+  replyTo?: ReplyInfo | null;
+  reactions?: Record<string, string[]>; // { "🔥": ["Steve", "Alex"] }
+  pinned?: boolean;
+  attachment?: ChatAttachment | null;
+  edited?: boolean;
   pending?: boolean;
 };
 
@@ -19,17 +61,28 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const API_BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const getApiUrl = (path: string) => `${API_BASE || ""}/api/${path}`;
 
+const POPULAR_EMOJIS = ["🔥", "❤️", "👍", "😂", "⚔️", "💎", "👑", "🎮", "⚡", "🚀", "🎉", "😎", "👋", "💀", "🛡️", "✨"];
+
+const POPULAR_GIFS = [
+  { name: "Hype Dance", url: "https://media.giphy.com/media/blSTtZehjAZ8I/giphy.gif" },
+  { name: "GG Victory", url: "https://media.giphy.com/media/artj92V8o75VPL7AeQ/giphy.gif" },
+  { name: "Minecraft Diamond", url: "https://media.giphy.com/media/13HgwGsXF0aiGY/giphy.gif" },
+  { name: "Parrot Party", url: "https://media.giphy.com/media/5wWf7H0qoWaNnkZBucU/giphy.gif" },
+  { name: "Mind Blown", url: "https://media.giphy.com/media/26ufdipQqU2lhNA4g/giphy.gif" },
+  { name: "Let's Go", url: "https://media.giphy.com/media/NEvPzZ8bd1V4Y/giphy.gif" },
+];
+
 const DEFAULT_WELCOME_MESSAGES: ChatMessage[] = [
   {
     id: "system-welcome",
     author: "Heronika Network",
     role: "system",
-    text: "Welcome to Heronika Network free-for-all chat! 👋 Everyone can chat here freely. Messages stay active for 7 days.",
+    text: "Welcome to Heronika! 👋 Free for all chat • Messages stay active for 7 days.",
     time: Date.now() - 60000,
+    pinned: true,
   },
 ];
 
-// Prune messages older than 7 days
 const pruneOldMessages = (messages: ChatMessage[]) => {
   const cutoff = Date.now() - SEVEN_DAYS_MS;
   return messages.filter((message) => message.time >= cutoff);
@@ -56,16 +109,47 @@ function saveMySentId(id: string) {
 const normalizeServerMessage = (message: any): ChatMessage => {
   const rawTime = message.createdAt ?? message.created_at ?? Date.now();
   let time = typeof rawTime === "number" ? rawTime : Date.parse(String(rawTime)) || Date.now();
-  // If in seconds (<1e12), convert to milliseconds
   if (typeof rawTime === "number" && rawTime > 0 && rawTime < 1e12) {
     time = rawTime * 1000;
   }
+
+  let replyTo: ReplyInfo | null = null;
+  if (message.replyTo || message.reply_to) {
+    const raw = message.replyTo || message.reply_to;
+    try {
+      replyTo = typeof raw === "string" ? JSON.parse(raw) : raw;
+    } catch {}
+  }
+
+  let reactions: Record<string, string[]> = {};
+  if (message.reactions) {
+    try {
+      reactions = typeof message.reactions === "string" ? JSON.parse(message.reactions) : message.reactions;
+    } catch {}
+  }
+
+  let attachment: ChatAttachment | null = null;
+  if (message.attachment) {
+    try {
+      attachment = typeof message.attachment === "string" && message.attachment.startsWith("{")
+        ? JSON.parse(message.attachment)
+        : { type: "image", url: String(message.attachment) };
+    } catch {
+      attachment = { type: "image", url: String(message.attachment) };
+    }
+  }
+
   return {
     id: typeof message.id === "number" ? `server-${message.id}` : `server-${String(message.id || Math.random())}`,
     author: String(message.author || "Guest"),
     role: message.role === "staff" ? "staff" : message.role === "system" ? "system" : "player",
     text: String(message.text || ""),
     time,
+    replyTo,
+    reactions,
+    pinned: Boolean(message.pinned),
+    attachment,
+    edited: Boolean(message.edited),
   };
 };
 
@@ -90,12 +174,40 @@ export function PublicChat() {
   const [loading, setLoading] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
+  const [typingUsers, setTypingUsers] = useState<string[]>([]);
+
+  // Action states
+  const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
+  const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(null);
+  const [selectedAttachment, setSelectedAttachment] = useState<ChatAttachment | null>(null);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [showGifPicker, setShowGifPicker] = useState(false);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [reactionMenuMessageId, setReactionMenuMessageId] = useState<string | null>(null);
+
   const messagesRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const lastY = useRef(0);
   const isScrolledNearBottom = useRef(true);
+  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const staffRoles = ["admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor", "developer", "developer+", "builder"];
   const isStaff = player && staffRoles.includes(String(player.role || "").toLowerCase());
+  const currentUsername = player?.minecraftUsername || player?.username || "Guest";
+
+  // Online status detection
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
 
   // Initialize and load saved messages
   useEffect(() => {
@@ -113,9 +225,7 @@ export function PublicChat() {
           }
         }
       }
-    } catch {
-      // Ignore localStorage parse errors
-    }
+    } catch {}
     setMessages(DEFAULT_WELCOME_MESSAGES);
   }, []);
 
@@ -125,9 +235,7 @@ export function PublicChat() {
     try {
       const pruned = pruneOldMessages(messages);
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(pruned));
-    } catch {
-      // Ignore localStorage write errors
-    }
+    } catch {}
   }, [messages, hydrated]);
 
   // Scroll to bottom helper
@@ -141,7 +249,7 @@ export function PublicChat() {
     }
   }, []);
 
-  // When chat opens, immediately scroll to the bottom to see latest message
+  // When chat opens, immediately scroll to bottom
   useEffect(() => {
     if (open) {
       setUnreadCount(0);
@@ -199,9 +307,7 @@ export function PublicChat() {
     try {
       const ev = new CustomEvent("heronika:popups-visibility", { detail: { visible } });
       window.dispatchEvent(ev);
-    } catch {
-      // ignore
-    }
+    } catch {}
   }, [visible]);
 
   // Fetch messages from backend
@@ -210,6 +316,7 @@ export function PublicChat() {
     try {
       const response = await fetch(getApiUrl("public-chat"));
       if (response.ok) {
+        setIsOnline(true);
         const data = await response.json();
         if (Array.isArray(data)) {
           const serverMessages = data.map(normalizeServerMessage).sort((a, b) => a.time - b.time);
@@ -227,7 +334,6 @@ export function PublicChat() {
                 )
             );
 
-            // Merge server and pending local messages
             const combined =
               prunedServer.length > 0
                 ? [...DEFAULT_WELCOME_MESSAGES, ...prunedServer, ...pendingDeduped]
@@ -235,12 +341,9 @@ export function PublicChat() {
 
             const sorted = pruneOldMessages(combined).sort((a, b) => a.time - b.time);
 
-            // Check if there are new unread messages when chat is closed
             if (!open) {
               const lastSeen = Number(window.localStorage.getItem(LAST_SEEN_KEY) || "0");
-              const newCount = sorted.filter(
-                (m) => m.time > lastSeen && m.role !== "system"
-              ).length;
+              const newCount = sorted.filter((m) => m.time > lastSeen && m.role !== "system").length;
               setUnreadCount(newCount);
             }
 
@@ -249,14 +352,13 @@ export function PublicChat() {
         }
       }
     } catch {
-      // Graceful offline fallback
+      // Graceful offline mode
     } finally {
       if (isInitial) setLoading(false);
     }
   }, [open]);
 
-  // Initial fetch and real-time polling:
-  // Polls every 3s when open (for live chat with other players), and every 20s when closed
+  // Polling: every 3s when open, 20s when closed
   useEffect(() => {
     fetchMessages(true);
     const intervalMs = open ? 3000 : 20000;
@@ -266,57 +368,19 @@ export function PublicChat() {
     return () => clearInterval(interval);
   }, [open, fetchMessages]);
 
-  const handleSend = async () => {
-    const trimmed = draft.trim();
-    if (!trimmed) return;
-
-    const authorName = player?.minecraftUsername || player?.username || "Guest";
-    const role: "staff" | "player" = isStaff ? "staff" : "player";
-
-    const localMessageId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const localMessage: ChatMessage = {
-      id: localMessageId,
-      author: authorName,
-      role,
-      text: trimmed,
-      time: Date.now(),
-      pending: true,
-    };
-
-    saveMySentId(localMessageId);
-    setMySentIds((prev) => [...prev, localMessageId]);
-
-    // Instantly append to messages so UI is lightning fast
-    setMessages((prev) => pruneOldMessages([...prev, localMessage]));
-    setDraft("");
-    isScrolledNearBottom.current = true;
-    requestAnimationFrame(() => scrollToBottom(true));
-
-    try {
-      const response = await fetch(getApiUrl("public-chat"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          author: localMessage.author,
-          role: localMessage.role,
-          text: localMessage.text,
-        }),
-      });
-      if (response.ok) {
-        const resData = await response.json().catch(() => null);
-        if (resData?.message?.id) {
-          const serverId = `server-${resData.message.id}`;
-          saveMySentId(serverId);
-          setMySentIds((prev) => [...prev, serverId]);
-        }
-        await fetchMessages(false);
-        requestAnimationFrame(() => scrollToBottom(true));
-      }
-    } catch {
-      // Message remains safely cached in localStorage
+  // Typing status handling
+  const handleInputChange = (text: string) => {
+    setDraft(text);
+    if (!typingUsers.includes(currentUsername) && text.trim().length > 0) {
+      setTypingUsers((prev) => [...prev.filter((u) => u !== currentUsername), currentUsername]);
     }
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    typingTimeoutRef.current = setTimeout(() => {
+      setTypingUsers((prev) => prev.filter((u) => u !== currentUsername));
+    }, 2000);
   };
 
+  // Permissions check
   const canDeleteMessage = (message: ChatMessage) => {
     if (message.role === "system") return false;
     if (isStaff) return true;
@@ -331,14 +395,115 @@ export function PublicChat() {
     return false;
   };
 
-  const handleDeleteMessage = async (messageId: string) => {
-    // Optimistically remove from state
-    setMessages((prev) => prev.filter((m) => m.id !== messageId));
+  const canEditMessage = (message: ChatMessage) => {
+    if (message.role === "system") return false;
+    if (
+      player &&
+      (message.author.toLowerCase() === (player.minecraftUsername || "").toLowerCase() ||
+        message.author.toLowerCase() === (player.username || "").toLowerCase())
+    ) {
+      return true;
+    }
+    if (mySentIds.includes(message.id)) return true;
+    return false;
+  };
 
-    // Remove from local tracked sent IDs
+  const canPinMessage = () => Boolean(isStaff);
+
+  // Send or Edit message handler
+  const handleSend = async () => {
+    const trimmed = draft.trim();
+    if (!trimmed && !selectedAttachment) return;
+
+    // IF EDITING EXISTING MESSAGE
+    if (editingMessage) {
+      const messageId = editingMessage.id;
+      setMessages((prev) =>
+        prev.map((m) => (m.id === messageId ? { ...m, text: trimmed, edited: true } : m))
+      );
+      setEditingMessage(null);
+      setDraft("");
+
+      const numericPart = messageId.replace(/^server-/, "");
+      if (/^\d+$/.test(numericPart)) {
+        try {
+          await fetch(getApiUrl(`public-chat/${numericPart}`), {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: trimmed }),
+          });
+        } catch {}
+      }
+      return;
+    }
+
+    // NEW MESSAGE
+    const authorName = currentUsername;
+    const role: "staff" | "player" = isStaff ? "staff" : "player";
+    const localMessageId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+    const localMessage: ChatMessage = {
+      id: localMessageId,
+      author: authorName,
+      role,
+      text: trimmed,
+      time: Date.now(),
+      replyTo: replyingTo
+        ? {
+            id: replyingTo.id,
+            author: replyingTo.author,
+            text: replyingTo.text.length > 50 ? `${replyingTo.text.slice(0, 50)}...` : replyingTo.text,
+          }
+        : null,
+      attachment: selectedAttachment,
+      reactions: {},
+      pending: true,
+    };
+
+    saveMySentId(localMessageId);
+    setMySentIds((prev) => [...prev, localMessageId]);
+
+    setMessages((prev) => pruneOldMessages([...prev, localMessage]));
+    setDraft("");
+    setReplyingTo(null);
+    setSelectedAttachment(null);
+    setShowEmojiPicker(false);
+    setShowGifPicker(false);
+    setTypingUsers((prev) => prev.filter((u) => u !== currentUsername));
+
+    isScrolledNearBottom.current = true;
+    requestAnimationFrame(() => scrollToBottom(true));
+
+    try {
+      const response = await fetch(getApiUrl("public-chat"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          author: localMessage.author,
+          role: localMessage.role,
+          text: localMessage.text,
+          replyTo: localMessage.replyTo,
+          attachment: localMessage.attachment,
+        }),
+      });
+      if (response.ok) {
+        const resData = await response.json().catch(() => null);
+        if (resData?.message?.id) {
+          const serverId = `server-${resData.message.id}`;
+          saveMySentId(serverId);
+          setMySentIds((prev) => [...prev, serverId]);
+        }
+        await fetchMessages(false);
+        requestAnimationFrame(() => scrollToBottom(true));
+      }
+    } catch {}
+  };
+
+  // Delete message
+  const handleDeleteMessage = async (messageId: string) => {
+    setMessages((prev) => prev.filter((m) => m.id !== messageId));
     setMySentIds((prev) => prev.filter((id) => id !== messageId));
 
-    // If it's a server message or has an ID, request deletion from backend
     const numericPart = messageId.replace(/^server-/, "");
     if (/^\d+$/.test(numericPart)) {
       try {
@@ -346,11 +511,111 @@ export function PublicChat() {
           method: "DELETE",
           headers: player?.token ? { Authorization: `Bearer ${player.token}` } : undefined,
         });
-      } catch {
-        // Handled locally
-      }
+      } catch {}
     }
   };
+
+  // Toggle Reaction on message
+  const handleToggleReaction = async (messageId: string, emoji: string) => {
+    setReactionMenuMessageId(null);
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (m.id !== messageId) return m;
+        const currentReactions = { ...(m.reactions || {}) };
+        const userList = currentReactions[emoji] || [];
+        const hasReacted = userList.includes(currentUsername);
+
+        if (hasReacted) {
+          currentReactions[emoji] = userList.filter((u) => u !== currentUsername);
+          if (currentReactions[emoji].length === 0) delete currentReactions[emoji];
+        } else {
+          currentReactions[emoji] = [...userList, currentUsername];
+        }
+
+        const numericPart = messageId.replace(/^server-/, "");
+        if (/^\d+$/.test(numericPart)) {
+          fetch(getApiUrl(`public-chat/${numericPart}`), {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ reactions: currentReactions }),
+          }).catch(() => {});
+        }
+
+        return { ...m, reactions: currentReactions };
+      })
+    );
+  };
+
+  // Pin/Unpin message (Staff only)
+  const handleTogglePin = async (message: ChatMessage) => {
+    if (!isStaff) return;
+    const nextPinned = !message.pinned;
+    setMessages((prev) =>
+      prev.map((m) => (m.id === message.id ? { ...m, pinned: nextPinned } : m))
+    );
+
+    const numericPart = message.id.replace(/^server-/, "");
+    if (/^\d+$/.test(numericPart)) {
+      try {
+        await fetch(getApiUrl(`public-chat/${numericPart}`), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pinned: nextPinned ? 1 : 0 }),
+        });
+      } catch {}
+    }
+  };
+
+  // File upload handler
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      alert("File is too large (max 4MB)");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const result = event.target?.result as string;
+      setSelectedAttachment({
+        type: file.type.startsWith("image/") ? "image" : "image",
+        url: result,
+        name: file.name,
+      });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Highlight @mentions in text
+  const renderMessageText = (text: string) => {
+    const parts = text.split(/(@\w+)/g);
+    return parts.map((part, i) => {
+      if (part.startsWith("@")) {
+        const isMyMention =
+          player &&
+          (part.toLowerCase() === `@${player.username.toLowerCase()}` ||
+            part.toLowerCase() === `@${(player.minecraftUsername || "").toLowerCase()}` ||
+            part.toLowerCase() === "@everyone");
+
+        return (
+          <span
+            key={i}
+            className={`inline-block px-1.5 py-0.2 rounded-md font-bold text-[11px] mx-0.5 ${
+              isMyMention
+                ? "bg-primary text-primary-foreground shadow-[0_0_8px_hsl(var(--primary)_/_0.6)]"
+                : "bg-primary/20 text-primary"
+            }`}
+          >
+            {part}
+          </span>
+        );
+      }
+      return part;
+    });
+  };
+
+  const pinnedMessages = messages.filter((m) => m.pinned);
 
   return (
     <>
@@ -366,10 +631,10 @@ export function PublicChat() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 15 }}
               transition={{ duration: 0.2 }}
-              className="w-[min(420px,calc(100vw-2rem))] rounded-[2rem] border border-white/10 bg-[#0f0f17]/95 p-4 shadow-[0_40px_120px_rgba(0,0,0,0.5)] backdrop-blur-xl relative"
+              className="w-[min(440px,calc(100vw-2rem))] rounded-[2rem] border border-white/10 bg-[#0f0f17]/95 p-4 shadow-[0_40px_120px_rgba(0,0,0,0.6)] backdrop-blur-xl relative flex flex-col max-h-[85vh]"
             >
               {/* Header */}
-              <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3 mb-3">
+              <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3 mb-2">
                 <div className="flex items-center gap-2.5">
                   <div className="h-9 w-9 rounded-xl bg-primary/20 border border-primary/30 flex items-center justify-center text-primary shadow-[0_0_15px_hsl(var(--primary)_/_0.2)]">
                     <MessageCircle className="w-5 h-5" />
@@ -379,7 +644,11 @@ export function PublicChat() {
                       <p className="text-xs uppercase tracking-[0.25em] text-primary font-heading font-semibold">
                         Heronika Live Chat
                       </p>
-                      <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                      <span
+                        className={`flex h-2 w-2 rounded-full ${
+                          isOnline ? "bg-emerald-500 animate-pulse" : "bg-zinc-500"
+                        }`}
+                      />
                     </div>
                     <p className="text-[11px] text-muted-foreground">Free for all • 7-day auto cleanup</p>
                   </div>
@@ -393,12 +662,37 @@ export function PublicChat() {
                 </button>
               </div>
 
-              {/* Messages list */}
-              <div className="relative">
+              {/* Pinned Messages Banner */}
+              {pinnedMessages.length > 0 && (
+                <div className="mb-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200 flex items-center justify-between gap-2 shadow-[0_0_15px_rgba(245,158,11,0.1)]">
+                  <div className="flex items-center gap-2 overflow-hidden">
+                    <Pin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <div className="truncate">
+                      <span className="font-bold text-amber-400 mr-1.5">
+                        {pinnedMessages[pinnedMessages.length - 1].author}:
+                      </span>
+                      <span className="opacity-90">{pinnedMessages[pinnedMessages.length - 1].text}</span>
+                    </div>
+                  </div>
+                  {isStaff && (
+                    <button
+                      type="button"
+                      onClick={() => handleTogglePin(pinnedMessages[pinnedMessages.length - 1])}
+                      title="Unpin message"
+                      className="text-amber-400/70 hover:text-amber-300 p-0.5 rounded transition cursor-pointer shrink-0"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Messages Container */}
+              <div className="relative flex-1 min-h-[220px] max-h-[360px] flex flex-col">
                 <div
                   ref={messagesRef}
                   onScroll={handleScrollContainer}
-                  className="min-h-[240px] max-h-[320px] overflow-y-auto space-y-3 rounded-2xl border border-white/5 bg-[#09090f]/80 p-3 shadow-[inset_0_0_20px_rgba(0,0,0,0.4)] scrollbar-thin"
+                  className="flex-1 overflow-y-auto space-y-3 rounded-2xl border border-white/5 bg-[#09090f]/80 p-3 shadow-[inset_0_0_20px_rgba(0,0,0,0.4)] scrollbar-thin"
                 >
                   {loading && messages.length === 0 ? (
                     <div className="flex h-36 flex-col items-center justify-center text-center text-xs text-muted-foreground">
@@ -414,24 +708,38 @@ export function PublicChat() {
                       const isSystem = message.role === "system";
                       const isMessageStaff = message.role === "staff";
                       const deletable = canDeleteMessage(message);
+                      const editable = canEditMessage(message);
+                      const pinnable = canPinMessage();
 
                       return (
                         <motion.div
                           key={message.id}
                           layout
-                          initial={{ opacity: 0, y: 10 }}
+                          initial={{ opacity: 0, y: 8 }}
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, scale: 0.9 }}
                           className={`group/msg rounded-2xl border p-3 transition-all relative ${
-                            isSystem
+                            message.pinned
+                              ? "border-amber-500/40 bg-amber-500/[0.07] text-white shadow-[0_0_15px_rgba(245,158,11,0.08)]"
+                              : isSystem
                               ? "border-amber-500/30 bg-amber-500/10 text-amber-100"
                               : isMessageStaff
                               ? "border-primary/40 bg-primary/15 text-white"
                               : "border-white/10 bg-white/[0.04] text-white/95"
                           } ${message.pending ? "opacity-75" : ""}`}
                         >
+                          {/* Reply Quote Header */}
+                          {message.replyTo && (
+                            <div className="mb-2 flex items-center gap-1.5 rounded-lg border-l-2 border-primary bg-white/5 px-2 py-1 text-[11px] text-muted-foreground">
+                              <CornerUpLeft className="w-3 h-3 text-primary shrink-0" />
+                              <span className="font-bold text-primary/90">@{message.replyTo.author}:</span>
+                              <span className="truncate">{message.replyTo.text}</span>
+                            </div>
+                          )}
+
+                          {/* Message Header */}
                           <div className="flex items-center justify-between gap-2 text-[10px] font-semibold tracking-wider text-muted-foreground mb-1.5">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               {isSystem ? (
                                 <Bot className="w-3.5 h-3.5 text-amber-400" />
                               ) : isMessageStaff ? (
@@ -460,23 +768,156 @@ export function PublicChat() {
                                   System
                                 </span>
                               )}
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                              <span className="text-[10px] opacity-70">{formatTime(message.time)}</span>
-                              {deletable && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteMessage(message.id)}
-                                  title="Delete this message"
-                                  className="opacity-70 group-hover/msg:opacity-100 hover:text-red-400 p-0.5 rounded transition cursor-pointer text-muted-foreground hover:bg-red-500/10"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
+                              {message.pinned && (
+                                <span className="flex items-center gap-0.5 text-amber-400 text-[9px] uppercase font-bold">
+                                  <Pin className="w-2.5 h-2.5" /> Pinned
+                                </span>
+                              )}
+                              {message.edited && (
+                                <span className="text-[9px] text-muted-foreground/70 italic">(edited)</span>
                               )}
                             </div>
+
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[10px] opacity-70">{formatTime(message.time)}</span>
+
+                              {/* Action Buttons on Hover */}
+                              <div className="flex items-center gap-1 opacity-80 sm:opacity-0 group-hover/msg:opacity-100 transition-opacity">
+                                {/* Reply */}
+                                {!isSystem && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setReplyingTo(message);
+                                      inputRef.current?.focus();
+                                    }}
+                                    title="Reply"
+                                    className="p-1 rounded text-muted-foreground hover:text-white hover:bg-white/10 transition cursor-pointer"
+                                  >
+                                    <CornerUpLeft className="w-3 h-3" />
+                                  </button>
+                                )}
+
+                                {/* Reaction button */}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setReactionMenuMessageId(
+                                      reactionMenuMessageId === message.id ? null : message.id
+                                    )
+                                  }
+                                  title="Add reaction"
+                                  className="p-1 rounded text-muted-foreground hover:text-amber-400 hover:bg-white/10 transition cursor-pointer"
+                                >
+                                  <Smile className="w-3 h-3" />
+                                </button>
+
+                                {/* Pin (Staff Only) */}
+                                {pinnable && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleTogglePin(message)}
+                                    title={message.pinned ? "Unpin message" : "Pin message"}
+                                    className={`p-1 rounded transition cursor-pointer ${
+                                      message.pinned
+                                        ? "text-amber-400 hover:bg-amber-500/20"
+                                        : "text-muted-foreground hover:text-amber-300 hover:bg-white/10"
+                                    }`}
+                                  >
+                                    <Pin className="w-3 h-3" />
+                                  </button>
+                                )}
+
+                                {/* Edit */}
+                                {editable && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingMessage(message);
+                                      setDraft(message.text);
+                                      inputRef.current?.focus();
+                                    }}
+                                    title="Edit message"
+                                    className="p-1 rounded text-muted-foreground hover:text-blue-400 hover:bg-white/10 transition cursor-pointer"
+                                  >
+                                    <Edit2 className="w-3 h-3" />
+                                  </button>
+                                )}
+
+                                {/* Delete */}
+                                {deletable && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteMessage(message.id)}
+                                    title="Delete message"
+                                    className="p-1 rounded text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
                           </div>
-                          <p className="text-xs leading-relaxed break-words">{message.text}</p>
+
+                          {/* Quick Reaction Popup Menu */}
+                          {reactionMenuMessageId === message.id && (
+                            <div className="my-1.5 flex items-center gap-1 rounded-xl border border-white/10 bg-[#161622] p-1.5 shadow-xl">
+                              {["🔥", "❤️", "👍", "😂", "⚔️", "💎"].map((em) => (
+                                <button
+                                  key={em}
+                                  type="button"
+                                  onClick={() => handleToggleReaction(message.id, em)}
+                                  className="h-7 w-7 rounded-lg text-sm hover:bg-white/10 transition flex items-center justify-center cursor-pointer hover:scale-125"
+                                >
+                                  {em}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {/* Message Text */}
+                          {message.text && (
+                            <p className="text-xs leading-relaxed break-words font-sans select-text">
+                              {renderMessageText(message.text)}
+                            </p>
+                          )}
+
+                          {/* Image/GIF Attachment */}
+                          {message.attachment && (
+                            <div className="mt-2 overflow-hidden rounded-xl border border-white/10 bg-black/40 max-w-[260px]">
+                              <img
+                                src={message.attachment.url}
+                                alt={message.attachment.name || "Attachment"}
+                                onClick={() => setPreviewImage(message.attachment?.url || null)}
+                                className="w-full max-h-48 object-cover cursor-pointer hover:opacity-90 transition rounded-lg"
+                              />
+                            </div>
+                          )}
+
+                          {/* Reaction Badges */}
+                          {message.reactions && Object.keys(message.reactions).length > 0 && (
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                              {Object.entries(message.reactions).map(([emoji, users]) => {
+                                if (!users || users.length === 0) return null;
+                                const hasReacted = users.includes(currentUsername);
+                                return (
+                                  <button
+                                    key={emoji}
+                                    type="button"
+                                    onClick={() => handleToggleReaction(message.id, emoji)}
+                                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold transition cursor-pointer border ${
+                                      hasReacted
+                                        ? "border-primary/50 bg-primary/20 text-primary-foreground shadow-[0_0_8px_hsl(var(--primary)_/_0.3)]"
+                                        : "border-white/10 bg-white/5 text-white/80 hover:bg-white/10"
+                                    }`}
+                                  >
+                                    <span>{emoji}</span>
+                                    <span>{users.length}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
                         </motion.div>
                       );
                     })
@@ -496,33 +937,235 @@ export function PublicChat() {
                 )}
               </div>
 
-              {/* Input box */}
-              <div className="mt-3 flex gap-2">
-                <input
-                  type="text"
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder={
-                    player
-                      ? `Chat as ${player.minecraftUsername || player.username}...`
-                      : "Type a message as Guest..."
-                  }
-                  className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#111118] px-3.5 py-2.5 text-xs text-white placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/20"
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleSend();
+              {/* Typing Indicator */}
+              {typingUsers.length > 0 && (
+                <div className="px-2 py-1 text-[11px] text-muted-foreground flex items-center gap-1.5 italic">
+                  <span className="flex gap-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: "0ms" }} />
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: "150ms" }} />
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: "300ms" }} />
+                  </span>
+                  <span>
+                    {typingUsers.slice(0, 2).join(", ")} {typingUsers.length > 1 ? "are" : "is"} typing...
+                  </span>
+                </div>
+              )}
+
+              {/* Replying Banner */}
+              {replyingTo && (
+                <div className="mt-2 flex items-center justify-between rounded-xl border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs text-primary-foreground">
+                  <div className="flex items-center gap-1.5 truncate">
+                    <CornerUpLeft className="w-3.5 h-3.5 text-primary" />
+                    <span className="font-bold text-primary">Replying to @{replyingTo.author}:</span>
+                    <span className="truncate text-white/80">{replyingTo.text}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReplyingTo(null)}
+                    className="p-1 text-white/60 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
+
+              {/* Editing Banner */}
+              {editingMessage && (
+                <div className="mt-2 flex items-center justify-between rounded-xl border border-blue-500/30 bg-blue-500/10 px-3 py-1.5 text-xs text-blue-200">
+                  <div className="flex items-center gap-1.5 truncate">
+                    <Edit2 className="w-3.5 h-3.5 text-blue-400" />
+                    <span className="font-bold text-blue-400">Editing message:</span>
+                    <span className="truncate">{editingMessage.text}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingMessage(null);
+                      setDraft("");
+                    }}
+                    className="p-1 text-blue-300 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
+
+              {/* Attachment Preview Banner */}
+              {selectedAttachment && (
+                <div className="mt-2 relative inline-block rounded-xl border border-white/10 bg-black/60 p-1">
+                  <img
+                    src={selectedAttachment.url}
+                    alt="Preview"
+                    className="h-16 w-24 object-cover rounded-lg"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAttachment(null)}
+                    className="absolute -top-1.5 -right-1.5 rounded-full bg-red-500 p-0.5 text-white shadow cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
+
+              {/* Emoji Picker Popup */}
+              {showEmojiPicker && (
+                <div className="mt-2 grid grid-cols-8 gap-1.5 rounded-2xl border border-white/10 bg-[#161622] p-2 shadow-2xl">
+                  {POPULAR_EMOJIS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => {
+                        setDraft((prev) => prev + emoji);
+                        setShowEmojiPicker(false);
+                      }}
+                      className="h-8 w-8 rounded-lg hover:bg-white/10 text-lg flex items-center justify-center transition cursor-pointer hover:scale-125"
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* GIF Picker Popup */}
+              {showGifPicker && (
+                <div className="mt-2 rounded-2xl border border-white/10 bg-[#161622] p-3 shadow-2xl max-h-48 overflow-y-auto">
+                  <div className="flex items-center justify-between mb-2 pb-1 border-b border-white/10">
+                    <span className="text-xs font-bold uppercase text-primary tracking-wider">Select a GIF</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowGifPicker(false)}
+                      className="text-white/60 hover:text-white"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {POPULAR_GIFS.map((gif) => (
+                      <div
+                        key={gif.name}
+                        onClick={() => {
+                          setSelectedAttachment({ type: "gif", url: gif.url, name: gif.name });
+                          setShowGifPicker(false);
+                        }}
+                        className="group relative cursor-pointer overflow-hidden rounded-xl border border-white/10 bg-black/40 hover:border-primary transition"
+                      >
+                        <img src={gif.url} alt={gif.name} className="h-20 w-full object-cover group-hover:scale-105 transition" />
+                        <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[9px] text-white">
+                          {gif.name}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Input Box & Toolbar */}
+              <div className="mt-3 flex flex-col gap-2">
+                <div className="flex items-center gap-1 px-1">
+                  {/* Emoji Button */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowEmojiPicker(!showEmojiPicker);
+                      setShowGifPicker(false);
+                    }}
+                    title="Insert Emoji"
+                    className="h-7 w-7 rounded-lg text-muted-foreground hover:text-amber-400 hover:bg-white/10 flex items-center justify-center transition cursor-pointer"
+                  >
+                    <Smile className="w-4 h-4" />
+                  </button>
+
+                  {/* GIF Button */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowGifPicker(!showGifPicker);
+                      setShowEmojiPicker(false);
+                    }}
+                    title="Insert GIF"
+                    className="px-2 py-0.5 rounded-lg text-[10px] font-bold text-muted-foreground hover:text-primary hover:bg-white/10 flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>GIF</span>
+                  </button>
+
+                  {/* Attachment Button */}
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    title="Attach Image/File"
+                    className="h-7 w-7 rounded-lg text-muted-foreground hover:text-white hover:bg-white/10 flex items-center justify-center transition cursor-pointer"
+                  >
+                    <Paperclip className="w-3.5 h-3.5" />
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleFileUpload}
+                    className="hidden"
+                  />
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    ref={inputRef}
+                    type="text"
+                    value={draft}
+                    onChange={(e) => handleInputChange(e.target.value)}
+                    placeholder={
+                      editingMessage
+                        ? "Edit your message..."
+                        : player
+                        ? `Chat as ${currentUsername}... (use @name to mention)`
+                        : "Type as Guest... (use @name to mention)"
                     }
-                  }}
+                    className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#111118] px-3.5 py-2.5 text-xs text-white placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/20"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleSend();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSend}
+                    disabled={!draft.trim() && !selectedAttachment}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-primary to-accent px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]"
+                  >
+                    <span>{editingMessage ? "Save" : "Send"}</span>
+                    {editingMessage ? <Check className="w-3.5 h-3.5" /> : <Send className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Lightbox Image Preview Modal */}
+        <AnimatePresence>
+          {previewImage && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setPreviewImage(null)}
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-md cursor-pointer"
+            >
+              <div className="relative max-w-3xl max-h-[90vh]">
+                <img
+                  src={previewImage}
+                  alt="Enlarged preview"
+                  className="max-h-[85vh] max-w-full rounded-2xl border border-white/20 object-contain shadow-2xl"
                 />
                 <button
                   type="button"
-                  onClick={handleSend}
-                  disabled={!draft.trim()}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-primary to-accent px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]"
+                  onClick={() => setPreviewImage(null)}
+                  className="absolute -top-3 -right-3 rounded-full bg-white/20 p-2 text-white hover:bg-white/40 transition cursor-pointer"
                 >
-                  <span>Send</span>
-                  <Send className="w-3.5 h-3.5" />
+                  <X className="w-5 h-5" />
                 </button>
               </div>
             </motion.div>
@@ -539,9 +1182,13 @@ export function PublicChat() {
         >
           <MessageCircle className="w-4 h-4" />
           <span>{open ? "Close Chat" : "Live Chat"}</span>
-          <span className="flex h-2 w-2 rounded-full bg-emerald-400 animate-pulse ml-0.5" />
+          <span
+            className={`flex h-2 w-2 rounded-full ml-0.5 ${
+              isOnline ? "bg-emerald-400 animate-pulse" : "bg-zinc-400"
+            }`}
+          />
           {unreadCount > 0 && !open && (
-            <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white shadow-md">
+            <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white shadow-md animate-bounce">
               {unreadCount > 99 ? "99+" : unreadCount}
             </span>
           )}

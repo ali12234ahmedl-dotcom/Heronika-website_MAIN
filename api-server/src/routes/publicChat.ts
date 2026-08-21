@@ -45,10 +45,19 @@ router.get("/", async (req, res) => {
 
 router.post("/", async (req, res) => {
   try {
-    const { author = "Guest", role = "player", text } = req.body || {};
+    const {
+      author = "Guest",
+      role = "player",
+      text,
+      replyTo,
+      reactions,
+      pinned = 0,
+      attachment,
+    } = req.body || {};
+
     const trimmedText = String(text || "").trim();
-    if (!trimmedText) {
-      res.status(400).json({ error: "Message text required" });
+    if (!trimmedText && !attachment) {
+      res.status(400).json({ error: "Message text or attachment required" });
       return;
     }
 
@@ -67,6 +76,11 @@ router.post("/", async (req, res) => {
         author: String(author || "Guest").trim() || "Guest",
         role: String(role || "player").trim() || "player",
         text: trimmedText,
+        replyTo: replyTo ? JSON.stringify(replyTo) : null,
+        reactions: reactions ? JSON.stringify(reactions) : null,
+        pinned: pinned ? 1 : 0,
+        attachment: attachment ? (typeof attachment === "string" ? attachment : JSON.stringify(attachment)) : null,
+        edited: 0,
         createdAt: new Date(),
       })
       .returning();
@@ -75,6 +89,46 @@ router.post("/", async (req, res) => {
   } catch (err) {
     console.error("Failed to save chat message:", err);
     res.status(500).json({ error: "Failed to save chat message" });
+  }
+});
+
+router.patch("/:id", async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (isNaN(id)) {
+      res.status(400).json({ error: "Invalid message ID" });
+      return;
+    }
+
+    const { text, reactions, pinned } = req.body || {};
+    const updates: Record<string, any> = {};
+
+    if (text !== undefined) {
+      updates.text = String(text).trim();
+      updates.edited = 1;
+    }
+    if (reactions !== undefined) {
+      updates.reactions = typeof reactions === "string" ? reactions : JSON.stringify(reactions);
+    }
+    if (pinned !== undefined) {
+      updates.pinned = pinned ? 1 : 0;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      res.status(400).json({ error: "No fields to update" });
+      return;
+    }
+
+    const [updated] = await db
+      .update(publicChatMessagesTable)
+      .set(updates)
+      .where(eq(publicChatMessagesTable.id, id))
+      .returning();
+
+    res.json({ success: true, message: updated });
+  } catch (err) {
+    console.error("Failed to update message:", err);
+    res.status(500).json({ error: "Failed to update message" });
   }
 });
 
