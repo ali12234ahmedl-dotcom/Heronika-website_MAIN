@@ -20,6 +20,7 @@ const DDL: string[] = [
     avatar_url TEXT,
     role_start_color TEXT,
     role_end_color TEXT,
+    permissions TEXT,
     created_at INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS announcements (
@@ -343,6 +344,9 @@ export async function initDb(client: Client, db: Db): Promise<void> {
   }
   if (!adminNames.includes("role_end_color")) {
     await client.execute(`ALTER TABLE admin_users ADD COLUMN role_end_color TEXT`);
+  }
+  if (!adminNames.includes("permissions")) {
+    await client.execute(`ALTER TABLE admin_users ADD COLUMN permissions TEXT`);
   }
 
   const banCols = await client.execute(`PRAGMA table_info("ban_appeals")`);

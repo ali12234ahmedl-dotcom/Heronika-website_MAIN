@@ -55,6 +55,7 @@ export async function initDb() {
     await client.query(`ALTER TABLE players ADD COLUMN IF NOT EXISTS suspended BOOLEAN DEFAULT false`);
     await client.query(`ALTER TABLE players ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'player'`);
     await client.query(`ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS avatar_url VARCHAR(500)`);
+    await client.query(`ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS permissions TEXT`);
 
     await client.query(`
       CREATE TABLE IF NOT EXISTS site_settings (
