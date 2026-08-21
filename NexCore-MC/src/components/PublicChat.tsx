@@ -53,6 +53,7 @@ type GifItem = {
   name: string;
   url: string;
   previewUrl?: string;
+  tags?: string[];
 };
 
 const STORAGE_KEY = "heronika_public_chat_messages";
@@ -77,20 +78,27 @@ const GIF_CATEGORIES = [
   "GG",
 ];
 
+// Rich instant curated fallback database for instant response
 const DEFAULT_CURATED_GIFS: GifItem[] = [
-  { id: "mc-diamond", name: "Minecraft Diamond", url: "https://media.giphy.com/media/13HgwGsXF0aiGY/giphy.gif" },
-  { id: "mc-parrot", name: "Party Parrot", url: "https://media.giphy.com/media/5wWf7H0qoWaNnkZBucU/giphy.gif" },
-  { id: "hype-dance", name: "Hype Dance", url: "https://media.giphy.com/media/blSTtZehjAZ8I/giphy.gif" },
-  { id: "gg-victory", name: "GG Victory", url: "https://media.giphy.com/media/artj92V8o75VPL7AeQ/giphy.gif" },
-  { id: "mind-blown", name: "Mind Blown", url: "https://media.giphy.com/media/26ufdipQqU2lhNA4g/giphy.gif" },
-  { id: "lets-go", name: "Let's Go", url: "https://media.giphy.com/media/NEvPzZ8bd1V4Y/giphy.gif" },
-  { id: "laugh-crying", name: "Laugh Crying", url: "https://media.giphy.com/media/10JhviFuU2gWD6/giphy.gif" },
-  { id: "popcorn", name: "Eating Popcorn", url: "https://media.giphy.com/media/gl0mkIZOW6Nwc/giphy.gif" },
-  { id: "clap", name: "Applause", url: "https://media.giphy.com/media/7rj2ZgttvgomY/giphy.gif" },
-  { id: "cat-jam", name: "Cat Jamming", url: "https://media.giphy.com/media/jpbnoe3UIa8TU8LM13/giphy.gif" },
-  { id: "creeper-boom", name: "Creeper Explosion", url: "https://media.giphy.com/media/OJac5MRF6xsp2/giphy.gif" },
-  { id: "anime-wow", name: "Anime Wow", url: "https://media.giphy.com/media/c5skRQb3BXp8Y/giphy.gif" },
+  { id: "mc-diamond", name: "Minecraft Diamond", url: "https://media.giphy.com/media/13HgwGsXF0aiGY/giphy.gif", previewUrl: "https://media.giphy.com/media/13HgwGsXF0aiGY/200w.gif", tags: ["minecraft", "diamond", "game", "gaming"] },
+  { id: "mc-parrot", name: "Party Parrot", url: "https://media.giphy.com/media/5wWf7H0qoWaNnkZBucU/giphy.gif", previewUrl: "https://media.giphy.com/media/5wWf7H0qoWaNnkZBucU/200w.gif", tags: ["parrot", "dance", "party", "minecraft", "hype"] },
+  { id: "hype-dance", name: "Hype Dance", url: "https://media.giphy.com/media/blSTtZehjAZ8I/giphy.gif", previewUrl: "https://media.giphy.com/media/blSTtZehjAZ8I/200w.gif", tags: ["dance", "hype", "happy", "celebrate"] },
+  { id: "gg-victory", name: "GG Victory", url: "https://media.giphy.com/media/artj92V8o75VPL7AeQ/giphy.gif", previewUrl: "https://media.giphy.com/media/artj92V8o75VPL7AeQ/200w.gif", tags: ["gg", "victory", "win", "gaming"] },
+  { id: "mind-blown", name: "Mind Blown", url: "https://media.giphy.com/media/26ufdipQqU2lhNA4g/giphy.gif", previewUrl: "https://media.giphy.com/media/26ufdipQqU2lhNA4g/200w.gif", tags: ["mind blown", "shocked", "wow", "meme"] },
+  { id: "lets-go", name: "Let's Go", url: "https://media.giphy.com/media/NEvPzZ8bd1V4Y/giphy.gif", previewUrl: "https://media.giphy.com/media/NEvPzZ8bd1V4Y/200w.gif", tags: ["nod", "yes", "lets go", "agree", "meme"] },
+  { id: "laugh-crying", name: "Laugh Crying", url: "https://media.giphy.com/media/10JhviFuU2gWD6/giphy.gif", previewUrl: "https://media.giphy.com/media/10JhviFuU2gWD6/200w.gif", tags: ["laugh", "lol", "funny", "meme", "reactions"] },
+  { id: "popcorn", name: "Eating Popcorn", url: "https://media.giphy.com/media/gl0mkIZOW6Nwc/giphy.gif", previewUrl: "https://media.giphy.com/media/gl0mkIZOW6Nwc/200w.gif", tags: ["popcorn", "drama", "watching", "reactions"] },
+  { id: "clap", name: "Applause", url: "https://media.giphy.com/media/7rj2ZgttvgomY/giphy.gif", previewUrl: "https://media.giphy.com/media/7rj2ZgttvgomY/200w.gif", tags: ["clap", "applause", "bravo", "reactions"] },
+  { id: "cat-jam", name: "Cat Jamming", url: "https://media.giphy.com/media/jpbnoe3UIa8TU8LM13/giphy.gif", previewUrl: "https://media.giphy.com/media/jpbnoe3UIa8TU8LM13/200w.gif", tags: ["cat", "jam", "music", "dance", "meme"] },
+  { id: "creeper-boom", name: "Creeper Explosion", url: "https://media.giphy.com/media/OJac5MRF6xsp2/giphy.gif", previewUrl: "https://media.giphy.com/media/OJac5MRF6xsp2/200w.gif", tags: ["minecraft", "creeper", "boom", "gaming"] },
+  { id: "anime-wow", name: "Anime Wow", url: "https://media.giphy.com/media/c5skRQb3BXp8Y/giphy.gif", previewUrl: "https://media.giphy.com/media/c5skRQb3BXp8Y/200w.gif", tags: ["anime", "wow", "cute", "reactions"] },
+  { id: "steve-dance", name: "Steve Groove", url: "https://media.giphy.com/media/10vXSmTzjd259K/giphy.gif", previewUrl: "https://media.giphy.com/media/10vXSmTzjd259K/200w.gif", tags: ["minecraft", "steve", "dance", "gaming"] },
+  { id: "sword-fight", name: "Sword Battle", url: "https://media.giphy.com/media/wMjdN9hF53iQU/giphy.gif", previewUrl: "https://media.giphy.com/media/wMjdN9hF53iQU/200w.gif", tags: ["minecraft", "sword", "pvp", "gaming"] },
+  { id: "ez-clap", name: "EZ Clap", url: "https://media.giphy.com/media/3o7TKrEzvLbsVAud8I/giphy.gif", previewUrl: "https://media.giphy.com/media/3o7TKrEzvLbsVAud8I/200w.gif", tags: ["gg", "ez", "win", "gaming"] },
+  { id: "poggers", name: "Poggers Hype", url: "https://media.giphy.com/media/SLFpMFqFJCPqbBQRrP/giphy.gif", previewUrl: "https://media.giphy.com/media/SLFpMFqFJCPqbBQRrP/200w.gif", tags: ["hype", "pog", "poggers", "reactions"] },
 ];
+
+const GIF_MEMORY_CACHE = new Map<string, GifItem[]>();
 
 const DEFAULT_WELCOME_MESSAGES: ChatMessage[] = [
   {
@@ -209,7 +217,7 @@ export function PublicChat() {
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [reactionMenuMessageId, setReactionMenuMessageId] = useState<string | null>(null);
 
-  // GIF Search states (Discord-like)
+  // High-performance GIF Search states
   const [gifQuery, setGifQuery] = useState("");
   const [selectedGifCategory, setSelectedGifCategory] = useState("Trending");
   const [gifResults, setGifResults] = useState<GifItem[]>(DEFAULT_CURATED_GIFS);
@@ -223,6 +231,7 @@ export function PublicChat() {
   const isScrolledNearBottom = useRef(true);
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const gifDebounceRef = useRef<NodeJS.Timeout | null>(null);
+  const gifAbortControllerRef = useRef<AbortController | null>(null);
 
   const staffRoles = ["admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor", "developer", "developer+", "builder"];
   const isStaff = player && staffRoles.includes(String(player.role || "").toLowerCase());
@@ -422,26 +431,85 @@ export function PublicChat() {
     return () => clearInterval(interval);
   }, [open, fetchMessages]);
 
-  // GIF Search Fetcher (Discord-like Tenor integration)
+  // Fast Hybrid GIF Search (Instant Cache + Direct Tenor CDN)
   const searchGifs = useCallback(async (query: string) => {
-    const q = query.trim();
+    const q = query.trim().toLowerCase() || "trending";
+    const cacheKey = q;
+
+    // 1. Check in-memory cache for instant 0ms result
+    if (GIF_MEMORY_CACHE.has(cacheKey)) {
+      const cached = GIF_MEMORY_CACHE.get(cacheKey)!;
+      setGifResults(cached);
+      setLoadingGifs(false);
+      return;
+    }
+
+    // 2. Show instant matching curated GIFs immediately (0ms delay)
+    const quickMatch = DEFAULT_CURATED_GIFS.filter(
+      (g) =>
+        q === "trending" ||
+        g.name.toLowerCase().includes(q) ||
+        g.tags?.some((t) => t.includes(q))
+    );
+    if (quickMatch.length > 0) {
+      setGifResults(quickMatch);
+    }
+
+    // Cancel previous ongoing fetch
+    if (gifAbortControllerRef.current) {
+      gifAbortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    gifAbortControllerRef.current = controller;
+
     setLoadingGifs(true);
+
     try {
-      const response = await fetch(getApiUrl(`gifs?q=${encodeURIComponent(q || "trending")}&limit=28`));
+      // Fetch directly from Tenor's ultra-fast public CDN endpoint
+      const tenorUrl = `https://g.tenor.com/v1/search?q=${encodeURIComponent(q)}&key=LIVDSRZULELA&limit=24&media_filter=minimal`;
+      const response = await fetch(tenorUrl, { signal: controller.signal });
       if (response.ok) {
-        const data = await response.json();
+        const data: any = await response.json();
+        if (Array.isArray(data.results) && data.results.length > 0) {
+          const items: GifItem[] = data.results
+            .map((item: any) => ({
+              id: String(item.id),
+              name: item.title || item.content_description || q,
+              url: item.media?.[0]?.gif?.url || item.media?.[0]?.mediumgif?.url || item.url,
+              previewUrl:
+                item.media?.[0]?.tinygif?.url ||
+                item.media?.[0]?.nanogif?.url ||
+                item.media?.[0]?.gif?.url,
+            }))
+            .filter((g: GifItem) => Boolean(g.url));
+
+          if (items.length > 0) {
+            GIF_MEMORY_CACHE.set(cacheKey, items);
+            setGifResults(items);
+            setLoadingGifs(false);
+            return;
+          }
+        }
+      }
+    } catch (err: any) {
+      if (err.name === "AbortError") return;
+    }
+
+    // 3. Fallback to /api/gifs proxy
+    try {
+      const localRes = await fetch(getApiUrl(`gifs?q=${encodeURIComponent(q)}&limit=24`));
+      if (localRes.ok) {
+        const data = await localRes.json();
         if (Array.isArray(data) && data.length > 0) {
+          GIF_MEMORY_CACHE.set(cacheKey, data);
           setGifResults(data);
+          setLoadingGifs(false);
           return;
         }
       }
     } catch {}
-    // Fallback search in default GIFs
-    const lower = q.toLowerCase();
-    const fallback = DEFAULT_CURATED_GIFS.filter(
-      (g) => !lower || g.name.toLowerCase().includes(lower) || lower === "trending"
-    );
-    setGifResults(fallback.length > 0 ? fallback : DEFAULT_CURATED_GIFS);
+
+    setGifResults(quickMatch.length > 0 ? quickMatch : DEFAULT_CURATED_GIFS);
     setLoadingGifs(false);
   }, []);
 
@@ -453,13 +521,13 @@ export function PublicChat() {
     }
   }, [showGifPicker, searchGifs]);
 
-  // Debounced GIF search query handler
+  // Snappy debounced search query (150ms)
   const handleGifSearchChange = (text: string) => {
     setGifQuery(text);
     if (gifDebounceRef.current) clearTimeout(gifDebounceRef.current);
     gifDebounceRef.current = setTimeout(() => {
       searchGifs(text || selectedGifCategory || "trending");
-    }, 300);
+    }, 150);
   };
 
   // Category click handler
@@ -1246,7 +1314,7 @@ export function PublicChat() {
 
                   {/* GIF Results Grid */}
                   <div className="overflow-y-auto max-h-44 pr-1 grid grid-cols-2 gap-2 scrollbar-thin">
-                    {loadingGifs ? (
+                    {loadingGifs && gifResults.length === 0 ? (
                       <div className="col-span-2 flex h-32 flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
                         <Loader2 className="h-5 w-5 animate-spin text-primary" />
                         <span>Searching GIFs...</span>
