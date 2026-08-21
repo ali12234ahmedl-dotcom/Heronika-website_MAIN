@@ -115,6 +115,7 @@ router.post("/", async (req, res) => {
     const authHeader = req.headers.authorization;
     let isVerifiedStaff = false;
     let verifiedUsername: string | null = null;
+    let verifiedRole = "player";
 
     if (authHeader?.startsWith("Bearer ")) {
       try {
@@ -123,13 +124,14 @@ router.post("/", async (req, res) => {
           const userRole = String(decoded.role || "").toLowerCase();
           if (["admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor", "developer", "developer+", "builder"].includes(userRole)) {
             isVerifiedStaff = true;
+            verifiedRole = userRole;
           }
           verifiedUsername = decoded.minecraftUsername || decoded.username || null;
         }
       } catch {}
     }
 
-    const role: "staff" | "player" = isVerifiedStaff && req.body.role === "staff" ? "staff" : "player";
+    const role = isVerifiedStaff ? verifiedRole : "player";
     let author = (verifiedUsername || String(req.body.author || "Guest")).trim();
 
     if (!isVerifiedStaff) {

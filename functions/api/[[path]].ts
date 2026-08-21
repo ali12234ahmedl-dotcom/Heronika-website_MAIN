@@ -434,6 +434,7 @@ route("POST", ["public-chat"], async (ctx) => {
   const authHeader = ctx.request.headers.get("authorization");
   let isVerifiedStaff = false;
   let verifiedUsername: string | null = null;
+  let verifiedRole: string = "player";
   if (authHeader?.startsWith("Bearer ")) {
     const token = authHeader.slice(7);
     const payload = await verifyToken(token, getSecret(ctx.env));
@@ -441,12 +442,13 @@ route("POST", ["public-chat"], async (ctx) => {
       const userRole = String(payload.role || "").toLowerCase();
       if (ADMIN_VALID_ROLES.includes(userRole)) {
         isVerifiedStaff = true;
+        verifiedRole = userRole;
       }
       verifiedUsername = (typeof payload.minecraftUsername === "string" ? payload.minecraftUsername : typeof payload.username === "string" ? payload.username : null);
     }
   }
 
-  const role: "staff" | "player" = isVerifiedStaff && body.role === "staff" ? "staff" : "player";
+  const role = isVerifiedStaff ? verifiedRole : "player";
   let author = (verifiedUsername || String(body.author || "Guest")).trim();
 
   if (!isVerifiedStaff) {

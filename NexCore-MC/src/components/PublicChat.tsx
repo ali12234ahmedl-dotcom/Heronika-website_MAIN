@@ -17,6 +17,12 @@ import {
   Check,
   AlertCircle,
   ExternalLink,
+  Crown,
+  Zap,
+  Star,
+  Code2,
+  Hammer,
+  Sparkles,
 } from "lucide-react";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
@@ -36,7 +42,7 @@ type ChatAttachment = {
 type ChatMessage = {
   id: string;
   author: string;
-  role: "staff" | "player" | "system";
+  role: string;
   text: string;
   time: number;
   replyTo?: ReplyInfo | null;
@@ -81,6 +87,129 @@ const STAFF_ROLES = [
   "mod",
   "moderator",
 ];
+
+type RoleBadgeInfo = {
+  label: string;
+  badgeClass: string;
+  badgeStyle?: React.CSSProperties;
+  nameClass: string;
+  cardClass: string;
+  iconType: "crown" | "shield" | "zap" | "star" | "code" | "hammer" | "sparkles" | "bot" | "user";
+};
+
+const getRoleBadgeInfo = (rawRole?: string): RoleBadgeInfo => {
+  const r = String(rawRole || "player").toLowerCase().trim();
+
+  if (r === "apex") {
+    return {
+      label: "APEX",
+      badgeClass: "text-white font-black shadow-[0_0_12px_rgba(245,158,11,0.6)] border border-amber-400/50",
+      badgeStyle: { background: "linear-gradient(135deg, #f59e0b, #ef4444)" },
+      nameClass: "bg-gradient-to-r from-amber-300 via-orange-400 to-red-400 bg-clip-text text-transparent font-black drop-shadow-[0_0_8px_rgba(245,158,11,0.5)]",
+      cardClass: "border-amber-500/40 bg-gradient-to-r from-amber-500/[0.09] to-red-500/[0.04] shadow-[0_0_15px_rgba(245,158,11,0.1)]",
+      iconType: "crown",
+    };
+  }
+  if (r === "owner") {
+    return {
+      label: "OWNER",
+      badgeClass: "text-white font-black shadow-[0_0_12px_rgba(245,158,11,0.5)] border border-amber-500/40",
+      badgeStyle: { background: "linear-gradient(135deg, #f59e0b, #ef4444)" },
+      nameClass: "bg-gradient-to-r from-amber-300 via-amber-400 to-red-400 bg-clip-text text-transparent font-black",
+      cardClass: "border-amber-500/40 bg-amber-500/[0.07] shadow-[0_0_15px_rgba(245,158,11,0.08)]",
+      iconType: "crown",
+    };
+  }
+  if (r === "co-owner") {
+    return {
+      label: "CO-OWNER",
+      badgeClass: "text-white font-black shadow-[0_0_10px_rgba(249,115,22,0.5)] border border-orange-500/40",
+      badgeStyle: { background: "linear-gradient(135deg, #fb923c, #f59e0b)" },
+      nameClass: "bg-gradient-to-r from-orange-300 to-amber-400 bg-clip-text text-transparent font-black",
+      cardClass: "border-orange-500/40 bg-orange-500/[0.07]",
+      iconType: "star",
+    };
+  }
+  if (r === "admin" || r === "administrator") {
+    return {
+      label: "ADMIN",
+      badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(168,85,247,0.5)] border border-purple-400/40",
+      badgeStyle: { background: "linear-gradient(135deg, #a855f7, #6366f1)" },
+      nameClass: "bg-gradient-to-r from-purple-300 via-fuchsia-300 to-indigo-300 bg-clip-text text-transparent font-bold",
+      cardClass: "border-purple-500/40 bg-purple-500/[0.08] shadow-[0_0_15px_rgba(168,85,247,0.08)]",
+      iconType: "zap",
+    };
+  }
+  if (r === "supervisor") {
+    return {
+      label: "SUPERVISOR",
+      badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(59,130,246,0.5)] border border-blue-400/40",
+      badgeStyle: { background: "linear-gradient(135deg, #3b82f6, #06b6d4)" },
+      nameClass: "bg-gradient-to-r from-blue-300 to-cyan-300 bg-clip-text text-transparent font-bold",
+      cardClass: "border-blue-500/40 bg-blue-500/[0.08]",
+      iconType: "shield",
+    };
+  }
+  if (r === "developer" || r === "developer+") {
+    return {
+      label: r === "developer+" ? "DEV+" : "DEVELOPER",
+      badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(217,70,239,0.5)] border border-pink-400/40",
+      badgeStyle: { background: "linear-gradient(135deg, #8b5cf6, #d946ef)" },
+      nameClass: "bg-gradient-to-r from-fuchsia-300 via-pink-300 to-rose-300 bg-clip-text text-transparent font-bold",
+      cardClass: "border-fuchsia-500/40 bg-fuchsia-500/[0.08]",
+      iconType: "code",
+    };
+  }
+  if (r === "builder") {
+    return {
+      label: "BUILDER",
+      badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(16,185,129,0.5)] border border-emerald-400/40",
+      badgeStyle: { background: "linear-gradient(135deg, #10b981, #84cc16)" },
+      nameClass: "bg-gradient-to-r from-emerald-300 to-lime-300 bg-clip-text text-transparent font-bold",
+      cardClass: "border-emerald-500/40 bg-emerald-500/[0.08]",
+      iconType: "hammer",
+    };
+  }
+  if (r === "mod" || r === "moderator") {
+    return {
+      label: "MOD",
+      badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(14,165,233,0.5)] border border-sky-400/40",
+      badgeStyle: { background: "linear-gradient(135deg, #0ea5e9, #3b82f6)" },
+      nameClass: "bg-gradient-to-r from-sky-300 to-blue-300 bg-clip-text text-transparent font-bold",
+      cardClass: "border-sky-500/40 bg-sky-500/[0.08]",
+      iconType: "shield",
+    };
+  }
+  if (r === "staff") {
+    return {
+      label: "STAFF",
+      badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(56,189,248,0.5)] border border-cyan-400/40",
+      badgeStyle: { background: "linear-gradient(135deg, #38bdf8, #14b8a6)" },
+      nameClass: "bg-gradient-to-r from-cyan-300 to-teal-300 bg-clip-text text-transparent font-bold",
+      cardClass: "border-cyan-500/40 bg-cyan-500/[0.08]",
+      iconType: "sparkles",
+    };
+  }
+  if (r === "system") {
+    return {
+      label: "SYSTEM",
+      badgeClass: "text-amber-300 font-bold border border-amber-500/30",
+      badgeStyle: { background: "rgba(245, 158, 11, 0.2)" },
+      nameClass: "text-amber-400 font-bold",
+      cardClass: "border-amber-500/30 bg-amber-500/10 text-amber-100",
+      iconType: "bot",
+    };
+  }
+
+  // Default Player
+  return {
+    label: "PLAYER",
+    badgeClass: "",
+    nameClass: "text-white/90 font-medium",
+    cardClass: "border-white/10 bg-white/[0.04] text-white/95",
+    iconType: "user",
+  };
+};
 
 function getStoredMySentIds(): string[] {
   try {
@@ -137,7 +266,7 @@ const normalizeServerMessage = (message: any): ChatMessage => {
   return {
     id: typeof message.id === "number" ? `server-${message.id}` : `server-${String(message.id || Math.random())}`,
     author: String(message.author || "Guest"),
-    role: message.role === "staff" ? "staff" : message.role === "system" ? "system" : "player",
+    role: String(message.role || "player").toLowerCase(),
     text: String(message.text || ""),
     time,
     replyTo,
@@ -480,15 +609,15 @@ export function PublicChat() {
       return;
     }
 
-    // NEW MESSAGE
+    // NEW MESSAGE with exact rank
     const authorName = currentUsername;
-    const role: "staff" | "player" = isStaff ? "staff" : "player";
+    const assignedRole = player?.role ? String(player.role).toLowerCase() : isStaff ? "staff" : "player";
     const localMessageId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
     const localMessage: ChatMessage = {
       id: localMessageId,
       author: authorName,
-      role,
+      role: assignedRole,
       text: trimmed,
       time: Date.now(),
       replyTo: replyingTo
@@ -652,6 +781,30 @@ export function PublicChat() {
     reader.readAsDataURL(file);
   };
 
+  // Render role icon helper
+  const renderRoleIcon = (iconType: RoleBadgeInfo["iconType"]) => {
+    switch (iconType) {
+      case "crown":
+        return <Crown className="w-3.5 h-3.5 text-amber-400" />;
+      case "zap":
+        return <Zap className="w-3.5 h-3.5 text-purple-400" />;
+      case "star":
+        return <Star className="w-3.5 h-3.5 text-orange-400" />;
+      case "shield":
+        return <Shield className="w-3.5 h-3.5 text-blue-400" />;
+      case "code":
+        return <Code2 className="w-3.5 h-3.5 text-pink-400" />;
+      case "hammer":
+        return <Hammer className="w-3.5 h-3.5 text-emerald-400" />;
+      case "sparkles":
+        return <Sparkles className="w-3.5 h-3.5 text-cyan-400" />;
+      case "bot":
+        return <Bot className="w-3.5 h-3.5 text-amber-400" />;
+      default:
+        return <User className="w-3.5 h-3.5 text-muted-foreground" />;
+    }
+  };
+
   // Highlight @mentions in text
   const renderMessageText = (text: string) => {
     const parts = text.split(/(@\w+)/g);
@@ -787,69 +940,70 @@ export function PublicChat() {
                         exit={{ opacity: 0, height: 0 }}
                         className="border-t border-amber-500/20 max-h-48 overflow-y-auto divide-y divide-amber-500/10 p-1.5 space-y-1.5 scrollbar-thin"
                       >
-                        {pinnedMessages.map((pinMsg, index) => (
-                          <div
-                            key={pinMsg.id}
-                            className="group/pin rounded-xl border border-amber-500/20 bg-amber-500/[0.06] p-2.5 flex items-start justify-between gap-2 hover:border-amber-500/40 transition"
-                          >
+                        {pinnedMessages.map((pinMsg, index) => {
+                          const badge = getRoleBadgeInfo(pinMsg.role);
+                          return (
                             <div
-                              onClick={() => jumpToMessage(pinMsg.id)}
-                              className="flex-1 cursor-pointer min-w-0"
-                              title="Click to jump to message"
+                              key={pinMsg.id}
+                              className="group/pin rounded-xl border border-amber-500/20 bg-amber-500/[0.06] p-2.5 flex items-start justify-between gap-2 hover:border-amber-500/40 transition"
                             >
-                              <div className="flex items-center gap-1.5 mb-1 text-[10px] font-bold">
-                                <span className="text-amber-400">#{index + 1}</span>
-                                <span className="text-white font-medium">{pinMsg.author}</span>
-                                {pinMsg.role === "staff" && (
-                                  <span className="rounded bg-primary/30 px-1 py-0.2 text-[8px] uppercase text-primary-foreground font-bold">
-                                    Staff
-                                  </span>
-                                )}
-                                {pinMsg.role === "system" && (
-                                  <span className="rounded bg-amber-500/20 px-1 py-0.2 text-[8px] uppercase text-amber-300 font-bold">
-                                    System
-                                  </span>
-                                )}
-                                <span className="text-muted-foreground/60 text-[9px] ml-auto">
-                                  {formatTime(pinMsg.time)}
-                                </span>
-                              </div>
-                              <p className="text-xs text-amber-100/90 leading-snug line-clamp-2 break-words">
-                                {pinMsg.text}
-                              </p>
-                              {pinMsg.attachment && (
-                                <div className="mt-1 flex items-center gap-1 text-[10px] text-amber-300">
-                                  <Paperclip className="w-3 h-3" />
-                                  <span>Attached Image</span>
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="flex items-center gap-1 shrink-0 pt-0.5">
-                              {/* Jump Icon */}
-                              <button
-                                type="button"
+                              <div
                                 onClick={() => jumpToMessage(pinMsg.id)}
-                                title="Jump to message"
-                                className="p-1 rounded-lg text-amber-400/80 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                                className="flex-1 cursor-pointer min-w-0"
+                                title="Click to jump to message"
                               >
-                                <ExternalLink className="w-3.5 h-3.5" />
-                              </button>
+                                <div className="flex items-center gap-1.5 mb-1 text-[10px] font-bold">
+                                  <span className="text-amber-400">#{index + 1}</span>
+                                  <span className={badge.nameClass}>{pinMsg.author}</span>
+                                  {badge.label !== "PLAYER" && (
+                                    <span
+                                      className={`rounded px-1.5 py-0.2 text-[8px] uppercase font-bold tracking-wider ${badge.badgeClass}`}
+                                      style={badge.badgeStyle}
+                                    >
+                                      {badge.label}
+                                    </span>
+                                  )}
+                                  <span className="text-muted-foreground/60 text-[9px] ml-auto">
+                                    {formatTime(pinMsg.time)}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-amber-100/90 leading-snug line-clamp-2 break-words">
+                                  {pinMsg.text}
+                                </p>
+                                {pinMsg.attachment && (
+                                  <div className="mt-1 flex items-center gap-1 text-[10px] text-amber-300">
+                                    <Paperclip className="w-3 h-3" />
+                                    <span>Attached Image</span>
+                                  </div>
+                                )}
+                              </div>
 
-                              {/* Unpin Button (Staff only) */}
-                              {isStaff && (
+                              <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                                {/* Jump Icon */}
                                 <button
                                   type="button"
-                                  onClick={() => handleTogglePin(pinMsg)}
-                                  title="Unpin message"
-                                  className="p-1 rounded-lg text-red-400/80 hover:text-red-300 hover:bg-red-500/20 transition cursor-pointer"
+                                  onClick={() => jumpToMessage(pinMsg.id)}
+                                  title="Jump to message"
+                                  className="p-1 rounded-lg text-amber-400/80 hover:text-white hover:bg-white/10 transition cursor-pointer"
                                 >
-                                  <X className="w-3.5 h-3.5" />
+                                  <ExternalLink className="w-3.5 h-3.5" />
                                 </button>
-                              )}
+
+                                {/* Unpin Button (Staff only) */}
+                                {isStaff && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleTogglePin(pinMsg)}
+                                    title="Unpin message"
+                                    className="p-1 rounded-lg text-red-400/80 hover:text-red-300 hover:bg-red-500/20 transition cursor-pointer"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </motion.div>
                     )}
                   </AnimatePresence>
@@ -875,11 +1029,11 @@ export function PublicChat() {
                   ) : (
                     messages.map((message) => {
                       const isSystem = message.role === "system";
-                      const isMessageStaff = message.role === "staff";
                       const deletable = canDeleteMessage(message);
                       const editable = canEditMessage(message);
                       const pinnable = canPinMessage();
                       const isHighlighted = highlightedMessageId === message.id;
+                      const badge = getRoleBadgeInfo(message.role);
 
                       return (
                         <motion.div
@@ -894,11 +1048,7 @@ export function PublicChat() {
                               ? "border-amber-400 ring-2 ring-amber-400/50 bg-amber-500/20 shadow-[0_0_25px_rgba(245,158,11,0.3)]"
                               : message.pinned
                               ? "border-amber-500/40 bg-amber-500/[0.07] text-white shadow-[0_0_15px_rgba(245,158,11,0.08)]"
-                              : isSystem
-                              ? "border-amber-500/30 bg-amber-500/10 text-amber-100"
-                              : isMessageStaff
-                              ? "border-primary/40 bg-primary/15 text-white"
-                              : "border-white/10 bg-white/[0.04] text-white/95"
+                              : badge.cardClass
                           } ${message.pending ? "opacity-75" : ""}`}
                         >
                           {/* Reply Quote Header */}
@@ -913,32 +1063,16 @@ export function PublicChat() {
                           {/* Message Header */}
                           <div className="flex items-center justify-between gap-2 text-[10px] font-semibold tracking-wider text-muted-foreground mb-1.5">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              {isSystem ? (
-                                <Bot className="w-3.5 h-3.5 text-amber-400" />
-                              ) : isMessageStaff ? (
-                                <Shield className="w-3.5 h-3.5 text-primary" />
-                              ) : (
-                                <User className="w-3.5 h-3.5 text-muted-foreground" />
-                              )}
-                              <span
-                                className={
-                                  isSystem
-                                    ? "text-amber-400 font-bold"
-                                    : isMessageStaff
-                                    ? "text-primary font-bold"
-                                    : "text-white/85 font-medium"
-                                }
-                              >
+                              {renderRoleIcon(badge.iconType)}
+                              <span className={badge.nameClass}>
                                 {message.author}
                               </span>
-                              {isMessageStaff && (
-                                <span className="rounded bg-primary/30 px-1.5 py-0.2 text-[9px] uppercase tracking-wider text-primary-foreground font-bold">
-                                  Staff
-                                </span>
-                              )}
-                              {isSystem && (
-                                <span className="rounded bg-amber-500/20 px-1.5 py-0.2 text-[9px] uppercase tracking-wider text-amber-300 font-bold">
-                                  System
+                              {badge.label !== "PLAYER" && (
+                                <span
+                                  className={`rounded-md px-1.5 py-0.5 text-[9px] uppercase tracking-wider font-extrabold ${badge.badgeClass}`}
+                                  style={badge.badgeStyle}
+                                >
+                                  {badge.label}
                                 </span>
                               )}
                               {message.pinned && (
