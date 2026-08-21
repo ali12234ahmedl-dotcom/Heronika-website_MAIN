@@ -61,33 +61,19 @@ function sanitizeAttachmentUrl(url?: unknown): string | null {
 router.get("/", async (req, res) => {
   try {
     const query = typeof req.query.query === "string" ? req.query.query.trim() : "";
-    const cutoffSeconds = Math.floor(Date.now() / 1000) - SEVEN_DAYS_SECONDS;
 
-    // Auto-delete messages older than 7 days
-    try {
-      await db
-        .delete(publicChatMessagesTable)
-        .where(sql`${publicChatMessagesTable.createdAt} < ${cutoffSeconds}`);
-    } catch {}
-
-    let builder = db
-      .select()
-      .from(publicChatMessagesTable)
-      .where(sql`${publicChatMessagesTable.createdAt} >= ${cutoffSeconds}`);
+    let builder = db.select().from(publicChatMessagesTable);
 
     if (query) {
       const normalized = `%${query.toLowerCase()}%`;
       builder = builder.where(
-        and(
-          sql`${publicChatMessagesTable.createdAt} >= ${cutoffSeconds}`,
-          sql`(LOWER(${publicChatMessagesTable.author}) LIKE ${normalized}
-            OR LOWER(${publicChatMessagesTable.role}) LIKE ${normalized}
-            OR LOWER(${publicChatMessagesTable.text}) LIKE ${normalized})`
-        )
+        sql`(LOWER(${publicChatMessagesTable.author}) LIKE ${normalized}
+          OR LOWER(${publicChatMessagesTable.role}) LIKE ${normalized}
+          OR LOWER(${publicChatMessagesTable.text}) LIKE ${normalized})`
       );
     }
 
-    const rows = await builder.orderBy(desc(publicChatMessagesTable.createdAt)).limit(100);
+    const rows = await builder.orderBy(desc(publicChatMessagesTable.createdAt)).limit(200);
     res.json(rows.reverse());
   } catch (err) {
     console.error("Failed to fetch chat messages:", err);
@@ -158,15 +144,6 @@ router.post("/", async (req, res) => {
 
     if (author.length > 30) author = author.slice(0, 30);
     const allowPin = isVerifiedStaff && pinned ? 1 : 0;
-
-    const cutoffSeconds = Math.floor(Date.now() / 1000) - SEVEN_DAYS_SECONDS;
-
-    // Purge old messages
-    try {
-      await db
-        .delete(publicChatMessagesTable)
-        .where(sql`${publicChatMessagesTable.createdAt} < ${cutoffSeconds}`);
-    } catch {}
 
     const [created] = await db
       .insert(publicChatMessagesTable)

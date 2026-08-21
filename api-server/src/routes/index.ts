@@ -16,7 +16,6 @@ import rulesRouter from "./rules.js";
 import banAppealsRouter from "./banAppeals.js";
 import partnersRouter from "./partners.js";
 import publicChatRouter from "./publicChat.js";
-import gifsRouter from "./gifs.js";
 
 const router: IRouter = Router();
 
@@ -37,6 +36,5 @@ router.use("/rules", rulesRouter);
 router.use("/ban-appeals", banAppealsRouter);
 router.use("/partners", partnersRouter);
 router.use("/public-chat", publicChatRouter);
-router.use("/gifs", gifsRouter);
 
 export default router;

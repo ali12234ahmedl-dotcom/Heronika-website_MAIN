@@ -2441,22 +2441,25 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             <button type="button" onClick={() => setPlayerAction(null)} className="p-1.5 rounded-lg text-muted-foreground hover:text-white transition-colors"><ChevronLeft className="w-4 h-4" /></button>
                             <span className="font-heading font-bold text-white">Manage Role</span>
                           </div>
-                          <p className="text-xs text-muted-foreground font-sans">Players with <strong className="text-purple-400">Admin</strong> or <strong className="text-amber-400">Owner</strong> role can access the admin panel when they log in.</p>
-                          <div className="grid grid-cols-2 gap-2">
-                            {(["player", "mod", "admin", "owner"] as const).map(r => {
-                              const roleCfg: Record<string, { label: string; cls: string; desc: string }> = {
-                                player: { label: "Player", cls: "border-white/20 text-muted-foreground", desc: "Default role" },
-                                mod: { label: "Mod", cls: "border-blue-500/40 text-blue-400", desc: "Moderator" },
-                                admin: { label: "Admin", cls: "border-purple-500/40 text-purple-400", desc: "Admin panel access" },
-                                owner: { label: "Owner", cls: "border-amber-500/40 text-amber-400", desc: "Full access" },
-                              };
-                              const cfg = roleCfg[r];
-                              const selected = playerRoleDraft === r;
+                          <p className="text-xs text-muted-foreground font-sans">Assign a rank to this player. Staff ranks automatically grant verified staff status in Live Chat and Admin permissions.</p>
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
+                            {([
+                              { r: "player", label: "Player", cls: "border-white/20 text-muted-foreground", desc: "Standard player" },
+                              { r: "staff", label: "Staff", cls: "border-purple-500/40 text-purple-400", desc: "Verified Staff" },
+                              { r: "mod", label: "Mod", cls: "border-blue-500/40 text-blue-400", desc: "Moderator" },
+                              { r: "admin", label: "Admin", cls: "border-red-500/40 text-red-400", desc: "Administrator" },
+                              { r: "owner", label: "Owner", cls: "border-amber-500/40 text-amber-400", desc: "Server Owner" },
+                              { r: "apex", label: "Apex", cls: "border-amber-400/40 text-amber-300", desc: "Apex rank" },
+                              { r: "supervisor", label: "Supervisor", cls: "border-emerald-500/40 text-emerald-400", desc: "Staff Supervisor" },
+                              { r: "developer", label: "Developer", cls: "border-cyan-500/40 text-cyan-400", desc: "Dev team" },
+                              { r: "builder", label: "Builder", cls: "border-green-500/40 text-green-400", desc: "Build team" },
+                            ] as const).map(({ r, label, cls, desc }) => {
+                              const selected = playerRoleDraft.toLowerCase() === r;
                               return (
                                 <button key={r} type="button" onClick={() => setPlayerRoleDraft(r)}
-                                  className={`flex flex-col items-start px-4 py-3 rounded-xl border-2 transition-all text-left ${selected ? `${cfg.cls} bg-white/5` : "border-transparent bg-white/3 hover:bg-white/5"}`}>
-                                  <span className={`font-heading font-bold text-sm uppercase ${selected ? cfg.cls.split(" ")[1] : "text-white"}`}>{cfg.label}</span>
-                                  <span className="text-xs text-muted-foreground font-sans">{cfg.desc}</span>
+                                  className={`flex flex-col items-start px-3 py-2.5 rounded-xl border-2 transition-all text-left ${selected ? `${cls} bg-white/5` : "border-transparent bg-white/3 hover:bg-white/5"}`}>
+                                  <span className={`font-heading font-bold text-xs uppercase ${selected ? cls.split(" ")[1] : "text-white"}`}>{label}</span>
+                                  <span className="text-[10px] text-muted-foreground font-sans line-clamp-1">{desc}</span>
                                 </button>
                               );
                             })}

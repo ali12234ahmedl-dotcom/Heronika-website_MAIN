@@ -104,9 +104,12 @@ router.get("/me", requirePlayer, (req: Request & { player?: PlayerPayload }, res
 });
 
 
+const STAFF_ROLES = ["admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor", "developer", "developer+", "builder", "mod", "moderator"];
+
 router.post("/claim-admin", requirePlayer, (req: Request & { player?: PlayerPayload }, res) => {
   const player = req.player!;
-  if (player.role !== "admin" && player.role !== "owner") {
+  const r = String(player.role || "").toLowerCase();
+  if (!STAFF_ROLES.includes(r)) {
     res.status(403).json({ error: "Insufficient role" });
     return;
   }
@@ -150,12 +153,13 @@ router.patch("/:id/role", requireAuth, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const { role } = req.body;
-    const valid = ["player", "mod", "admin", "owner"];
-    if (!role || !valid.includes(role)) {
+    const valid = ["player", ...STAFF_ROLES];
+    const normalizedRole = String(role || "").toLowerCase();
+    if (!role || !valid.includes(normalizedRole)) {
       res.status(400).json({ error: `Role must be one of: ${valid.join(", ")}` });
       return;
     }
-    const [updated] = await db.update(playersTable).set({ role }).where(eq(playersTable.id, id)).returning({
+    const [updated] = await db.update(playersTable).set({ role: normalizedRole }).where(eq(playersTable.id, id)).returning({
       id: playersTable.id, username: playersTable.username, minecraftUsername: playersTable.minecraftUsername,
       email: playersTable.email, suspended: playersTable.suspended, role: playersTable.role, createdAt: playersTable.createdAt,
     });

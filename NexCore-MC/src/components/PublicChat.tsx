@@ -7,17 +7,16 @@ import {
   Bot,
   User,
   ChevronDown,
+  ChevronUp,
   Trash2,
   Edit2,
   CornerUpLeft,
   Pin,
   Smile,
   Paperclip,
-  Sparkles,
   Check,
   AlertCircle,
-  Search,
-  Loader2,
+  ExternalLink,
 } from "lucide-react";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
@@ -29,7 +28,7 @@ type ReplyInfo = {
 };
 
 type ChatAttachment = {
-  type: "image" | "gif";
+  type: "image";
   url: string;
   name?: string;
 };
@@ -48,73 +47,40 @@ type ChatMessage = {
   pending?: boolean;
 };
 
-type GifItem = {
-  id: string;
-  name: string;
-  url: string;
-  previewUrl?: string;
-  tags?: string[];
-};
-
 const STORAGE_KEY = "heronika_public_chat_messages";
 const LAST_SEEN_KEY = "heronika_chat_last_seen";
 const MY_SENT_KEY = "heronika_my_sent_message_ids";
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_CHARACTERS = 350;
 const API_BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const getApiUrl = (path: string) => `${API_BASE || ""}/api/${path}`;
 
 const POPULAR_EMOJIS = ["🔥", "❤️", "👍", "😂", "⚔️", "💎", "👑", "🎮", "⚡", "🚀", "🎉", "😎", "👋", "💀", "🛡️", "✨"];
 
-const GIF_CATEGORIES = [
-  "Trending",
-  "Minecraft",
-  "Gaming",
-  "Anime",
-  "Reactions",
-  "Memes",
-  "Dance",
-  "Hype",
-  "GG",
-];
-
-// Rich instant curated fallback database for instant response
-const DEFAULT_CURATED_GIFS: GifItem[] = [
-  { id: "mc-diamond", name: "Minecraft Diamond", url: "https://media.giphy.com/media/13HgwGsXF0aiGY/giphy.gif", previewUrl: "https://media.giphy.com/media/13HgwGsXF0aiGY/200w.gif", tags: ["minecraft", "diamond", "game", "gaming"] },
-  { id: "mc-parrot", name: "Party Parrot", url: "https://media.giphy.com/media/5wWf7H0qoWaNnkZBucU/giphy.gif", previewUrl: "https://media.giphy.com/media/5wWf7H0qoWaNnkZBucU/200w.gif", tags: ["parrot", "dance", "party", "minecraft", "hype"] },
-  { id: "hype-dance", name: "Hype Dance", url: "https://media.giphy.com/media/blSTtZehjAZ8I/giphy.gif", previewUrl: "https://media.giphy.com/media/blSTtZehjAZ8I/200w.gif", tags: ["dance", "hype", "happy", "celebrate"] },
-  { id: "gg-victory", name: "GG Victory", url: "https://media.giphy.com/media/artj92V8o75VPL7AeQ/giphy.gif", previewUrl: "https://media.giphy.com/media/artj92V8o75VPL7AeQ/200w.gif", tags: ["gg", "victory", "win", "gaming"] },
-  { id: "mind-blown", name: "Mind Blown", url: "https://media.giphy.com/media/26ufdipQqU2lhNA4g/giphy.gif", previewUrl: "https://media.giphy.com/media/26ufdipQqU2lhNA4g/200w.gif", tags: ["mind blown", "shocked", "wow", "meme"] },
-  { id: "lets-go", name: "Let's Go", url: "https://media.giphy.com/media/NEvPzZ8bd1V4Y/giphy.gif", previewUrl: "https://media.giphy.com/media/NEvPzZ8bd1V4Y/200w.gif", tags: ["nod", "yes", "lets go", "agree", "meme"] },
-  { id: "laugh-crying", name: "Laugh Crying", url: "https://media.giphy.com/media/10JhviFuU2gWD6/giphy.gif", previewUrl: "https://media.giphy.com/media/10JhviFuU2gWD6/200w.gif", tags: ["laugh", "lol", "funny", "meme", "reactions"] },
-  { id: "popcorn", name: "Eating Popcorn", url: "https://media.giphy.com/media/gl0mkIZOW6Nwc/giphy.gif", previewUrl: "https://media.giphy.com/media/gl0mkIZOW6Nwc/200w.gif", tags: ["popcorn", "drama", "watching", "reactions"] },
-  { id: "clap", name: "Applause", url: "https://media.giphy.com/media/7rj2ZgttvgomY/giphy.gif", previewUrl: "https://media.giphy.com/media/7rj2ZgttvgomY/200w.gif", tags: ["clap", "applause", "bravo", "reactions"] },
-  { id: "cat-jam", name: "Cat Jamming", url: "https://media.giphy.com/media/jpbnoe3UIa8TU8LM13/giphy.gif", previewUrl: "https://media.giphy.com/media/jpbnoe3UIa8TU8LM13/200w.gif", tags: ["cat", "jam", "music", "dance", "meme"] },
-  { id: "creeper-boom", name: "Creeper Explosion", url: "https://media.giphy.com/media/OJac5MRF6xsp2/giphy.gif", previewUrl: "https://media.giphy.com/media/OJac5MRF6xsp2/200w.gif", tags: ["minecraft", "creeper", "boom", "gaming"] },
-  { id: "anime-wow", name: "Anime Wow", url: "https://media.giphy.com/media/c5skRQb3BXp8Y/giphy.gif", previewUrl: "https://media.giphy.com/media/c5skRQb3BXp8Y/200w.gif", tags: ["anime", "wow", "cute", "reactions"] },
-  { id: "steve-dance", name: "Steve Groove", url: "https://media.giphy.com/media/10vXSmTzjd259K/giphy.gif", previewUrl: "https://media.giphy.com/media/10vXSmTzjd259K/200w.gif", tags: ["minecraft", "steve", "dance", "gaming"] },
-  { id: "sword-fight", name: "Sword Battle", url: "https://media.giphy.com/media/wMjdN9hF53iQU/giphy.gif", previewUrl: "https://media.giphy.com/media/wMjdN9hF53iQU/200w.gif", tags: ["minecraft", "sword", "pvp", "gaming"] },
-  { id: "ez-clap", name: "EZ Clap", url: "https://media.giphy.com/media/3o7TKrEzvLbsVAud8I/giphy.gif", previewUrl: "https://media.giphy.com/media/3o7TKrEzvLbsVAud8I/200w.gif", tags: ["gg", "ez", "win", "gaming"] },
-  { id: "poggers", name: "Poggers Hype", url: "https://media.giphy.com/media/SLFpMFqFJCPqbBQRrP/giphy.gif", previewUrl: "https://media.giphy.com/media/SLFpMFqFJCPqbBQRrP/200w.gif", tags: ["hype", "pog", "poggers", "reactions"] },
-];
-
-const GIF_MEMORY_CACHE = new Map<string, GifItem[]>();
-
 const DEFAULT_WELCOME_MESSAGES: ChatMessage[] = [
   {
     id: "system-welcome",
     author: "Heronika Network",
     role: "system",
-    text: "Welcome to Heronika! 👋 Free for all chat • Messages stay active for 7 days.",
+    text: "Welcome to Heronika! 👋 Free for all chat.",
     time: Date.now() - 60000,
     pinned: true,
   },
 ];
 
-const pruneOldMessages = (messages: ChatMessage[]) => {
-  const cutoff = Date.now() - SEVEN_DAYS_MS;
-  return messages.filter((message) => message.time >= cutoff);
-};
+const STAFF_ROLES = [
+  "admin",
+  "owner",
+  "co-owner",
+  "staff",
+  "apex",
+  "administrator",
+  "supervisor",
+  "developer",
+  "developer+",
+  "builder",
+  "mod",
+  "moderator",
+];
 
 function getStoredMySentIds(): string[] {
   try {
@@ -208,33 +174,29 @@ export function PublicChat() {
   const [cooldown, setCooldown] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Pinned Messages UI states
+  const [isPinnedExpanded, setIsPinnedExpanded] = useState(false);
+  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
+
   // Action states
   const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
   const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(null);
   const [selectedAttachment, setSelectedAttachment] = useState<ChatAttachment | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [showGifPicker, setShowGifPicker] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [reactionMenuMessageId, setReactionMenuMessageId] = useState<string | null>(null);
-
-  // High-performance GIF Search states
-  const [gifQuery, setGifQuery] = useState("");
-  const [selectedGifCategory, setSelectedGifCategory] = useState("Trending");
-  const [gifResults, setGifResults] = useState<GifItem[]>(DEFAULT_CURATED_GIFS);
-  const [loadingGifs, setLoadingGifs] = useState(false);
 
   const messagesRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const gifSearchInputRef = useRef<HTMLInputElement | null>(null);
   const lastY = useRef(0);
   const isScrolledNearBottom = useRef(true);
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const gifDebounceRef = useRef<NodeJS.Timeout | null>(null);
-  const gifAbortControllerRef = useRef<AbortController | null>(null);
 
-  const staffRoles = ["admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor", "developer", "developer+", "builder"];
-  const isStaff = player && staffRoles.includes(String(player.role || "").toLowerCase());
+  const isStaff =
+    (player && STAFF_ROLES.includes(String(player.role || "").toLowerCase())) ||
+    Boolean(typeof window !== "undefined" && window.localStorage.getItem("admin_token"));
+
   const currentUsername = player?.minecraftUsername || player?.username || "Guest";
 
   const getActiveAuthToken = useCallback(() => {
@@ -281,11 +243,8 @@ export function PublicChat() {
       if (saved) {
         const parsed = JSON.parse(saved) as ChatMessage[];
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const valid = pruneOldMessages(parsed);
-          if (valid.length > 0) {
-            setMessages(valid);
-            return;
-          }
+          setMessages(parsed);
+          return;
         }
       }
     } catch {}
@@ -296,8 +255,7 @@ export function PublicChat() {
   useEffect(() => {
     if (!hydrated || messages.length === 0) return;
     try {
-      const pruned = pruneOldMessages(messages);
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(pruned));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
     } catch {}
   }, [messages, hydrated]);
 
@@ -311,6 +269,16 @@ export function PublicChat() {
       el.scrollTop = el.scrollHeight;
     }
   }, []);
+
+  // Jump to specific message
+  const jumpToMessage = (messageId: string) => {
+    const el = document.getElementById(`msg-${messageId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      setHighlightedMessageId(messageId);
+      setTimeout(() => setHighlightedMessageId(null), 2500);
+    }
+  };
 
   // When chat opens, immediately scroll to bottom
   useEffect(() => {
@@ -383,13 +351,12 @@ export function PublicChat() {
         const data = await response.json();
         if (Array.isArray(data)) {
           const serverMessages = data.map(normalizeServerMessage).sort((a, b) => a.time - b.time);
-          const prunedServer = pruneOldMessages(serverMessages);
 
           setMessages((current) => {
             const pendingLocal = current.filter((message) => message.id.startsWith("local-"));
             const pendingDeduped = pendingLocal.filter(
               (pending) =>
-                !prunedServer.some(
+                !serverMessages.some(
                   (server) =>
                     server.author === pending.author &&
                     server.text === pending.text &&
@@ -398,11 +365,11 @@ export function PublicChat() {
             );
 
             const combined =
-              prunedServer.length > 0
-                ? [...DEFAULT_WELCOME_MESSAGES, ...prunedServer, ...pendingDeduped]
+              serverMessages.length > 0
+                ? [...DEFAULT_WELCOME_MESSAGES, ...serverMessages, ...pendingDeduped]
                 : [...DEFAULT_WELCOME_MESSAGES, ...pendingDeduped];
 
-            const sorted = pruneOldMessages(combined).sort((a, b) => a.time - b.time);
+            const sorted = combined.sort((a, b) => a.time - b.time);
 
             if (!open) {
               const lastSeen = Number(window.localStorage.getItem(LAST_SEEN_KEY) || "0");
@@ -415,7 +382,7 @@ export function PublicChat() {
         }
       }
     } catch {
-      // Graceful offline mode
+      // Offline mode fallback
     } finally {
       if (isInitial) setLoading(false);
     }
@@ -430,112 +397,6 @@ export function PublicChat() {
     }, intervalMs);
     return () => clearInterval(interval);
   }, [open, fetchMessages]);
-
-  // Fast Hybrid GIF Search (Instant Cache + Direct Tenor CDN)
-  const searchGifs = useCallback(async (query: string) => {
-    const q = query.trim().toLowerCase() || "trending";
-    const cacheKey = q;
-
-    // 1. Check in-memory cache for instant 0ms result
-    if (GIF_MEMORY_CACHE.has(cacheKey)) {
-      const cached = GIF_MEMORY_CACHE.get(cacheKey)!;
-      setGifResults(cached);
-      setLoadingGifs(false);
-      return;
-    }
-
-    // 2. Show instant matching curated GIFs immediately (0ms delay)
-    const quickMatch = DEFAULT_CURATED_GIFS.filter(
-      (g) =>
-        q === "trending" ||
-        g.name.toLowerCase().includes(q) ||
-        g.tags?.some((t) => t.includes(q))
-    );
-    if (quickMatch.length > 0) {
-      setGifResults(quickMatch);
-    }
-
-    // Cancel previous ongoing fetch
-    if (gifAbortControllerRef.current) {
-      gifAbortControllerRef.current.abort();
-    }
-    const controller = new AbortController();
-    gifAbortControllerRef.current = controller;
-
-    setLoadingGifs(true);
-
-    try {
-      // Fetch directly from Tenor's ultra-fast public CDN endpoint
-      const tenorUrl = `https://g.tenor.com/v1/search?q=${encodeURIComponent(q)}&key=LIVDSRZULELA&limit=24&media_filter=minimal`;
-      const response = await fetch(tenorUrl, { signal: controller.signal });
-      if (response.ok) {
-        const data: any = await response.json();
-        if (Array.isArray(data.results) && data.results.length > 0) {
-          const items: GifItem[] = data.results
-            .map((item: any) => ({
-              id: String(item.id),
-              name: item.title || item.content_description || q,
-              url: item.media?.[0]?.gif?.url || item.media?.[0]?.mediumgif?.url || item.url,
-              previewUrl:
-                item.media?.[0]?.tinygif?.url ||
-                item.media?.[0]?.nanogif?.url ||
-                item.media?.[0]?.gif?.url,
-            }))
-            .filter((g: GifItem) => Boolean(g.url));
-
-          if (items.length > 0) {
-            GIF_MEMORY_CACHE.set(cacheKey, items);
-            setGifResults(items);
-            setLoadingGifs(false);
-            return;
-          }
-        }
-      }
-    } catch (err: any) {
-      if (err.name === "AbortError") return;
-    }
-
-    // 3. Fallback to /api/gifs proxy
-    try {
-      const localRes = await fetch(getApiUrl(`gifs?q=${encodeURIComponent(q)}&limit=24`));
-      if (localRes.ok) {
-        const data = await localRes.json();
-        if (Array.isArray(data) && data.length > 0) {
-          GIF_MEMORY_CACHE.set(cacheKey, data);
-          setGifResults(data);
-          setLoadingGifs(false);
-          return;
-        }
-      }
-    } catch {}
-
-    setGifResults(quickMatch.length > 0 ? quickMatch : DEFAULT_CURATED_GIFS);
-    setLoadingGifs(false);
-  }, []);
-
-  // When GIF picker opens, focus search and load trending
-  useEffect(() => {
-    if (showGifPicker) {
-      searchGifs(gifQuery || selectedGifCategory || "trending");
-      setTimeout(() => gifSearchInputRef.current?.focus(), 50);
-    }
-  }, [showGifPicker, searchGifs]);
-
-  // Snappy debounced search query (150ms)
-  const handleGifSearchChange = (text: string) => {
-    setGifQuery(text);
-    if (gifDebounceRef.current) clearTimeout(gifDebounceRef.current);
-    gifDebounceRef.current = setTimeout(() => {
-      searchGifs(text || selectedGifCategory || "trending");
-    }, 150);
-  };
-
-  // Category click handler
-  const handleCategorySelect = (category: string) => {
-    setSelectedGifCategory(category);
-    setGifQuery("");
-    searchGifs(category.toLowerCase());
-  };
 
   // Typing status handling
   const handleInputChange = (text: string) => {
@@ -645,12 +506,11 @@ export function PublicChat() {
     saveMySentId(localMessageId);
     setMySentIds((prev) => [...prev, localMessageId]);
 
-    setMessages((prev) => pruneOldMessages([...prev, localMessage]));
+    setMessages((prev) => [...prev, localMessage]);
     setDraft("");
     setReplyingTo(null);
     setSelectedAttachment(null);
     setShowEmojiPicker(false);
-    setShowGifPicker(false);
     setTypingUsers((prev) => prev.filter((u) => u !== currentUsername));
     setCooldown(3); // 3-second anti-spam cooldown
 
@@ -743,7 +603,7 @@ export function PublicChat() {
     );
   };
 
-  // Pin/Unpin message (Staff only)
+  // Pin/Unpin message (Staff only - allows unlimited multiple pins)
   const handleTogglePin = async (message: ChatMessage) => {
     if (!isStaff) return;
     const nextPinned = !message.pinned;
@@ -772,7 +632,7 @@ export function PublicChat() {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      showNotification("Only image attachments (.png, .jpg, .webp, .gif) are supported.");
+      showNotification("Only image attachments (.png, .jpg, .webp) are supported.");
       return;
     }
     if (file.size > 2.5 * 1024 * 1024) {
@@ -855,7 +715,7 @@ export function PublicChat() {
                         }`}
                       />
                     </div>
-                    <p className="text-[11px] text-muted-foreground">Free for all • 7-day auto cleanup</p>
+                    <p className="text-[11px] text-muted-foreground">Free for all live chat</p>
                   </div>
                 </div>
                 <button
@@ -889,28 +749,110 @@ export function PublicChat() {
                 )}
               </AnimatePresence>
 
-              {/* Pinned Messages Banner */}
+              {/* Enhanced Multi-Pinned Messages Hub */}
               {pinnedMessages.length > 0 && (
-                <div className="mb-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200 flex items-center justify-between gap-2 shadow-[0_0_15px_rgba(245,158,11,0.1)]">
-                  <div className="flex items-center gap-2 overflow-hidden">
-                    <Pin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <div className="truncate">
-                      <span className="font-bold text-amber-400 mr-1.5">
-                        {pinnedMessages[pinnedMessages.length - 1].author}:
+                <div className="mb-2 rounded-2xl border border-amber-500/40 bg-[#171410] overflow-hidden shadow-[0_0_20px_rgba(245,158,11,0.12)] transition-all">
+                  {/* Top Bar Header */}
+                  <div
+                    onClick={() => setIsPinnedExpanded(!isPinnedExpanded)}
+                    className="px-3 py-2 flex items-center justify-between gap-2 cursor-pointer hover:bg-amber-500/10 transition select-none"
+                  >
+                    <div className="flex items-center gap-2 overflow-hidden">
+                      <div className="flex items-center justify-center h-5 w-5 rounded-lg bg-amber-500/20 text-amber-400 shrink-0">
+                        <Pin className="w-3 h-3" />
+                      </div>
+                      <span className="text-xs font-bold font-heading uppercase tracking-wider text-amber-400">
+                        Pinned Messages ({pinnedMessages.length})
                       </span>
-                      <span className="opacity-90">{pinnedMessages[pinnedMessages.length - 1].text}</span>
+                      {!isPinnedExpanded && (
+                        <span className="text-[11px] text-amber-200/80 truncate">
+                          • {pinnedMessages[pinnedMessages.length - 1].author}: &ldquo;{pinnedMessages[pinnedMessages.length - 1].text}&rdquo;
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0 text-amber-400">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider opacity-80">
+                        {isPinnedExpanded ? "Collapse" : "View All"}
+                      </span>
+                      {isPinnedExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                     </div>
                   </div>
-                  {isStaff && (
-                    <button
-                      type="button"
-                      onClick={() => handleTogglePin(pinnedMessages[pinnedMessages.length - 1])}
-                      title="Unpin message"
-                      className="text-amber-400/70 hover:text-amber-300 p-0.5 rounded transition cursor-pointer shrink-0"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
+
+                  {/* Expandable Pinned Messages List */}
+                  <AnimatePresence>
+                    {isPinnedExpanded && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="border-t border-amber-500/20 max-h-48 overflow-y-auto divide-y divide-amber-500/10 p-1.5 space-y-1.5 scrollbar-thin"
+                      >
+                        {pinnedMessages.map((pinMsg, index) => (
+                          <div
+                            key={pinMsg.id}
+                            className="group/pin rounded-xl border border-amber-500/20 bg-amber-500/[0.06] p-2.5 flex items-start justify-between gap-2 hover:border-amber-500/40 transition"
+                          >
+                            <div
+                              onClick={() => jumpToMessage(pinMsg.id)}
+                              className="flex-1 cursor-pointer min-w-0"
+                              title="Click to jump to message"
+                            >
+                              <div className="flex items-center gap-1.5 mb-1 text-[10px] font-bold">
+                                <span className="text-amber-400">#{index + 1}</span>
+                                <span className="text-white font-medium">{pinMsg.author}</span>
+                                {pinMsg.role === "staff" && (
+                                  <span className="rounded bg-primary/30 px-1 py-0.2 text-[8px] uppercase text-primary-foreground font-bold">
+                                    Staff
+                                  </span>
+                                )}
+                                {pinMsg.role === "system" && (
+                                  <span className="rounded bg-amber-500/20 px-1 py-0.2 text-[8px] uppercase text-amber-300 font-bold">
+                                    System
+                                  </span>
+                                )}
+                                <span className="text-muted-foreground/60 text-[9px] ml-auto">
+                                  {formatTime(pinMsg.time)}
+                                </span>
+                              </div>
+                              <p className="text-xs text-amber-100/90 leading-snug line-clamp-2 break-words">
+                                {pinMsg.text}
+                              </p>
+                              {pinMsg.attachment && (
+                                <div className="mt-1 flex items-center gap-1 text-[10px] text-amber-300">
+                                  <Paperclip className="w-3 h-3" />
+                                  <span>Attached Image</span>
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                              {/* Jump Icon */}
+                              <button
+                                type="button"
+                                onClick={() => jumpToMessage(pinMsg.id)}
+                                title="Jump to message"
+                                className="p-1 rounded-lg text-amber-400/80 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </button>
+
+                              {/* Unpin Button (Staff only) */}
+                              {isStaff && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleTogglePin(pinMsg)}
+                                  title="Unpin message"
+                                  className="p-1 rounded-lg text-red-400/80 hover:text-red-300 hover:bg-red-500/20 transition cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               )}
 
@@ -937,16 +879,20 @@ export function PublicChat() {
                       const deletable = canDeleteMessage(message);
                       const editable = canEditMessage(message);
                       const pinnable = canPinMessage();
+                      const isHighlighted = highlightedMessageId === message.id;
 
                       return (
                         <motion.div
                           key={message.id}
+                          id={`msg-${message.id}`}
                           layout
                           initial={{ opacity: 0, y: 8 }}
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, scale: 0.9 }}
                           className={`group/msg rounded-2xl border p-3 transition-all relative ${
-                            message.pinned
+                            isHighlighted
+                              ? "border-amber-400 ring-2 ring-amber-400/50 bg-amber-500/20 shadow-[0_0_25px_rgba(245,158,11,0.3)]"
+                              : message.pinned
                               ? "border-amber-500/40 bg-amber-500/[0.07] text-white shadow-[0_0_15px_rgba(245,158,11,0.08)]"
                               : isSystem
                               ? "border-amber-500/30 bg-amber-500/10 text-amber-100"
@@ -1109,7 +1055,7 @@ export function PublicChat() {
                             </p>
                           )}
 
-                          {/* Image/GIF Attachment */}
+                          {/* Image Attachment */}
                           {message.attachment && (
                             <div className="mt-2 overflow-hidden rounded-xl border border-white/10 bg-black/40 max-w-[260px]">
                               <img
@@ -1254,103 +1200,6 @@ export function PublicChat() {
                 </div>
               )}
 
-              {/* Discord-like Searchable GIF Picker Modal */}
-              {showGifPicker && (
-                <div className="mt-2 rounded-2xl border border-white/10 bg-[#14141f] p-3 shadow-2xl max-h-72 flex flex-col gap-2.5">
-                  {/* Header & Search Bar */}
-                  <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
-                    <div className="relative flex-1">
-                      <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-                      <input
-                        ref={gifSearchInputRef}
-                        type="text"
-                        value={gifQuery}
-                        onChange={(e) => handleGifSearchChange(e.target.value)}
-                        placeholder="Search Tenor GIFs (e.g. minecraft, dance)..."
-                        className="w-full rounded-xl border border-white/10 bg-[#09090f] py-1.5 pl-8 pr-7 text-xs text-white placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/20"
-                      />
-                      {gifQuery && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setGifQuery("");
-                            searchGifs(selectedGifCategory.toLowerCase());
-                          }}
-                          className="absolute right-2 top-2.5 text-muted-foreground hover:text-white"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowGifPicker(false)}
-                      className="p-1 rounded-lg text-muted-foreground hover:text-white hover:bg-white/10"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  {/* Category Pills (Discord-style) */}
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none no-scrollbar">
-                    {GIF_CATEGORIES.map((cat) => {
-                      const isActive = !gifQuery && selectedGifCategory.toLowerCase() === cat.toLowerCase();
-                      return (
-                        <button
-                          key={cat}
-                          type="button"
-                          onClick={() => handleCategorySelect(cat)}
-                          className={`whitespace-nowrap rounded-lg px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider transition cursor-pointer ${
-                            isActive
-                              ? "bg-primary text-primary-foreground shadow-[0_0_8px_hsl(var(--primary)_/_0.4)]"
-                              : "bg-white/5 text-muted-foreground hover:bg-white/10 hover:text-white"
-                          }`}
-                        >
-                          {cat}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* GIF Results Grid */}
-                  <div className="overflow-y-auto max-h-44 pr-1 grid grid-cols-2 gap-2 scrollbar-thin">
-                    {loadingGifs && gifResults.length === 0 ? (
-                      <div className="col-span-2 flex h-32 flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
-                        <Loader2 className="h-5 w-5 animate-spin text-primary" />
-                        <span>Searching GIFs...</span>
-                      </div>
-                    ) : gifResults.length === 0 ? (
-                      <div className="col-span-2 flex h-32 flex-col items-center justify-center text-xs text-muted-foreground">
-                        <p>No GIFs found for &ldquo;{gifQuery}&rdquo;</p>
-                      </div>
-                    ) : (
-                      gifResults.map((gif, index) => (
-                        <div
-                          key={`${gif.id}-${index}`}
-                          onClick={() => {
-                            setSelectedAttachment({ type: "gif", url: gif.url, name: gif.name });
-                            setShowGifPicker(false);
-                          }}
-                          className="group relative cursor-pointer overflow-hidden rounded-xl border border-white/10 bg-black/40 hover:border-primary transition aspect-video"
-                        >
-                          <img
-                            src={gif.previewUrl || gif.url}
-                            alt={gif.name}
-                            loading="lazy"
-                            className="h-full w-full object-cover group-hover:scale-105 transition duration-200"
-                          />
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition flex items-end p-1.5">
-                            <span className="truncate text-[9px] font-medium text-white">
-                              {gif.name}
-                            </span>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
-
               {/* Input Box & Toolbar */}
               <div className="mt-3 flex flex-col gap-2">
                 <div className="flex items-center justify-between px-1">
@@ -1358,35 +1207,14 @@ export function PublicChat() {
                     {/* Emoji Button */}
                     <button
                       type="button"
-                      onClick={() => {
-                        setShowEmojiPicker(!showEmojiPicker);
-                        setShowGifPicker(false);
-                      }}
+                      onClick={() => setShowEmojiPicker(!showEmojiPicker)}
                       title="Insert Emoji"
                       className="h-7 w-7 rounded-lg text-muted-foreground hover:text-amber-400 hover:bg-white/10 flex items-center justify-center transition cursor-pointer"
                     >
                       <Smile className="w-4 h-4" />
                     </button>
 
-                    {/* GIF Button (Discord style search) */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowGifPicker(!showGifPicker);
-                        setShowEmojiPicker(false);
-                      }}
-                      title="Search GIFs"
-                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold flex items-center gap-1 transition cursor-pointer ${
-                        showGifPicker
-                          ? "bg-primary text-primary-foreground shadow-[0_0_10px_hsl(var(--primary)_/_0.5)]"
-                          : "text-muted-foreground hover:text-primary hover:bg-white/10"
-                      }`}
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>GIF</span>
-                    </button>
-
-                    {/* Attachment Button */}
+                    {/* Image Attachment Button */}
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}

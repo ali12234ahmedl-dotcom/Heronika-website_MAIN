@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, type ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react";
 
 interface PlayerUser {
   id?: number;
@@ -27,8 +27,13 @@ const PlayerAuthContext = createContext<PlayerAuthContextType | null>(null);
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
+const STAFF_ROLES = [
+  "admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor",
+  "developer", "developer+", "builder", "mod", "moderator"
+];
+
 async function maybeClaimAdminToken(playerToken: string, role: string) {
-  if (role !== "admin" && role !== "owner") return;
+  if (!STAFF_ROLES.includes(String(role || "").toLowerCase())) return;
   try {
     const r = await fetch(`${BASE}/api/players/claim-admin`, {
       method: "POST",
@@ -124,13 +129,23 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
 
   const refreshProfile = useCallback(async () => {
     if (!player?.token) return;
-    const res = await fetch(`${BASE}/api/players/me`, {
-      headers: { Authorization: `Bearer ${player.token}` },
-    });
-    if (!res.ok) return;
-    const d = await res.json();
-    persist({ ...player, username: d.username, minecraftUsername: d.minecraftUsername, email: d.email ?? null, role: d.role ?? "player" });
+    try {
+      const res = await fetch(`${BASE}/api/players/me`, {
+        headers: { Authorization: `Bearer ${player.token}` },
+      });
+      if (!res.ok) return;
+      const d = await res.json();
+      const updatedRole = d.role ?? "player";
+      persist({ ...player, username: d.username, minecraftUsername: d.minecraftUsername, email: d.email ?? null, role: updatedRole });
+      await maybeClaimAdminToken(player.token, updatedRole);
+    } catch {}
   }, [player]);
+
+  useEffect(() => {
+    if (player?.token) {
+      refreshProfile();
+    }
+  }, []);
 
   const updateProfile = useCallback(async (data: { username?: string; minecraftUsername?: string; email?: string; code?: string }) => {
     if (!player?.token) throw new Error("Not signed in");
