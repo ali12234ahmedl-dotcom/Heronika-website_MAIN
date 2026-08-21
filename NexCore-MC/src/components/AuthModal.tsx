@@ -72,13 +72,41 @@ function CodeStep({ code, setCode, email, onBack, onResend, isLoading, resendIn 
   );
 }
 
-function AccountFields({ form, set, tab, showPw, setShowPw }: {
+function AccountFields({ form, set, tab, showPw, setShowPw, onForgot }: {
   form: AuthFields;
   set: (k: keyof AuthFields) => (e: React.ChangeEvent<HTMLInputElement>) => void;
-  tab: "login" | "register";
+  tab: "login" | "register" | "forgot";
   showPw: boolean;
   setShowPw: (v: boolean | ((p: boolean) => boolean)) => void;
+  onForgot?: () => void;
 }) {
+  if (tab === "forgot") {
+    return (
+      <div>
+        <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">
+          Email or Username
+        </label>
+        <div className="relative">
+          <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <input
+            type="text"
+            value={form.email || form.username}
+            onChange={e => {
+              set("email")(e);
+              set("username")(e);
+            }}
+            required
+            placeholder="Your email or username"
+            className="w-full bg-black/40 border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-white text-sm font-sans placeholder:text-muted-foreground/50 focus:outline-none focus:border-primary/60 transition-colors"
+          />
+        </div>
+        <p className="text-xs text-muted-foreground/60 mt-1.5 font-sans">
+          We will send a 6-digit reset code to your registered email.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <>
       <div>
@@ -118,9 +146,20 @@ function AccountFields({ form, set, tab, showPw, setShowPw }: {
       )}
 
       <div>
-        <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">
-          Password
-        </label>
+        <div className="flex items-center justify-between mb-1.5">
+          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block">
+            Password
+          </label>
+          {tab === "login" && onForgot && (
+            <button
+              type="button"
+              onClick={onForgot}
+              className="text-xs text-primary/90 hover:text-primary hover:underline transition-colors font-sans"
+            >
+              Forgot password?
+            </button>
+          )}
+        </div>
         <div className="relative">
           <input
             type={showPw ? "text" : "password"}
@@ -166,15 +205,18 @@ function AccountFields({ form, set, tab, showPw, setShowPw }: {
 }
 
 export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
-  const [tab, setTab] = useState<"login" | "register">(defaultTab);
+  const [tab, setTab] = useState<"login" | "register" | "forgot">(defaultTab);
   const [step, setStep] = useState<"form" | "code">("form");
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [forgotTargetEmail, setForgotTargetEmail] = useState("");
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileTick, setTurnstileTick] = useState(0);
   const [resendIn, setResendIn] = useState(0);
-  const { login, register, sendRegisterCode, isLoading } = usePlayerAuth();
+  const { login, register, sendRegisterCode, sendForgotPasswordCode, resetPasswordWithCode, isLoading } = usePlayerAuth();
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -189,10 +231,12 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm(f => ({ ...f, [k]: e.target.value }));
 
-  const handleTab = (t: "login" | "register") => {
+  const handleTab = (t: "login" | "register" | "forgot") => {
     setTab(t);
     setStep("form");
     setCode("");
+    setNewPassword("");
+    setConfirmPassword("");
     setError("");
   };
 
@@ -204,10 +248,19 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
         if (TURNSTILE_SITE_KEY && !turnstileToken) throw new Error("Please complete the security check.");
         await login(form.username, form.password, turnstileToken ?? undefined);
         onClose();
-      } else {
+      } else if (tab === "register") {
         if (!form.email.trim()) throw new Error("Email is required to register.");
         if (TURNSTILE_SITE_KEY && !turnstileToken) throw new Error("Please complete the security check.");
         await sendRegisterCode(form.email.trim(), form.username, turnstileToken ?? undefined);
+        setResendIn(45);
+        setStep("code");
+        setError("");
+      } else if (tab === "forgot") {
+        const target = form.email.trim() || form.username.trim();
+        if (!target) throw new Error("Please enter your email or username.");
+        if (TURNSTILE_SITE_KEY && !turnstileToken) throw new Error("Please complete the security check.");
+        const res = await sendForgotPasswordCode(target, turnstileToken ?? undefined);
+        setForgotTargetEmail(res.email);
         setResendIn(45);
         setStep("code");
         setError("");
@@ -223,8 +276,15 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
     e.preventDefault();
     setError("");
     try {
-      await register(form.username, form.password, form.minecraftUsername, form.email.trim(), code.trim());
-      onClose();
+      if (tab === "register") {
+        await register(form.username, form.password, form.minecraftUsername, form.email.trim(), code.trim());
+        onClose();
+      } else if (tab === "forgot") {
+        if (newPassword !== confirmPassword) throw new Error("Passwords do not match.");
+        if (newPassword.length < 6) throw new Error("New password must be at least 6 characters.");
+        await resetPasswordWithCode(forgotTargetEmail || form.email.trim() || form.username.trim(), code.trim(), newPassword);
+        onClose();
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     }
@@ -234,7 +294,13 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
     if (resendIn > 0) return;
     setError("");
     try {
-      await sendRegisterCode(form.email.trim());
+      if (tab === "register") {
+        await sendRegisterCode(form.email.trim());
+      } else if (tab === "forgot") {
+        const target = forgotTargetEmail || form.email.trim() || form.username.trim();
+        const res = await sendForgotPasswordCode(target);
+        setForgotTargetEmail(res.email);
+      }
       setResendIn(45);
       setError("");
     } catch (err: unknown) {
@@ -242,7 +308,7 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
     }
   };
 
-  const verifying = tab === "register" && step === "code";
+  const isCodeStep = (tab === "register" || tab === "forgot") && step === "code";
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
@@ -261,7 +327,6 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
         className="relative z-10 w-full max-w-md bg-[#111] border border-white/10 rounded-2xl overflow-hidden shadow-2xl"
         onClick={e => e.stopPropagation()}
       >
-        {}
         <div className="relative bg-gradient-to-br from-primary/20 via-transparent to-accent/10 p-6 pb-4">
           <button
             onClick={onClose}
@@ -275,56 +340,103 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
             </div>
             <div>
               <h2 className="font-display font-black text-white text-xl uppercase tracking-wider">
-                {tab === "login" ? "Welcome Back" : verifying ? "Verify Your Email" : "Create Account"}
+                {tab === "login"
+                  ? "Welcome Back"
+                  : tab === "forgot"
+                  ? isCodeStep ? "Set New Password" : "Reset Password"
+                  : isCodeStep ? "Verify Your Email" : "Create Account"}
               </h2>
               <p className="text-xs text-muted-foreground font-sans">
-                {tab === "login" ? "Sign in to your account" : verifying
-                  ? `Code sent to ${form.email}`
-                  : "Join the community"}
+                {tab === "login"
+                  ? "Sign in to your account"
+                  : tab === "forgot"
+                  ? isCodeStep ? `Code sent to ${forgotTargetEmail || "your email"}` : "Recover access to your account"
+                  : isCodeStep ? `Code sent to ${form.email}` : "Join the community"}
               </p>
             </div>
           </div>
 
-          {}
-          <div className="flex gap-1 bg-black/40 rounded-xl p-1">
-            {(["login", "register"] as const).map(t => (
-              <button
-                key={t}
-                onClick={() => handleTab(t)}
-                className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-sm font-heading font-bold uppercase tracking-wider transition-all ${
-                  tab === t
-                    ? "bg-primary text-white shadow-lg shadow-primary/30"
-                    : "text-muted-foreground hover:text-white"
-                }`}
-              >
-                {t === "login" ? <LogIn className="w-3.5 h-3.5" /> : <UserPlus className="w-3.5 h-3.5" />}
-                {t === "login" ? "Sign In" : "Register"}
-              </button>
-            ))}
-          </div>
+          {tab !== "forgot" && (
+            <div className="flex gap-1 bg-black/40 rounded-xl p-1">
+              {(["login", "register"] as const).map(t => (
+                <button
+                  key={t}
+                  onClick={() => handleTab(t)}
+                  className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-sm font-heading font-bold uppercase tracking-wider transition-all ${
+                    tab === t
+                      ? "bg-primary text-white shadow-lg shadow-primary/30"
+                      : "text-muted-foreground hover:text-white"
+                  }`}
+                >
+                  {t === "login" ? <LogIn className="w-3.5 h-3.5" /> : <UserPlus className="w-3.5 h-3.5" />}
+                  {t === "login" ? "Sign In" : "Register"}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        {}
-        <form onSubmit={verifying ? handleVerify : handleSubmit} className="p-6 pt-4 space-y-4">
+        <form onSubmit={isCodeStep ? handleVerify : handleSubmit} className="p-6 pt-4 space-y-4">
           <AnimatePresence mode="wait">
             <motion.div
-              key={`${tab}-${verifying ? "code" : "form"}`}
-              initial={{ opacity: 0, x: verifying ? 10 : -10 }}
+              key={`${tab}-${isCodeStep ? "code" : "form"}`}
+              initial={{ opacity: 0, x: isCodeStep ? 10 : -10 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
               className="space-y-3"
             >
-              {verifying ? (
-                <CodeStep
-                  code={code}
-                  setCode={setCode}
-                  email={form.email}
-                  onBack={() => { setStep("form"); setError(""); }}
-                  onResend={handleResend}
-                  isLoading={isLoading}
-                  resendIn={resendIn}
-                />
+              {isCodeStep ? (
+                <>
+                  <CodeStep
+                    code={code}
+                    setCode={setCode}
+                    email={tab === "forgot" ? (forgotTargetEmail || form.email || form.username) : form.email}
+                    onBack={() => { setStep("form"); setError(""); }}
+                    onResend={handleResend}
+                    isLoading={isLoading}
+                    resendIn={resendIn}
+                  />
+                  {tab === "forgot" && (
+                    <div className="space-y-3 pt-2">
+                      <div>
+                        <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">
+                          New Password
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showPw ? "text" : "password"}
+                            value={newPassword}
+                            onChange={e => setNewPassword(e.target.value)}
+                            required
+                            placeholder="••••••••"
+                            className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-2.5 pr-10 text-white text-sm font-sans placeholder:text-muted-foreground/50 focus:outline-none focus:border-primary/60 transition-colors"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPw(p => !p)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-white transition-colors"
+                          >
+                            {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">
+                          Confirm New Password
+                        </label>
+                        <input
+                          type={showPw ? "text" : "password"}
+                          value={confirmPassword}
+                          onChange={e => setConfirmPassword(e.target.value)}
+                          required
+                          placeholder="••••••••"
+                          className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm font-sans placeholder:text-muted-foreground/50 focus:outline-none focus:border-primary/60 transition-colors"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </>
               ) : (
                 <>
                   <AccountFields
@@ -333,6 +445,7 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
                     tab={tab}
                     showPw={showPw}
                     setShowPw={setShowPw}
+                    onForgot={() => handleTab("forgot")}
                   />
                   {TURNSTILE_SITE_KEY && (
                     <Turnstile key={turnstileTick} siteKey={TURNSTILE_SITE_KEY} onToken={setTurnstileToken} />
@@ -361,7 +474,9 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : tab === "login" ? (
               <><LogIn className="w-4 h-4" /> Sign In</>
-            ) : verifying ? (
+            ) : tab === "forgot" ? (
+              isCodeStep ? <><Shield className="w-4 h-4" /> Reset Password & Sign In</> : <><MailCheck className="w-4 h-4" /> Send Reset Code</>
+            ) : isCodeStep ? (
               <><Shield className="w-4 h-4" /> Verify & Create Account</>
             ) : (
               <><UserPlus className="w-4 h-4" /> Send Code</>
@@ -369,14 +484,40 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
           </button>
 
           <p className="text-center text-xs text-muted-foreground font-sans">
-            {tab === "login" ? "Don't have an account? " : "Already have an account? "}
-            <button
-              type="button"
-              onClick={() => { setTab(tab === "login" ? "register" : "login"); setError(""); }}
-              className="text-primary hover:underline"
-            >
-              {tab === "login" ? "Register here" : "Sign in"}
-            </button>
+            {tab === "login" ? (
+              <>
+                Don't have an account?{" "}
+                <button
+                  type="button"
+                  onClick={() => handleTab("register")}
+                  className="text-primary hover:underline"
+                >
+                  Register here
+                </button>
+              </>
+            ) : tab === "forgot" ? (
+              <>
+                Remember your password?{" "}
+                <button
+                  type="button"
+                  onClick={() => handleTab("login")}
+                  className="text-primary hover:underline"
+                >
+                  Sign in
+                </button>
+              </>
+            ) : (
+              <>
+                Already have an account?{" "}
+                <button
+                  type="button"
+                  onClick={() => handleTab("login")}
+                  className="text-primary hover:underline"
+                >
+                  Sign in
+                </button>
+              </>
+            )}
           </p>
         </form>
       </motion.div>

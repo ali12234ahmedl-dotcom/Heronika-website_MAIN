@@ -10,6 +10,7 @@ export interface AdminPayload {
   id: number;
   username: string;
   role: string;
+  permissions?: string[];
 }
 
 export function requireAuth(req: Request, res: Response, next: NextFunction) {
@@ -28,13 +29,25 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   }
 }
 
+export function isExecutiveStaff(role?: string): boolean {
+  if (!role) return false;
+  const lower = role.toLowerCase().trim();
+  return ["apex", "administrator", "admin", "owner", "co-owner"].includes(lower);
+}
+
 export function requireOwner(req: Request, res: Response, next: NextFunction) {
   const admin = (req as Request & { admin?: AdminPayload }).admin;
-  if (!admin || (admin.role !== "owner" && admin.role !== "co-owner")) {
-    res.status(403).json({ error: "Owner permission required" });
+  if (!admin) {
+    res.status(403).json({ error: "Staff permission required" });
     return;
   }
-  next();
+  if (isExecutiveStaff(admin.role)) {
+    return next();
+  }
+  if (Array.isArray(admin.permissions) && (admin.permissions.includes("manage_staff") || admin.permissions.includes("manage_roles") || admin.permissions.includes("*"))) {
+    return next();
+  }
+  res.status(403).json({ error: "Executive permission required" });
 }
 
 export function signToken(payload: AdminPayload): string {

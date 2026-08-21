@@ -63,6 +63,9 @@ router.patch("/", requireAuth, requireOwner, async (req: AuthReq, res) => {
     if (logoUrl !== undefined) updates.logoUrl = logoUrl;
     if (tickerText !== undefined) updates.tickerText = tickerText;
     if (partnerAppsOpen !== undefined) updates.partnerAppsOpen = partnerAppsOpen;
+    if (req.body.roleColors !== undefined) {
+      updates.roleColors = typeof req.body.roleColors === "object" ? JSON.stringify(req.body.roleColors) : req.body.roleColors;
+    }
 
     const [existing] = await db.select().from(siteSettingsTable).limit(1);
     let result;
@@ -75,6 +78,37 @@ router.patch("/", requireAuth, requireOwner, async (req: AuthReq, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Failed to update settings" });
+  }
+});
+
+router.get("/role-colors", async (_req, res) => {
+  try {
+    const [row] = await db.select({ roleColors: siteSettingsTable.roleColors }).from(siteSettingsTable).limit(1);
+    if (!row?.roleColors) return res.json({});
+    try {
+      res.json(JSON.parse(row.roleColors));
+    } catch {
+      res.json({});
+    }
+  } catch (err) {
+    console.error(err);
+    res.json({});
+  }
+});
+
+router.put("/role-colors", requireAuth, requireOwner, async (req: AuthReq, res) => {
+  try {
+    const roleColorsStr = typeof req.body === "object" ? JSON.stringify(req.body) : String(req.body || "{}");
+    const [existing] = await db.select().from(siteSettingsTable).limit(1);
+    if (existing) {
+      await db.update(siteSettingsTable).set({ roleColors: roleColorsStr, updatedAt: new Date() });
+    } else {
+      await db.insert(siteSettingsTable).values({ ...DEFAULTS, roleColors: roleColorsStr });
+    }
+    res.json({ ok: true, roleColors: req.body });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to update role colors" });
   }
 });
 

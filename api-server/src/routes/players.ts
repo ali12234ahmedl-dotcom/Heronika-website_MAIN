@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "../../lib/db/src/index.js";
-import { playersTable } from "../../lib/db/src/schema/index.js";
-import { eq, desc } from "drizzle-orm";
+import { playersTable, emailCodesTable } from "../../lib/db/src/schema/index.js";
+import { eq, desc, and, sql, gt } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import rateLimit from "express-rate-limit";
 import { signPlayerToken, requirePlayer } from "../middlewares/playerAuth.js";
@@ -68,11 +68,11 @@ router.post("/login", playerLoginLimiter, async (req, res) => {
       return;
     }
 
-    const [player] = await db
-      .select()
-      .from(playersTable)
-      .where(eq(playersTable.username, username))
-      .limit(1);
+    const identifier = String(username).trim();
+    const isEmail = identifier.includes("@");
+    const [player] = isEmail
+      ? await db.select().from(playersTable).where(sql`lower(email) = ${identifier.toLowerCase()}`).limit(1)
+      : await db.select().from(playersTable).where(eq(playersTable.username, identifier)).limit(1);
 
     if (!player) {
       res.status(401).json({ error: "Invalid credentials" });
@@ -92,10 +92,102 @@ router.post("/login", playerLoginLimiter, async (req, res) => {
 
     const role = player.role ?? "player";
     const token = signPlayerToken({ id: player.id, username: player.username, minecraftUsername: player.minecraftUsername, role });
-    res.json({ token, username: player.username, minecraftUsername: player.minecraftUsername, role });
+    res.json({ token, id: player.id, username: player.username, minecraftUsername: player.minecraftUsername, email: player.email, role });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Login failed" });
+  }
+});
+
+router.post("/forgot-password", async (req, res) => {
+  try {
+    const { email, username } = req.body;
+    const identifier = String(email || username || "").trim().toLowerCase();
+    if (!identifier) {
+      res.status(400).json({ error: "Email or username is required" });
+      return;
+    }
+    const isEmail = identifier.includes("@");
+    const [player] = isEmail
+      ? await db.select().from(playersTable).where(sql`lower(email) = ${identifier}`).limit(1)
+      : await db.select().from(playersTable).where(sql`lower(username) = ${identifier}`).limit(1);
+
+    if (!player) {
+      res.status(404).json({ error: "No account found with this email or username" });
+      return;
+    }
+    if (!player.email) {
+      res.status(400).json({ error: "This account has no email attached. Contact staff for assistance." });
+      return;
+    }
+
+    const em = String(player.email).trim().toLowerCase();
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    await db.insert(emailCodesTable).values({
+      email: em,
+      code,
+      createdAt: Date.now(),
+      expiresAt: Date.now() + 15 * 60 * 1000,
+      used: false,
+    });
+
+    res.json({ ok: true, email: em });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to process forgot password request" });
+  }
+});
+
+router.post("/reset-password-with-code", async (req, res) => {
+  try {
+    const { email, code, newPassword } = req.body;
+    if (!email || !code || !newPassword) {
+      res.status(400).json({ error: "Email, reset code, and new password are required" });
+      return;
+    }
+    const em = String(email).trim().toLowerCase();
+    const pw = String(newPassword);
+    if (pw.length < 6) {
+      res.status(400).json({ error: "Password must be at least 6 characters" });
+      return;
+    }
+
+    const [verification] = await db
+      .select()
+      .from(emailCodesTable)
+      .where(and(sql`lower(email) = ${em}`, eq(emailCodesTable.used, false)))
+      .orderBy(desc(emailCodesTable.createdAt))
+      .limit(1);
+
+    if (!verification) {
+      res.status(400).json({ error: "No valid reset code found for this email. Request a new one." });
+      return;
+    }
+    if (verification.expiresAt < Date.now()) {
+      res.status(400).json({ error: "Reset code expired. Request a new one." });
+      return;
+    }
+    if (verification.code !== String(code).trim()) {
+      res.status(400).json({ error: "Invalid verification code" });
+      return;
+    }
+
+    const [player] = await db.select().from(playersTable).where(sql`lower(email) = ${em}`).limit(1);
+    if (!player) {
+      res.status(404).json({ error: "Account not found" });
+      return;
+    }
+
+    const hash = await bcrypt.hash(pw, 10);
+    await db.update(playersTable).set({ passwordHash: hash }).where(eq(playersTable.id, player.id));
+    await db.update(emailCodesTable).set({ used: true }).where(eq(emailCodesTable.id, verification.id));
+
+    const role = player.role ?? "player";
+    const token = signPlayerToken({ id: player.id, username: player.username, minecraftUsername: player.minecraftUsername, role });
+    res.json({ token, id: player.id, username: player.username, minecraftUsername: player.minecraftUsername, email: player.email, role });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to reset password" });
   }
 });
 
@@ -103,19 +195,17 @@ router.get("/me", requirePlayer, (req: Request & { player?: PlayerPayload }, res
   res.json(req.player);
 });
 
-
 const STAFF_ROLES = [
-  "admin", "administrator", "owner", "co-owner", "staff", "apex", "supervisor",
-  "associate", "apprentice", "coordinator", "coordinator tier tests", "tier test coordinator", "tier test manager", "developer",
-  "developer+", "builder"
+  "admin", "administrator", "apex", "supervisor",
+  "associate", "apprentice", "tier test coordinator", "tier test manager", "developer",
+  "developer+", "builder", "owner", "co-owner", "staff"
 ];
 
 const ALL_PLAYER_ROLES = [
   "player",
-  "apex", "administrator", "admin", "supervisor", "associate", "coordinator", "coordinator tier tests", "tier test coordinator", "tier test manager", "apprentice",
+  "apex", "administrator", "admin", "supervisor", "associate", "tier test coordinator", "tier test manager", "apprentice",
   "rogue", "knight", "titan", "divine", "reaper", "sovereign",
-  "developer", "developer+", "builder",
-  "owner", "co-owner", "staff",
+  "developer", "developer+", "builder", "staff"
 ];
 
 router.post("/claim-admin", requirePlayer, (req: Request & { player?: PlayerPayload }, res) => {

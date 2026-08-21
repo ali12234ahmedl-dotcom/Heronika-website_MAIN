@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { Zap, HeartHandshake, ShieldAlert, Rocket, Globe2, Sparkles } from "lucide-react";
+import { Link } from "wouter";
 import { useServerSettings } from "@/contexts/ServerSettingsContext";
 
 export function Features() {
@@ -59,10 +60,13 @@ export function Features() {
             </div>
 
             <div className="pt-6">
-              <button className="px-8 py-4 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-white/5 border border-primary/50 text-white hover:bg-primary hover:text-white transition-all duration-300 shadow-[0_0_20px_hsl(var(--primary)_/_0.1)] hover:shadow-[0_0_30px_hsl(var(--primary)_/_0.4)] group">
+              <Link
+                href="/rules"
+                className="inline-flex items-center px-8 py-4 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-white/5 border border-primary/50 text-white hover:bg-primary hover:text-white transition-all duration-300 shadow-[0_0_20px_hsl(var(--primary)_/_0.1)] hover:shadow-[0_0_30px_hsl(var(--primary)_/_0.4)] group"
+              >
                 Read Server Rules
                 <span className="ml-2 group-hover:translate-x-1 inline-block transition-transform">→</span>
-              </button>
+              </Link>
             </div>
           </motion.div>
 

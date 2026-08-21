@@ -13,6 +13,61 @@ interface Rule {
   displayOrder: number;
 }
 
+function renderFormattedLine(line: string) {
+  const parts: (string | React.ReactNode)[] = [];
+  const regex = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|__[^_]+__|~~[^~]+~~)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(line)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(line.substring(lastIndex, match.index));
+    }
+    const token = match[0];
+    if (token.startsWith("**") && token.endsWith("**")) {
+      parts.push(<strong key={match.index} className="font-bold text-white">{token.slice(2, -2)}</strong>);
+    } else if (token.startsWith("*") && token.endsWith("*")) {
+      parts.push(<em key={match.index} className="italic text-gray-200">{token.slice(1, -1)}</em>);
+    } else if (token.startsWith("`") && token.endsWith("`")) {
+      parts.push(<code key={match.index} className="px-1.5 py-0.5 rounded bg-white/10 text-primary font-mono text-xs border border-white/10">{token.slice(1, -1)}</code>);
+    } else if (token.startsWith("__") && token.endsWith("__")) {
+      parts.push(<u key={match.index} className="underline underline-offset-2 text-white">{token.slice(2, -2)}</u>);
+    } else if (token.startsWith("~~") && token.endsWith("~~")) {
+      parts.push(<s key={match.index} className="line-through text-muted-foreground">{token.slice(2, -2)}</s>);
+    }
+    lastIndex = regex.lastIndex;
+  }
+  if (lastIndex < line.length) {
+    parts.push(line.substring(lastIndex));
+  }
+  return parts.length > 0 ? parts : line;
+}
+
+export function FormattedRuleText({ text }: { text: string }) {
+  const lines = (text || "").split("\n");
+  return (
+    <div className="space-y-1 whitespace-pre-wrap font-sans text-sm leading-relaxed text-gray-300">
+      {lines.map((line, idx) => {
+        const isBullet = /^(\s*)[-*•]\s+(.*)$/.test(line);
+        if (isBullet) {
+          const content = line.replace(/^(\s*)[-*•]\s+/, "");
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-2">
+              <span className="text-primary mt-1 text-xs select-none">•</span>
+              <span className="flex-1">{renderFormattedLine(content)}</span>
+            </div>
+          );
+        }
+        return (
+          <div key={idx} className={line.trim() === "" ? "h-2" : ""}>
+            {renderFormattedLine(line)}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function RulesPage() {
   const [rules, setRules] = useState<Rule[]>([]);
   const [loading, setLoading] = useState(true);
@@ -73,7 +128,6 @@ export default function RulesPage() {
             </div>
           ) : (
             <div className="space-y-8">
-              {}
               <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -94,7 +148,7 @@ export default function RulesPage() {
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: catIdx * 0.08 }}
-                    className="bg-card border border-border/40 rounded-2xl overflow-hidden"
+                    className="bg-card border border-border/40 rounded-2xl overflow-hidden shadow-lg shadow-black/20"
                   >
                     <div className="flex items-center gap-3 px-6 py-4 border-b border-border/30 bg-white/2">
                       <Shield className="w-4 h-4 text-primary shrink-0" />
@@ -107,7 +161,9 @@ export default function RulesPage() {
                           <div className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0 mt-0.5">
                             <span className="text-primary font-display font-black text-xs">{i + 1}</span>
                           </div>
-                          <p className="text-muted-foreground font-sans text-sm leading-relaxed pt-1">{rule.rule}</p>
+                          <div className="flex-1 pt-0.5">
+                            <FormattedRuleText text={rule.rule} />
+                          </div>
                         </div>
                       ))}
                     </div>

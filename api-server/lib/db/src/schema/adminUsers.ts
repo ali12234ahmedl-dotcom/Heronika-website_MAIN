@@ -8,6 +8,7 @@ export const adminUsersTable = sqliteTable("admin_users", {
   avatarUrl: text("avatar_url"),
   roleStartColor: text("role_start_color"),
   roleEndColor: text("role_end_color"),
+  permissions: text("permissions"),
   createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 

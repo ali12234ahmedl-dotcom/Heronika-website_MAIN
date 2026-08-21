@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAnnouncements, type Announcement, type AnnouncementType } from "@/hooks/useAnnouncements";
 import { useServerSettings } from "@/contexts/ServerSettingsContext";
+import { FormattedRuleText } from "./RulesPage";
 import {
   LogIn, Plus, Trash2, Edit3, Pin, PinOff, LogOut, Shield, Crown, Bell, X, Check,
   User, ShoppingCart, Clock, CheckCircle, XCircle, BarChart3, Users, Settings,
@@ -14,8 +15,16 @@ import {
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
-
-interface AdminUser { id: number; username: string; role: string; avatarUrl?: string | null; roleStartColor?: string | null; roleEndColor?: string | null; createdAt: string; }
+interface AdminUser {
+  id: number;
+  username: string;
+  role: string;
+  avatarUrl?: string | null;
+  roleStartColor?: string | null;
+  roleEndColor?: string | null;
+  permissions?: string[] | string | null;
+  createdAt: string;
+}
 interface PlayerAccount { id: number; username: string; minecraftUsername: string; email: string | null; suspended: boolean; role: string; createdAt: string; }
 interface Order {
   id: number; playerUsername: string; minecraftUsername: string;
@@ -171,7 +180,58 @@ const COLOR_PRESETS = [
   { name: "Teal / Sky",      primary: "180 85% 42%",  secondary: "200 90% 50%", preview: ["#14b8a6", "#38bdf8"] },
 ];
 
-const ROLES = ["Apprentice", "Associate", "Coordinator", "Coordinator Tier Tests", "Tier Test Coordinator", "Tier Test Manager", "Supervisor", "Administrator", "Apex", "Developer", "Developer+", "Builder"] as const;
+const TAB_PERMISSIONS: Record<TabId, string> = {
+  dashboard: "*",
+  announcements: "manage_content",
+  orders: "manage_store",
+  players: "manage_players",
+  "public-chat": "manage_chat",
+  store: "manage_store",
+  gamemodes: "manage_gamemodes",
+  "vote-sites": "manage_content",
+  faq: "manage_content",
+  coupons: "manage_content",
+  staff: "manage_staff",
+  "staff-apps": "manage_appeals",
+  "builder-apps": "manage_appeals",
+  "developer-apps": "manage_appeals",
+  rules: "manage_rules",
+  "ban-appeals": "manage_appeals",
+  "mute-appeals": "manage_appeals",
+  reports: "manage_appeals",
+  suggestions: "manage_appeals",
+  feedback: "manage_appeals",
+  partners: "manage_content",
+  "partner-apps": "manage_appeals",
+  "tier-tests": "manage_tier_tests",
+  settings: "manage_staff",
+};
+
+const PERMISSION_DEFINITIONS = [
+  { key: "manage_players", label: "Manage Players", desc: "View, edit roles, suspend, and reset player passwords" },
+  { key: "manage_roles", label: "Manage Roles & Badges", desc: "Create, edit colors, and delete custom roles" },
+  { key: "manage_rules", label: "Manage Rules", desc: "Add, edit formatting, reorder, and delete server rules" },
+  { key: "manage_staff", label: "Manage Staff", desc: "Create staff accounts, edit roles, and assign custom permissions" },
+  { key: "manage_content", label: "Manage Website Content", desc: "Announcements, FAQ, Vote Sites, Coupons, Partners, Theme" },
+  { key: "manage_gamemodes", label: "Manage Game Modes", desc: "Add, edit, reorder, and delete server game modes" },
+  { key: "manage_store", label: "Manage Store & Orders", desc: "Store items, categories, and fulfill player orders" },
+  { key: "manage_appeals", label: "Manage Applications & Appeals", desc: "Staff apps, builder/dev apps, ban appeals, reports, feedback" },
+  { key: "manage_chat", label: "Manage Public Chat", desc: "View and moderate real-time public chat logs" },
+  { key: "manage_tier_tests", label: "Manage Tier Tests", desc: "Add and manage player tier test leaderboard entries" },
+];
+
+const DEFAULT_ROLES = [
+  "Apex", "Administrator", "Supervisor", "Associate", "Tier Test Coordinator", "Tier Test Manager", "Apprentice",
+  "Developer+", "Developer", "Builder", "Staff",
+  "Rogue", "Knight", "Titan", "Divine", "Reaper", "Sovereign"
+] as const;
+
+const STAFF_DEFAULT_ROLES = [
+  "Apex", "Administrator", "Supervisor", "Associate", "Tier Test Coordinator", "Tier Test Manager", "Apprentice",
+  "Developer+", "Developer", "Builder", "Staff"
+] as const;
+
+const ROLES = DEFAULT_ROLES;
 const TYPES: AnnouncementType[] = ["announcement", "update", "maintenance", "event"];
 
 const typeColors: Record<AnnouncementType, string> = {
@@ -181,44 +241,36 @@ const typeColors: Record<AnnouncementType, string> = {
   event: "text-purple-400 border-purple-400/40 bg-purple-400/10",
 };
 
-
 const ROLE_GRADIENTS: Record<string, { start: string; end: string }> = {
   Apex:                      { start: "#f59e0b", end: "#ef4444" },
   Administrator:             { start: "#a855f7", end: "#6366f1" },
   Supervisor:                { start: "#3b82f6", end: "#06b6d4" },
   Associate:                 { start: "#06b6d4", end: "#22d3ee" },
-  Coordinator:               { start: "#fb923c", end: "#f43f5e" },
-  "Coordinator Tier Tests":  { start: "#f59e0b", end: "#06b6d4" },
   "Tier Test Coordinator":   { start: "#f59e0b", end: "#06b6d4" },
   "Tier Test Manager":       { start: "#22c55e", end: "#0ea5e9" },
   Apprentice:                { start: "#38bdf8", end: "#14b8a6" },
+  "Developer+":              { start: "#ec4899", end: "#8b5cf6" },
+  Developer:                 { start: "#d946ef", end: "#f472b6" },
+  Builder:                   { start: "#10b981", end: "#84cc16" },
+  Staff:                     { start: "#38bdf8", end: "#14b8a6" },
   Rogue:                     { start: "#10b981", end: "#065f46" },
   Knight:                    { start: "#94a3b8", end: "#2563eb" },
   Titan:                     { start: "#ea580c", end: "#b91c1c" },
   Divine:                    { start: "#fde047", end: "#f59e0b" },
   Reaper:                    { start: "#7c3aed", end: "#991b1b" },
   Sovereign:                 { start: "#f43f5e", end: "#8b5cf6" },
-  "Developer+":              { start: "#ec4899", end: "#8b5cf6" },
-  Developer:                 { start: "#d946ef", end: "#f472b6" },
-  Builder:                   { start: "#10b981", end: "#84cc16" },
-  Owner:                     { start: "#f59e0b", end: "#ef4444" },
-  "Co-Owner":                { start: "#fb923c", end: "#f59e0b" },
-  Admin:                     { start: "#a855f7", end: "#6366f1" },
-  Staff:                     { start: "#38bdf8", end: "#14b8a6" },
-  owner:                     { start: "#f59e0b", end: "#ef4444" },
-  "co-owner":                { start: "#fb923c", end: "#f59e0b" },
+  apex:                      { start: "#f59e0b", end: "#ef4444" },
+  administrator:             { start: "#a855f7", end: "#6366f1" },
   admin:                     { start: "#a855f7", end: "#6366f1" },
-  staff:                     { start: "#38bdf8", end: "#14b8a6" },
+  supervisor:                { start: "#3b82f6", end: "#06b6d4" },
+  associate:                 { start: "#06b6d4", end: "#22d3ee" },
+  "tier test coordinator":   { start: "#f59e0b", end: "#06b6d4" },
+  "tier test manager":       { start: "#22c55e", end: "#0ea5e9" },
+  apprentice:                { start: "#38bdf8", end: "#14b8a6" },
   "developer+":              { start: "#ec4899", end: "#8b5cf6" },
   developer:                 { start: "#d946ef", end: "#f472b6" },
   builder:                   { start: "#10b981", end: "#84cc16" },
-  "coordinator tier tests":  { start: "#f59e0b", end: "#06b6d4" },
-  "tier test coordinator":   { start: "#f59e0b", end: "#06b6d4" },
-  "tier test manager":       { start: "#22c55e", end: "#0ea5e9" },
-  coordinator:               { start: "#fb923c", end: "#f43f5e" },
-  supervisor:                { start: "#3b82f6", end: "#06b6d4" },
-  associate:                 { start: "#06b6d4", end: "#22d3ee" },
-  apprentice:                { start: "#38bdf8", end: "#14b8a6" },
+  staff:                     { start: "#38bdf8", end: "#14b8a6" },
   rogue:                     { start: "#10b981", end: "#065f46" },
   knight:                    { start: "#94a3b8", end: "#2563eb" },
   titan:                     { start: "#ea580c", end: "#b91c1c" },
@@ -707,21 +759,29 @@ export default function AdminPage() {
   const [resetPwForm, setResetPwForm] = useState({ newPassword: "", confirm: "" });
   const [playerRolesDraft, setPlayerRolesDraft] = useState<string[]>(["player"]);
 
-  
+  // ── Team / Staff state ──────────────────────────────────────────────
   const [staffList, setStaffList] = useState<AdminUser[]>([]);
   const [staffLoading, setStaffLoading] = useState(false);
   const [showAddStaff, setShowAddStaff] = useState(false);
   const [staffForm, setStaffForm] = useState({ username: "", password: "", role: "staff" });
+  const [staffPermissionsDraft, setStaffPermissionsDraft] = useState<string[]>([]);
   const [staffError, setStaffError] = useState("");
   const [staffSuccess, setStaffSuccess] = useState("");
   const [editingStaff, setEditingStaff] = useState<AdminUser | null>(null);
   const [staffEditRole, setStaffEditRole] = useState("");
   const [staffEditUsername, setStaffEditUsername] = useState("");
   const [staffEditAvatarUrl, setStaffEditAvatarUrl] = useState("");
+  const [staffEditPassword, setStaffEditPassword] = useState("");
+  const [staffEditPermissions, setStaffEditPermissions] = useState<string[]>([]);
   const [deleteStaffConfirm, setDeleteStaffConfirm] = useState<number | null>(null);
   const [roleColors, setRoleColors] = useState<Record<string, { start: string; end: string }>>({});
   const [roleColorsDraft, setRoleColorsDraft] = useState<Record<string, { start: string; end: string }>>({});
   const [roleColorsSaving, setRoleColorsSaving] = useState(false);
+  const [newRoleName, setNewRoleName] = useState("");
+  const [newRoleStart, setNewRoleStart] = useState("#38bdf8");
+  const [newRoleEnd, setNewRoleEnd] = useState("#14b8a6");
+  const [newRoleError, setNewRoleError] = useState("");
+  const [deleteRoleConfirm, setDeleteRoleConfirm] = useState<string | null>(null);
 
   
   const [pwForm, setPwForm] = useState({ current: "", newPw: "", confirm: "" });
@@ -881,7 +941,51 @@ export default function AdminPage() {
   const [colorSaving, setColorSaving] = useState(false);
   const [colorSuccess, setColorSuccess] = useState("");
 
-  const isOwner = admin?.role === "Apex" || admin?.role === "owner" || admin?.role === "co-owner";
+  const isExecutive = Boolean(admin?.role && ["apex", "administrator", "admin", "owner", "co-owner"].includes(admin.role.toLowerCase().trim()));
+  
+  const adminPerms: string[] = (() => {
+    if (!admin) return [];
+    if (Array.isArray(admin.permissions)) return admin.permissions;
+    if (typeof admin.permissions === "string") {
+      try {
+        const parsed = JSON.parse(admin.permissions);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {}
+    }
+    return [];
+  })();
+
+  const hasPermission = (permKey: string) => {
+    if (isExecutive) return true;
+    if (adminPerms.includes("*")) return true;
+    return adminPerms.includes(permKey);
+  };
+
+  const hasTabAccess = (tabId: TabId) => {
+    if (isExecutive) return true;
+    if (tabId === "dashboard") return true;
+    const required = TAB_PERMISSIONS[tabId];
+    if (!required) return true;
+    return hasPermission(required);
+  };
+
+  const isOwner = isExecutive || hasPermission("manage_staff");
+
+  const customRoleNames = Object.keys(roleColorsDraft);
+  const activeAllRoles = Array.from(
+    new Set([
+      ...DEFAULT_ROLES,
+      ...Object.keys(roleColors),
+      ...customRoleNames,
+    ])
+  );
+  const activeStaffRoles = Array.from(
+    new Set([
+      ...STAFF_DEFAULT_ROLES,
+      ...customRoleNames,
+    ])
+  );
+
   const { serverName } = useServerSettings();
 
   
@@ -1064,12 +1168,12 @@ export default function AdminPage() {
     fetchGamemodes();
   };
 
-  
+  // ── Initial load & tab-switch triggers ──────────────────────────────
   useEffect(() => {
     if (!token) return;
     fetch(`${BASE}/api/admin/me`, { headers: { Authorization: `Bearer ${token}` } })
       .then(r => r.ok ? r.json() : Promise.reject())
-      .then(d => setAdmin({ id: d.id, username: d.username, role: d.role, createdAt: d.createdAt ?? "" }))
+      .then(d => setAdmin({ id: d.id, username: d.username, role: d.role, permissions: d.permissions, roleStartColor: d.roleStartColor, roleEndColor: d.roleEndColor, avatarUrl: d.avatarUrl, createdAt: d.createdAt ?? "" }))
       .catch(() => { localStorage.removeItem("admin_token"); setToken(null); });
   }, [token]);
 
@@ -1079,23 +1183,23 @@ export default function AdminPage() {
     if (activeTab === "orders") fetchOrders();
     if (activeTab === "players") fetchPlayers();
     if (activeTab === "public-chat") fetchChatMessages();
-    if (activeTab === "store" && isOwner) fetchStoreItems();
-    if (activeTab === "gamemodes" && isOwner) fetchGamemodes();
-    if (activeTab === "vote-sites" && isOwner) fetchVoteSites();
-    if (activeTab === "faq" && isOwner) fetchFaqItems();
-    if (activeTab === "coupons" && isOwner) fetchCoupons();
-    if (activeTab === "staff" && isOwner) fetchStaff();
-    if (activeTab === "staff-apps" && isOwner) { fetchStaffApps(); fetchStaffAppsStatus(); fetchFormConfig("staff"); }
-    if (activeTab === "builder-apps" && isOwner) { fetchBuilderApps(); fetchBuilderAppsStatus(); fetchFormConfig("builder"); }
-    if (activeTab === "developer-apps" && isOwner) { fetchDeveloperApps(); fetchDeveloperAppsStatus(); fetchFormConfig("developer"); }
-    if (activeTab === "ban-appeals" && isOwner) { fetchBanAppeals(); fetchBanAppealsStatus(); fetchFormConfig("ban"); }
-    if (activeTab === "rules" && isOwner) fetchRules();
-    if (activeTab === "partners" && isOwner) fetchPartners();
-    if (activeTab === "partner-apps" && isOwner) { fetchPartnerApps(); fetchPartnerAppsStatus(); fetchFormConfig("partner"); }
-    if (activeTab === "settings") loadSiteSettings();
-  }, [activeTab, token]);
+    if (activeTab === "store" && hasTabAccess("store")) fetchStoreItems();
+    if (activeTab === "gamemodes" && hasTabAccess("gamemodes")) fetchGamemodes();
+    if (activeTab === "vote-sites" && hasTabAccess("vote-sites")) fetchVoteSites();
+    if (activeTab === "faq" && hasTabAccess("faq")) fetchFaqItems();
+    if (activeTab === "coupons" && hasTabAccess("coupons")) fetchCoupons();
+    if (activeTab === "staff" && hasTabAccess("staff")) fetchStaff();
+    if (activeTab === "staff-apps" && hasTabAccess("staff-apps")) { fetchStaffApps(); fetchStaffAppsStatus(); fetchFormConfig("staff"); }
+    if (activeTab === "builder-apps" && hasTabAccess("builder-apps")) { fetchBuilderApps(); fetchBuilderAppsStatus(); fetchFormConfig("builder"); }
+    if (activeTab === "developer-apps" && hasTabAccess("developer-apps")) { fetchDeveloperApps(); fetchDeveloperAppsStatus(); fetchFormConfig("developer"); }
+    if (activeTab === "ban-appeals" && hasTabAccess("ban-appeals")) { fetchBanAppeals(); fetchBanAppealsStatus(); fetchFormConfig("ban"); }
+    if (activeTab === "rules" && hasTabAccess("rules")) fetchRules();
+    if (activeTab === "partners" && hasTabAccess("partners")) fetchPartners();
+    if (activeTab === "partner-apps" && hasTabAccess("partner-apps")) { fetchPartnerApps(); fetchPartnerAppsStatus(); fetchFormConfig("partner"); }
+    if (activeTab === "settings") { loadSiteSettings(); fetchStaff(); }
+  }, [activeTab, token, admin]);
 
-  
+  // ── Auth ─────────────────────────────────────────────────────────────
   const login = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginLoading(true);
@@ -1109,7 +1213,7 @@ export default function AdminPage() {
       if (!r.ok) { setLoginError(d.error || "Login failed"); return; }
       localStorage.setItem("admin_token", d.token);
       setToken(d.token);
-      setAdmin({ id: d.id ?? 0, username: d.username, role: d.role, createdAt: "" });
+      setAdmin({ id: d.id ?? 0, username: d.username, role: d.role, permissions: d.permissions, roleStartColor: d.roleStartColor, roleEndColor: d.roleEndColor, avatarUrl: d.avatarUrl, createdAt: "" });
     } catch { setLoginError("Network error"); }
     finally { setLoginLoading(false); }
   };
@@ -1251,34 +1355,57 @@ export default function AdminPage() {
     setPlayerAction(null);
   };
 
-  
+  // ── Staff management functions ──────────────────────────────────────
   const addStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     setStaffError(""); setStaffSuccess("");
     try {
+      const permsPayload = ["apex", "administrator"].includes(staffForm.role.toLowerCase())
+        ? ["*"]
+        : staffPermissionsDraft;
       const r = await fetch(`${BASE}/api/admin/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify(staffForm),
+        body: JSON.stringify({ ...staffForm, permissions: permsPayload }),
       });
       const d = await r.json();
       if (!r.ok) { setStaffError(d.error || "Failed"); return; }
       setStaffSuccess(`Account "${staffForm.username}" created!`);
       setStaffForm({ username: "", password: "", role: "staff" });
+      setStaffPermissionsDraft([]);
+      setShowAddStaff(false);
       fetchStaff();
     } catch { setStaffError("Network error"); }
   };
 
-  const updateStaff = async (id: number, role: string, username: string, avatarUrl: string) => {
-    const r = await fetch(`${BASE}/api/admin/users/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ role, username: username.trim() || undefined, avatarUrl: avatarUrl.trim() || null }),
-    });
-    if (r.ok) {
-      const updated = await r.json();
-      setStaffList(prev => prev.map(s => s.id === id ? { ...s, role: updated.role, username: updated.username, avatarUrl: updated.avatarUrl } : s));
-      setEditingStaff(null);
+  const updateStaff = async (id: number, role: string, username: string, avatarUrl: string, perms?: string[], newPassword?: string) => {
+    try {
+      const bodyPayload: Record<string, any> = {
+        role,
+        username: username.trim() || undefined,
+        avatarUrl: avatarUrl.trim() || null,
+      };
+      if (perms) {
+        bodyPayload.permissions = ["apex", "administrator"].includes(role.toLowerCase())
+          ? ["*"]
+          : perms;
+      }
+      if (newPassword && newPassword.trim()) {
+        bodyPayload.password = newPassword.trim();
+      }
+      const r = await fetch(`${BASE}/api/admin/users/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(bodyPayload),
+      });
+      if (r.ok) {
+        const updated = await r.json();
+        setStaffList(prev => prev.map(s => s.id === id ? { ...s, role: updated.role, username: updated.username, avatarUrl: updated.avatarUrl, permissions: updated.permissions } : s));
+        setEditingStaff(null);
+        setStaffEditPassword("");
+      }
+    } catch (e) {
+      console.error(e);
     }
   };
 
@@ -1289,18 +1416,49 @@ export default function AdminPage() {
 
   const saveRoleColors = async () => {
     setRoleColorsSaving(true);
+    setColorSuccess("");
     try {
       const r = await fetch(`${BASE}/api/admin/role-colors`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify(roleColorsDraft),
       });
-      if (r.ok) { setRoleColors(roleColorsDraft); }
+      if (r.ok) {
+        setRoleColors(roleColorsDraft);
+        setColorSuccess("Role colors saved and applied everywhere!");
+      }
     } finally { setRoleColorsSaving(false); }
   };
 
+  const createCustomRole = (e: React.FormEvent) => {
+    e.preventDefault();
+    setNewRoleError("");
+    const trimmed = newRoleName.trim();
+    if (!trimmed) {
+      setNewRoleError("Please enter a role name");
+      return;
+    }
+    setRoleColorsDraft(prev => ({
+      ...prev,
+      [trimmed]: { start: newRoleStart, end: newRoleEnd },
+    }));
+    setNewRoleName("");
+    setNewRoleStart("#38bdf8");
+    setNewRoleEnd("#14b8a6");
+  };
+
+  const deleteCustomRole = (roleNameToDelete: string) => {
+    setRoleColorsDraft(prev => {
+      const next = { ...prev };
+      delete next[roleNameToDelete];
+      delete next[roleNameToDelete.toLowerCase()];
+      return next;
+    });
+    setDeleteRoleConfirm(null);
+  };
+
   const roleGradientFor = (role: string, start?: string | null, end?: string | null) => {
-    const rc = roleColors[role] ?? roleColors[role.toLowerCase()];
+    const rc = roleColors[role] ?? roleColors[role.toLowerCase()] ?? roleColorsDraft[role] ?? roleColorsDraft[role.toLowerCase()];
     if (rc?.start && rc?.end) return { start: rc.start, end: rc.end };
     return gradientFor(role, start, end);
   };
@@ -2504,7 +2662,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           <div className="flex items-center gap-1.5 flex-wrap p-2.5 rounded-xl border border-white/10 bg-white/[0.03] min-h-[40px]">
                             <span className="text-[11px] text-muted-foreground font-heading uppercase tracking-wider mr-1">Active Roles:</span>
                             {playerRolesDraft.map((r) => {
-                              const g = ROLE_GRADIENTS[r] || { start: "#64748b", end: "#334155" };
+                              const g = roleGradientFor(r);
                               return (
                                 <span
                                   key={r}
@@ -2533,27 +2691,18 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
 
                           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
                             {([
-                              { r: "apex", label: "Apex", cls: "border-amber-400/50 text-amber-300", desc: "Top Apex Rank" },
-                              { r: "sovereign", label: "Sovereign", cls: "border-rose-400/50 text-rose-300", desc: "Imperial Sovereign" },
-                              { r: "divine", label: "Divine", cls: "border-yellow-400/50 text-yellow-300", desc: "Sacred Divine" },
-                              { r: "reaper", label: "Reaper", cls: "border-purple-500/50 text-purple-300", desc: "Nether Reaper" },
-                              { r: "titan", label: "Titan", cls: "border-orange-500/50 text-orange-400", desc: "Molten Titan" },
-                              { r: "knight", label: "Knight", cls: "border-blue-400/50 text-blue-300", desc: "Royal Knight" },
-                              { r: "rogue", label: "Rogue", cls: "border-emerald-400/50 text-emerald-300", desc: "Emerald Rogue" },
-                              { r: "admin", label: "Admin", cls: "border-purple-500/40 text-purple-400", desc: "Administrator" },
-                              { r: "supervisor", label: "Supervisor", cls: "border-blue-500/40 text-blue-400", desc: "Staff Supervisor" },
-                              { r: "associate", label: "Associate", cls: "border-cyan-400/40 text-cyan-300", desc: "Staff Associate" },
-                              { r: "apprentice", label: "Apprentice", cls: "border-teal-400/40 text-teal-300", desc: "Staff Apprentice" },
-                              { r: "tier test coordinator", label: "Tier Test Coordinator", cls: "border-amber-400/50 text-amber-300", desc: "Coordinates Tier Testing" },
-                              { r: "coordinator tier tests", label: "Coordinator Tier Tests", cls: "border-orange-400/50 text-orange-300", desc: "Tier Tests Coordinator" },
-                              { r: "coordinator", label: "Coordinator", cls: "border-orange-400/50 text-orange-300", desc: "Staff Coordinator" },
-                              { r: "owner", label: "Owner", cls: "border-amber-500/40 text-amber-400", desc: "Server Owner" },
-                              { r: "developer+", label: "Developer+", cls: "border-fuchsia-500/50 text-fuchsia-300", desc: "Senior Dev Lead" },
-                              { r: "developer", label: "Developer", cls: "border-pink-500/40 text-pink-400", desc: "Dev Team" },
-                              { r: "builder", label: "Builder", cls: "border-green-500/40 text-green-400", desc: "Build Team" },
-                              { r: "staff", label: "Staff", cls: "border-cyan-500/40 text-cyan-400", desc: "General Staff" },
-                              { r: "player", label: "Player", cls: "border-white/20 text-muted-foreground", desc: "Standard Player" },
-                            ] as const).map(({ r, label, cls, desc }) => {
+                              ...activeAllRoles.map(roleName => {
+                                const rKey = roleName.toLowerCase();
+                                const g = roleGradientFor(roleName);
+                                return {
+                                  r: rKey,
+                                  label: roleName,
+                                  gradient: g,
+                                  desc: `${roleName} Role`,
+                                };
+                              }),
+                              { r: "player", label: "Player", gradient: { start: "#64748b", end: "#334155" }, desc: "Standard Player" },
+                            ]).map(({ r, label, gradient, desc }) => {
                               const selected = playerRolesDraft.includes(r);
                               const toggleThisRole = () => {
                                 if (r === "player") {
@@ -2563,22 +2712,34 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                                 setPlayerRolesDraft(prev => {
                                   const withoutPlayer = prev.filter(x => x !== "player");
                                   if (withoutPlayer.includes(r)) {
-                                    const filtered = withoutPlayer.filter(x => x !== r);
-                                    return filtered.length > 0 ? filtered : ["player"];
+                                    const next = withoutPlayer.filter(x => x !== r);
+                                    return next.length > 0 ? next : ["player"];
                                   } else {
                                     return [...withoutPlayer, r];
                                   }
                                 });
                               };
-
                               return (
-                                <button key={r} type="button" onClick={toggleThisRole}
-                                  className={`flex flex-col items-start px-3 py-2.5 rounded-xl border-2 transition-all text-left relative ${selected ? `${cls} bg-white/10 ring-1 ring-white/20 shadow-md` : "border-transparent bg-white/3 hover:bg-white/5"}`}>
-                                  <div className="flex items-center justify-between w-full">
-                                    <span className={`font-heading font-bold text-xs uppercase ${selected ? cls.split(" ")[1] : "text-white"}`}>{label}</span>
-                                    {selected && <Check className="w-3.5 h-3.5 text-primary" />}
+                                <button
+                                  type="button"
+                                  key={r}
+                                  onClick={toggleThisRole}
+                                  className={`p-2.5 rounded-xl border text-left transition-all ${
+                                    selected
+                                      ? "border-primary bg-primary/10 shadow-[0_0_12px_rgba(168,85,247,0.25)]"
+                                      : "border-white/10 hover:border-white/20 bg-background/50"
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-1 mb-1">
+                                    <span
+                                      className="inline-block px-2 py-0.5 rounded-full text-[10px] font-heading font-black text-white uppercase tracking-wider"
+                                      style={{ background: `linear-gradient(135deg, ${gradient.start}, ${gradient.end})` }}
+                                    >
+                                      {label}
+                                    </span>
+                                    {selected && <Check className="w-3.5 h-3.5 text-primary shrink-0" />}
                                   </div>
-                                  <span className="text-[10px] text-muted-foreground font-sans line-clamp-1">{desc}</span>
+                                  <div className="text-[10px] text-muted-foreground font-sans line-clamp-1">{desc}</div>
                                 </button>
                               );
                             })}
@@ -2731,7 +2892,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {activeTab === "faq" && isOwner && (
+          {activeTab === "faq" && (isOwner || hasPermission("manage_content")) && (
             <div>
               <div className="flex items-center justify-between mb-6">
                 <div>
@@ -2837,7 +2998,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {}
-          {activeTab === "coupons" && isOwner && (
+          {activeTab === "coupons" && (isOwner || hasPermission("manage_store")) && (
             <div>
               <div className="flex items-center justify-between mb-6">
                 <div>
@@ -2964,14 +3125,13 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
               </AnimatePresence>
             </div>
           )}
-
-          {}
-          {activeTab === "staff" && isOwner && (
+          {/* ── Team Management (Staff) ───────────────────────── */}
+          {activeTab === "staff" && (isOwner || hasPermission("manage_staff")) && (
             <div>
-              <div className="flex items-center justify-between mb-6">
+              <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
                 <div>
                   <h1 className="font-display font-black text-white text-2xl uppercase">Team Management</h1>
-                  <p className="text-muted-foreground text-sm font-sans">{staffList.length} team members</p>
+                  <p className="text-muted-foreground text-sm font-sans">{staffList.length} staff accounts · Granular permissions enabled</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <button onClick={() => setShowAddStaff(v => !v)}
@@ -2986,26 +3146,76 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
                     className="mb-6 bg-card border border-primary/20 rounded-2xl overflow-hidden">
                     <div className="h-0.5 bg-gradient-to-r from-primary to-accent" />
-                    <form onSubmit={addStaff} className="p-5">
-                      <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4">Create Team Account</h3>
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                        <input type="text" placeholder="Username" required value={staffForm.username}
-                          onChange={e => setStaffForm(f => ({ ...f, username: e.target.value }))}
-                          className="bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
-                        <input type="password" placeholder="Password" required value={staffForm.password}
-                          onChange={e => setStaffForm(f => ({ ...f, password: e.target.value }))}
-                          className="bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
-                        <select value={staffForm.role} onChange={e => setStaffForm(f => ({ ...f, role: e.target.value }))}
-                          className="bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
-                          {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
-                        </select>
-                        <button type="submit" className="px-4 py-2.5 rounded-xl bg-primary text-white font-heading font-bold uppercase text-sm hover:bg-primary/90 transition-colors">
-                          Create
+                    <form onSubmit={addStaff} className="p-5 space-y-4">
+                      <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-2">Create Staff Account</h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1">Username</label>
+                          <input type="text" placeholder="StaffUsername" required value={staffForm.username}
+                            onChange={e => setStaffForm(f => ({ ...f, username: e.target.value }))}
+                            className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                        </div>
+                        <div>
+                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1">Password</label>
+                          <input type="password" placeholder="••••••••" required value={staffForm.password}
+                            onChange={e => setStaffForm(f => ({ ...f, password: e.target.value }))}
+                            className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                        </div>
+                        <div>
+                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1">Role</label>
+                          <select value={staffForm.role} onChange={e => setStaffForm(f => ({ ...f, role: e.target.value }))}
+                            className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                            {activeStaffRoles.map(r => <option key={r} value={r}>{r}</option>)}
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Granular Permissions Checkbox Matrix */}
+                      <div className="pt-2 border-t border-border/30">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-xs font-heading uppercase tracking-wider text-white font-bold">Assign Custom Permissions</span>
+                          <div className="flex gap-2">
+                            <button type="button" onClick={() => setStaffPermissionsDraft(PERMISSION_DEFINITIONS.map(p => p.key))} className="text-[11px] font-heading uppercase text-primary hover:underline">Select All</button>
+                            <span className="text-muted-foreground text-xs">·</span>
+                            <button type="button" onClick={() => setStaffPermissionsDraft([])} className="text-[11px] font-heading uppercase text-muted-foreground hover:text-white">Clear All</button>
+                          </div>
+                        </div>
+
+                        {["apex", "administrator"].includes(staffForm.role.toLowerCase()) ? (
+                          <div className="p-3 rounded-xl bg-primary/10 border border-primary/20 text-xs font-sans text-primary flex items-center gap-2">
+                            <Crown className="w-4 h-4 shrink-0" />
+                            <span>This executive role automatically receives full access (<strong>*</strong>) to all Admin Panel sections.</span>
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {PERMISSION_DEFINITIONS.map(p => {
+                              const checked = staffPermissionsDraft.includes(p.key);
+                              return (
+                                <label key={p.key} className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ${checked ? "border-primary/50 bg-primary/10" : "border-border/40 bg-background/50 hover:bg-background"}`}>
+                                  <input type="checkbox" checked={checked} onChange={e => {
+                                    if (e.target.checked) setStaffPermissionsDraft(prev => [...prev, p.key]);
+                                    else setStaffPermissionsDraft(prev => prev.filter(k => k !== p.key));
+                                  }} className="mt-0.5 rounded border-border/60 text-primary focus:ring-primary" />
+                                  <div>
+                                    <div className="text-xs font-heading font-bold text-white">{p.label}</div>
+                                    <div className="text-[10px] text-muted-foreground font-sans leading-snug">{p.desc}</div>
+                                  </div>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      {staffError && <p className="text-red-400 text-sm font-sans">{staffError}</p>}
+                      {staffSuccess && <p className="text-green-400 text-sm font-sans">✓ {staffSuccess}</p>}
+
+                      <div className="flex justify-end gap-2 pt-2">
+                        <button type="button" onClick={() => setShowAddStaff(false)} className="px-4 py-2 rounded-xl border border-border/50 text-muted-foreground hover:text-white text-xs font-heading uppercase">Cancel</button>
+                        <button type="submit" className="px-5 py-2 rounded-xl bg-primary text-white font-heading font-bold uppercase text-xs hover:bg-primary/90 transition-colors">
+                          Create Account
                         </button>
                       </div>
-                      <p className="mt-3 text-xs font-sans text-muted-foreground">Badge colors are locked to the role — change them in <button type="button" onClick={() => setActiveTab("settings")} className="text-primary underline hover:text-white">Settings → Role Badge Colors</button>.</p>
-                      {staffError && <p className="text-red-400 text-sm font-sans mt-3">{staffError}</p>}
-                      {staffSuccess && <p className="text-green-400 text-sm font-sans mt-3">✓ {staffSuccess}</p>}
                     </form>
                   </motion.div>
                 )}
@@ -3015,83 +3225,85 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 text-primary animate-spin" /></div>
               ) : (
                 <div className="bg-card border border-border/40 rounded-2xl overflow-hidden">
-                  <div className="grid grid-cols-[1fr_auto_auto] gap-4 px-5 py-3 border-b border-border/30 text-xs font-heading uppercase tracking-wider text-muted-foreground">
-                    <span>Member</span><span>Role</span><span>Actions</span>
+                  <div className="grid grid-cols-[1fr_auto_1fr_auto] gap-4 px-5 py-3 border-b border-border/30 text-xs font-heading uppercase tracking-wider text-muted-foreground">
+                    <span>Member</span><span>Role</span><span>Permissions</span><span>Actions</span>
                   </div>
-                  {staffList.map((s, i) => (
-                    <motion.div key={s.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: i * 0.04 }}
-                      className="grid grid-cols-[1fr_auto_auto] gap-4 px-5 py-4 items-center border-b border-border/20 last:border-0 hover:bg-white/3 transition-colors">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-lg overflow-hidden border border-border/50 shrink-0 bg-background">
-                          <img
-                            src={s.avatarUrl || `https://mc-heads.net/avatar/${encodeURIComponent(s.username)}/36`}
-                            alt={s.username}
-                            className="w-full h-full object-cover"
-                            onError={e => { (e.target as HTMLImageElement).src = `${BASE}images/nexcore-logo.webp`; }}
-                          />
+                  {staffList.map((s, i) => {
+                    const rawPerms: string[] = Array.isArray(s.permissions)
+                      ? s.permissions
+                      : typeof s.permissions === "string"
+                      ? JSON.parse(s.permissions || "[]")
+                      : [];
+                    const isExec = ["apex", "administrator", "admin", "owner", "co-owner"].includes(s.role.toLowerCase().trim());
+                    return (
+                      <motion.div key={s.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: i * 0.04 }}
+                        className="grid grid-cols-[1fr_auto_1fr_auto] gap-4 px-5 py-4 items-center border-b border-border/20 last:border-0 hover:bg-white/3 transition-colors">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded-lg overflow-hidden border border-border/50 shrink-0 bg-background">
+                            <img
+                              src={s.avatarUrl || `https://mc-heads.net/avatar/${encodeURIComponent(s.username)}/36`}
+                              alt={s.username}
+                              className="w-full h-full object-cover"
+                              onError={e => { (e.target as HTMLImageElement).src = `${BASE}images/nexcore-logo.webp`; }}
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-heading font-bold text-white truncate">{s.username}</div>
+                            <div className="text-[11px] text-muted-foreground font-sans">{new Date(s.createdAt).toLocaleDateString()}</div>
+                          </div>
                         </div>
                         <div>
-                          <div className="font-heading font-bold text-white">{s.username}</div>
-                          <div className="text-xs text-muted-foreground font-sans">{new Date(s.createdAt).toLocaleDateString()}</div>
-                        </div>
-                      </div>
-                      <div>
-                        {editingStaff?.id === s.id ? (
-                          <div className="flex flex-col gap-2">
-                            <input
-                              value={staffEditUsername}
-                              onChange={e => setStaffEditUsername(e.target.value)}
-                              placeholder="Username"
-                              className="bg-background border border-border/50 rounded-lg px-3 py-1.5 text-white text-xs font-sans focus:outline-none focus:border-primary/60 w-48"
-                            />
-                            <div className="flex items-center gap-2">
-                              <input
-                                value={staffEditAvatarUrl}
-                                onChange={e => setStaffEditAvatarUrl(e.target.value)}
-                                placeholder="Photo URL (https://...)"
-                                className="bg-background border border-border/50 rounded-lg px-3 py-1.5 text-white text-xs font-sans focus:outline-none focus:border-primary/60 flex-1"
-                              />
-                              {staffEditAvatarUrl && (
-                                <img src={staffEditAvatarUrl} alt="preview" className="w-8 h-8 rounded-lg object-cover border border-border/50 shrink-0"
-                                  onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
-                              )}
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <select value={staffEditRole} onChange={e => setStaffEditRole(e.target.value)}
-                                className="bg-background border border-border/50 rounded-lg px-3 py-1.5 text-white text-xs font-sans focus:outline-none flex-1">
-                                {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
-                              </select>
-                              <button onClick={() => updateStaff(s.id, staffEditRole, staffEditUsername, staffEditAvatarUrl)} className="p-1.5 rounded-lg text-green-400 hover:bg-green-400/10"><Check className="w-4 h-4" /></button>
-                              <button onClick={() => setEditingStaff(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5"><X className="w-4 h-4" /></button>
-                            </div>
-                          </div>
-                        ) : (
                           <GradientBadge role={s.role} start={roleGradientFor(s.role, s.roleStartColor, s.roleEndColor).start} end={roleGradientFor(s.role, s.roleStartColor, s.roleEndColor).end} />
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <button onClick={() => { setEditingStaff(s); setStaffEditRole(s.role); setStaffEditUsername(s.username); setStaffEditAvatarUrl(s.avatarUrl ?? ""); }}
-                          className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors">
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-                        {s.id !== admin?.id && (
-                          <>
-                            {deleteStaffConfirm === s.id ? (
-                              <div className="flex gap-1">
-                                <button onClick={() => deleteStaff(s.id)} className="p-1.5 rounded-lg text-red-400 hover:bg-red-400/10 text-xs font-heading font-bold uppercase px-2">Confirm</button>
-                                <button onClick={() => setDeleteStaffConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5"><X className="w-4 h-4" /></button>
-                              </div>
-                            ) : (
-                              <button onClick={() => setDeleteStaffConfirm(s.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-400/10 transition-colors">
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            )}
-                          </>
-                        )}
-                        {s.id === admin?.id && <span className="text-xs text-muted-foreground font-sans italic ml-1">You</span>}
-                      </div>
-                    </motion.div>
-                  ))}
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {isExec || rawPerms.includes("*") ? (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-heading font-bold uppercase tracking-wider bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                              Full Access (*)
+                            </span>
+                          ) : rawPerms.length === 0 ? (
+                            <span className="text-[10px] text-muted-foreground italic">Standard</span>
+                          ) : (
+                            rawPerms.map(pk => {
+                              const def = PERMISSION_DEFINITIONS.find(d => d.key === pk);
+                              return (
+                                <span key={pk} className="px-2 py-0.5 rounded-full text-[10px] font-heading font-bold uppercase tracking-wider bg-primary/10 border border-primary/25 text-primary">
+                                  {def?.label.replace("Manage ", "") || pk}
+                                </span>
+                              );
+                            })
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 justify-end">
+                          <button onClick={() => {
+                            setEditingStaff(s);
+                            setStaffEditRole(s.role);
+                            setStaffEditUsername(s.username);
+                            setStaffEditAvatarUrl(s.avatarUrl ?? "");
+                            setStaffEditPassword("");
+                            setStaffEditPermissions(isExec ? ["*"] : rawPerms);
+                          }}
+                            className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors" title="Edit Staff Member">
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          {s.id !== admin?.id && (
+                            <>
+                              {deleteStaffConfirm === s.id ? (
+                                <div className="flex gap-1">
+                                  <button onClick={() => deleteStaff(s.id)} className="p-1.5 rounded-lg text-red-400 hover:bg-red-400/10 text-xs font-heading font-bold uppercase px-2">Confirm</button>
+                                  <button onClick={() => setDeleteStaffConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5"><X className="w-4 h-4" /></button>
+                                </div>
+                              ) : (
+                                <button onClick={() => setDeleteStaffConfirm(s.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-400/10 transition-colors" title="Delete Staff Member">
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
+                            </>
+                          )}
+                          {s.id === admin?.id && <span className="text-xs text-muted-foreground font-sans italic ml-1">You</span>}
+                        </div>
+                      </motion.div>
+                    );
+                  })}
                   {staffList.length === 0 && (
                     <div className="px-5 py-10 text-center text-muted-foreground text-sm">No staff loaded. Click Refresh.</div>
                   )}
@@ -3104,19 +3316,240 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   <RefreshCw className={`w-4 h-4 ${staffLoading ? "animate-spin" : ""}`} /> Refresh
                 </button>
               </div>
+
+              {/* Edit Staff Modal */}
+              <AnimatePresence>
+                {editingStaff && (
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto"
+                    onClick={e => e.target === e.currentTarget && setEditingStaff(null)}>
+                    <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
+                      className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
+                      <div className="h-1 bg-gradient-to-r from-primary to-accent" />
+                      <div className="p-6 space-y-4">
+                        <div className="flex items-center justify-between">
+                          <h2 className="text-lg font-display font-bold text-white uppercase">Edit Staff Member</h2>
+                          <button onClick={() => setEditingStaff(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1">Username</label>
+                            <input value={staffEditUsername} onChange={e => setStaffEditUsername(e.target.value)}
+                              className="w-full bg-background border border-border/50 rounded-xl px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1">Role</label>
+                            <select value={staffEditRole} onChange={e => setStaffEditRole(e.target.value)}
+                              className="w-full bg-background border border-border/50 rounded-xl px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                              {activeStaffRoles.map(r => <option key={r} value={r}>{r}</option>)}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1">Photo URL (Optional)</label>
+                          <div className="flex gap-2">
+                            <input value={staffEditAvatarUrl} onChange={e => setStaffEditAvatarUrl(e.target.value)} placeholder="https://..."
+                              className="flex-1 bg-background border border-border/50 rounded-xl px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                            {staffEditAvatarUrl && (
+                              <img src={staffEditAvatarUrl} alt="preview" className="w-9 h-9 rounded-lg object-cover border border-border/50 shrink-0"
+                                onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                            )}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1">Reset Password (leave empty to keep current)</label>
+                          <input type="password" value={staffEditPassword} onChange={e => setStaffEditPassword(e.target.value)} placeholder="New Password"
+                            className="w-full bg-background border border-border/50 rounded-xl px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                        </div>
+
+                        {/* Permissions in Edit Modal */}
+                        <div className="pt-2 border-t border-border/30">
+                          <div className="flex items-center justify-between mb-2">
+                            <span className="text-xs font-heading uppercase tracking-wider text-white font-bold">Custom Permissions</span>
+                            <div className="flex gap-2">
+                              <button type="button" onClick={() => setStaffEditPermissions(PERMISSION_DEFINITIONS.map(p => p.key))} className="text-[11px] font-heading uppercase text-primary hover:underline">Select All</button>
+                              <span className="text-muted-foreground text-xs">·</span>
+                              <button type="button" onClick={() => setStaffEditPermissions([])} className="text-[11px] font-heading uppercase text-muted-foreground hover:text-white">Clear All</button>
+                            </div>
+                          </div>
+
+                          {["apex", "administrator"].includes(staffEditRole.toLowerCase()) ? (
+                            <div className="p-3 rounded-xl bg-primary/10 border border-primary/20 text-xs font-sans text-primary flex items-center gap-2">
+                              <Crown className="w-4 h-4 shrink-0" />
+                              <span>Executive role automatically has full permissions (*).</span>
+                            </div>
+                          ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+                              {PERMISSION_DEFINITIONS.map(p => {
+                                const checked = staffEditPermissions.includes(p.key);
+                                return (
+                                  <label key={p.key} className={`flex items-start gap-2 p-2 rounded-lg border cursor-pointer transition-all ${checked ? "border-primary/50 bg-primary/10" : "border-border/40 bg-background/50"}`}>
+                                    <input type="checkbox" checked={checked} onChange={e => {
+                                      if (e.target.checked) setStaffEditPermissions(prev => [...prev, p.key]);
+                                      else setStaffEditPermissions(prev => prev.filter(k => k !== p.key));
+                                    }} className="mt-0.5 rounded border-border/60 text-primary focus:ring-primary" />
+                                    <div>
+                                      <div className="text-xs font-heading font-bold text-white">{p.label}</div>
+                                      <div className="text-[10px] text-muted-foreground font-sans leading-tight">{p.desc}</div>
+                                    </div>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex gap-3 pt-2">
+                          <button type="button" onClick={() => setEditingStaff(null)} className="flex-1 py-2.5 rounded-xl border border-border/50 text-muted-foreground hover:text-white font-heading font-bold text-xs uppercase">Cancel</button>
+                          <button type="button" onClick={() => updateStaff(editingStaff.id, staffEditRole, staffEditUsername, staffEditAvatarUrl, staffEditPermissions, staffEditPassword)}
+                            className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-primary to-accent text-white font-heading font-bold text-xs uppercase shadow-md hover:scale-[1.02] transition-all">
+                            Save Changes
+                          </button>
+                        </div>
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           )}
 
-          {}
+          {/* ── Settings Tab ───────────────────────────────────── */}
           {activeTab === "settings" && (
             <div className="max-w-3xl">
               <div className="mb-6">
                 <h1 className="font-display font-black text-white text-2xl uppercase">Settings</h1>
-                <p className="text-muted-foreground text-sm font-sans">Manage your account</p>
+                <p className="text-muted-foreground text-sm font-sans">Manage server settings, customize roles, and profile</p>
               </div>
 
-              {}
-              {isOwner && (
+              {/* Roles & Badges Manager */}
+              {(isOwner || hasPermission("manage_roles") || hasPermission("manage_staff")) && (
+                <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
+                  <div className="flex items-center justify-between mb-2">
+                    <div>
+                      <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider flex items-center gap-2">
+                        <Shield className="w-4 h-4 text-primary" /> Role Manager & Badge Colors
+                      </h3>
+                      <p className="text-muted-foreground text-xs font-sans">
+                        Create custom roles, edit role gradients, or paste Discord colors (hex like <span className="font-mono">#5865f2</span> or Discord decimal number).
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Create New Custom Role Form */}
+                  <form onSubmit={createCustomRole} className="my-4 p-4 rounded-xl bg-background/70 border border-primary/25 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-heading font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
+                        <Plus className="w-3.5 h-3.5" /> Create New Role
+                      </span>
+                      {newRoleName.trim() && (
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-heading font-bold uppercase text-white shadow-sm"
+                          style={{ background: `linear-gradient(135deg, ${newRoleStart}, ${newRoleEnd})` }}>
+                          {newRoleName}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="text-[10px] font-heading uppercase text-muted-foreground block mb-1">Role Name</label>
+                        <input
+                          type="text"
+                          required
+                          value={newRoleName}
+                          onChange={e => setNewRoleName(e.target.value)}
+                          placeholder="e.g. VIP, Trial Mod..."
+                          className="w-full bg-card border border-border/50 rounded-lg px-3 py-1.5 text-white font-sans text-xs focus:outline-none focus:border-primary/60"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-heading uppercase text-muted-foreground block mb-1">Start Color</label>
+                        <input
+                          type="color"
+                          value={newRoleStart}
+                          onChange={e => setNewRoleStart(e.target.value)}
+                          className="w-full h-8 bg-card border border-border/50 rounded-lg cursor-pointer px-1 py-0.5"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-heading uppercase text-muted-foreground block mb-1">End Color</label>
+                        <input
+                          type="color"
+                          value={newRoleEnd}
+                          onChange={e => setNewRoleEnd(e.target.value)}
+                          className="w-full h-8 bg-card border border-border/50 rounded-lg cursor-pointer px-1 py-0.5"
+                        />
+                      </div>
+                    </div>
+
+                    {newRoleError && <p className="text-red-400 text-xs font-sans">{newRoleError}</p>}
+
+                    <button type="submit" className="px-4 py-2 rounded-xl bg-primary text-white font-heading font-bold uppercase text-xs hover:bg-primary/90 transition-all shadow-md">
+                      + Add Role to List
+                    </button>
+                  </form>
+
+                  {/* Active Roles & Gradient Pickers */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+                    {activeAllRoles.map(role => {
+                      const c = roleColorsDraft[role] ?? roleColorsDraft[role.toLowerCase()] ?? ROLE_GRADIENTS[role] ?? ROLE_GRADIENTS[role.toLowerCase()] ?? DEFAULT_GRADIENT;
+                      const isCustom = !DEFAULT_ROLES.includes(role as any);
+                      return (
+                        <div key={role} className="bg-background/60 border border-border/40 rounded-xl p-4 relative">
+                          <div className="flex items-center justify-between gap-2 mb-2.5">
+                            <span className="px-2.5 py-1 rounded-full text-xs font-heading font-bold text-white uppercase tracking-wider"
+                              style={{ background: `linear-gradient(135deg, ${c.start}, ${c.end})` }}>
+                              {role}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[10px] font-mono text-muted-foreground/70">{c.start} → {c.end}</span>
+                              {isCustom && (
+                                <>
+                                  {deleteRoleConfirm === role ? (
+                                    <div className="flex gap-1 items-center">
+                                      <button type="button" onClick={() => deleteCustomRole(role)} className="p-1 rounded bg-red-500/20 text-red-400 text-[10px] font-heading font-bold uppercase px-1.5">Delete</button>
+                                      <button type="button" onClick={() => setDeleteRoleConfirm(null)} className="p-1 rounded text-muted-foreground hover:bg-white/5"><X className="w-3 h-3" /></button>
+                                    </div>
+                                  ) : (
+                                    <button type="button" onClick={() => setDeleteRoleConfirm(role)} className="p-1 rounded text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors" title="Delete custom role">
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </div>
+                          <GradientPicker
+                            start={c.start}
+                            end={c.end}
+                            onStart={v => setRoleColorsDraft(d => ({ ...d, [role]: { ...(d[role] ?? c), start: v } }))}
+                            onEnd={v => setRoleColorsDraft(d => ({ ...d, [role]: { ...(d[role] ?? c), end: v } }))}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 mt-5 pt-3 border-t border-border/30">
+                    {roleColorsSaving ? (
+                      <p className="text-xs font-sans text-muted-foreground flex items-center gap-2"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving everywhere...</p>
+                    ) : (
+                      <p className="text-xs font-sans text-muted-foreground">Saved roles appear automatically across public pages, chat badges, and player selectors.</p>
+                    )}
+                    <button onClick={saveRoleColors} disabled={roleColorsSaving}
+                      className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all disabled:opacity-60 shadow-lg">
+                      <Save className="w-4 h-4" /> Save Role Colors Everywhere
+                    </button>
+                  </div>
+                  {colorSuccess && <p className="text-green-400 text-sm font-sans mt-3">✓ {colorSuccess}</p>}
+                </div>
+              )}
+
+              {/* Website Color Theme */}
+              {(isOwner || hasPermission("manage_content")) && (
                 <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
                   <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-1 flex items-center gap-2">
                     <Palette className="w-4 h-4 text-primary" /> Website Color Theme
@@ -3148,54 +3581,8 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 </div>
               )}
 
-              {}
-              {isOwner && (
-                <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
-                  <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-1 flex items-center gap-2">
-                    <Shield className="w-4 h-4 text-primary" /> Role Badge Colors
-                  </h3>
-                  <p className="text-muted-foreground text-xs font-sans mb-4">
-                    Set each role's badge colors once — every member with that role shows these colors, everywhere.
-                    Paste a Discord color code (hex like <span className="font-mono">#5865f2</span> or the number Discord shows) and it just works.
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {ROLES.map(role => {
-                      const c = roleColorsDraft[role] ?? roleColorsDraft[role.toLowerCase()] ?? ROLE_GRADIENTS[role] ?? ROLE_GRADIENTS[role.toLowerCase()] ?? DEFAULT_GRADIENT;
-                      return (
-                        <div key={role} className="bg-background/60 border border-border/40 rounded-xl p-4">
-                          <div className="flex items-center justify-between gap-2 mb-2.5">
-                            <span className="px-2.5 py-1 rounded-full text-xs font-heading font-bold text-white"
-                              style={{ background: `linear-gradient(135deg, ${c.start}, ${c.end})` }}>
-                              {role}
-                            </span>
-                            <span className="text-[10px] font-mono text-muted-foreground/70">{c.start} → {c.end}</span>
-                          </div>
-                          <GradientPicker
-                            start={c.start}
-                            end={c.end}
-                            onStart={v => setRoleColorsDraft(d => ({ ...d, [role]: { ...(d[role] ?? c), start: v } }))}
-                            onEnd={v => setRoleColorsDraft(d => ({ ...d, [role]: { ...(d[role] ?? c), end: v } }))}
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <div className="flex items-center justify-between gap-3 mt-4">
-                    {roleColorsSaving ? (
-                      <p className="text-xs font-sans text-muted-foreground flex items-center gap-2"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving...</p>
-                    ) : (
-                      <p className="text-xs font-sans text-muted-foreground">Saved colors apply to all members with the role automatically.</p>
-                    )}
-                    <button onClick={saveRoleColors} disabled={roleColorsSaving}
-                      className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all disabled:opacity-60">
-                      <Save className="w-4 h-4" /> Save Role Colors
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Server Settings (owner only) */}
-              {isOwner && (
+              {/* Server Settings */}
+              {(isOwner || hasPermission("manage_staff")) && (
                 <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
                   <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-1 flex items-center gap-2">
                     <Settings className="w-4 h-4 text-primary" /> Server Settings
@@ -3472,7 +3859,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Store ─────────────────────────────────────── */}
-          {activeTab === "store" && isOwner && (
+          {activeTab === "store" && (isOwner || hasPermission("manage_store")) && (
             <div>
               <div className="flex items-center justify-between mb-6">
                 <div>
@@ -3561,7 +3948,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Gamemodes ──────────────────────────────────── */}
-          {activeTab === "gamemodes" && isOwner && (
+          {activeTab === "gamemodes" && (isOwner || hasPermission("manage_gamemodes")) && (
             <div>
               <div className="flex items-center justify-between mb-6">
                 <div>
@@ -3622,7 +4009,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Vote Sites ─────────────────────────────────── */}
-          {activeTab === "vote-sites" && isOwner && (
+          {activeTab === "vote-sites" && (isOwner || hasPermission("manage_content")) && (
             <div>
               <div className="flex items-center justify-between mb-6">
                 <div>
@@ -3677,7 +4064,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Staff Applications ──────────────────────── */}
-          {activeTab === "staff-apps" && isOwner && (
+          {activeTab === "staff-apps" && (isOwner || hasPermission("manage_staff")) && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
@@ -3747,7 +4134,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Builder Applications ───────────────────────────── */}
-          {activeTab === "builder-apps" && isOwner && (
+          {activeTab === "builder-apps" && (isOwner || hasPermission("manage_staff")) && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
@@ -3817,7 +4204,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Developer Applications ─────────────────────────── */}
-          {activeTab === "developer-apps" && isOwner && (
+          {activeTab === "developer-apps" && (isOwner || hasPermission("manage_staff")) && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
@@ -3887,7 +4274,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Ban Appeals ─────────────────────────────────── */}
-          {activeTab === "ban-appeals" && isOwner && (
+          {activeTab === "ban-appeals" && (isOwner || hasPermission("manage_appeals")) && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
@@ -3957,7 +4344,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Mute Appeals ─────────────────────────────────── */}
-          {activeTab === "mute-appeals" && isOwner && (
+          {activeTab === "mute-appeals" && (isOwner || hasPermission("manage_appeals")) && (
             <div className="space-y-6">
               <div>
                 <h1 className="font-display font-black text-white text-2xl uppercase">Mute Appeals</h1>
@@ -3972,7 +4359,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Reports ──────────────────────────────────────── */}
-          {activeTab === "reports" && isOwner && (
+          {activeTab === "reports" && (isOwner || hasPermission("manage_appeals") || hasPermission("manage_players")) && (
             <div className="space-y-6">
               <div>
                 <h1 className="font-display font-black text-white text-2xl uppercase">Player Reports</h1>
@@ -3987,7 +4374,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Suggestions ──────────────────────────────────── */}
-          {activeTab === "suggestions" && isOwner && (
+          {activeTab === "suggestions" && (isOwner || hasPermission("manage_content")) && (
             <div className="space-y-6">
               <div>
                 <h1 className="font-display font-black text-white text-2xl uppercase">Suggestions</h1>
@@ -4002,7 +4389,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Feedback ──────────────────────────────────────── */}
-          {activeTab === "feedback" && isOwner && (
+          {activeTab === "feedback" && (isOwner || hasPermission("manage_content")) && (
             <div className="space-y-6">
               <div>
                 <h1 className="font-display font-black text-white text-2xl uppercase">Feedback</h1>
@@ -4017,7 +4404,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Partners ─────────────────────────────────────── */}
-          {activeTab === "partners" && isOwner && (
+          {activeTab === "partners" && (isOwner || hasPermission("manage_content")) && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
@@ -4145,7 +4532,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Partner Apps ──────────────────────────────────── */}
-          {activeTab === "partner-apps" && isOwner && (
+          {activeTab === "partner-apps" && (isOwner || hasPermission("manage_content")) && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
@@ -4288,12 +4675,12 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Rules ───────────────────────────────────────── */}
-          {activeTab === "rules" && isOwner && (
+          {activeTab === "rules" && (isOwner || hasPermission("manage_rules")) && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
                   <h1 className="font-display font-black text-white text-2xl uppercase">Rules</h1>
-                  <p className="text-muted-foreground text-sm font-sans">Manage server rules shown on the Rules page</p>
+                  <p className="text-muted-foreground text-sm font-sans">Manage server rules with Markdown/Discord formatting and line breaks</p>
                 </div>
                 <button onClick={() => openRuleForm()}
                   className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all">
@@ -4313,11 +4700,13 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         <BookOpen className="w-3.5 h-3.5 text-primary" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-0.5">
+                        <div className="flex items-center gap-2 mb-1">
                           <span className="text-xs font-heading font-bold text-primary uppercase tracking-wider">{rule.category}</span>
                           {!rule.active && <span className="text-xs text-muted-foreground font-sans">(hidden)</span>}
                         </div>
-                        <p className="text-sm text-muted-foreground font-sans">{rule.rule}</p>
+                        <div className="mt-1">
+                          <FormattedRuleText text={rule.rule} />
+                        </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <button onClick={() => toggleRuleActive(rule)} className="p-1.5 rounded-lg text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors" title={rule.active ? "Hide" : "Show"}>
@@ -4342,7 +4731,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-        {activeTab === "tier-tests" && isOwner && token && (
+        {activeTab === "tier-tests" && (isOwner || hasPermission("manage_tier_tests")) && token && (
             <TierTestsSection token={token} />
           )}
 
@@ -4578,41 +4967,86 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
       <AnimatePresence>
         {ruleFormOpen && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto"
             onClick={e => e.target === e.currentTarget && setRuleFormOpen(false)}>
-            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
-              className="w-full max-w-md bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl">
+            <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
+              className="w-full max-w-xl bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
               <div className="h-1 bg-gradient-to-r from-primary to-accent" />
               <div className="p-6">
-                <div className="flex items-center justify-between mb-5">
-                  <h2 className="text-lg font-display font-bold text-white uppercase">{ruleEditingId ? "Edit Rule" : "Add Rule"}</h2>
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 className="text-lg font-display font-bold text-white uppercase">{ruleEditingId ? "Edit Rule" : "Add Rule"}</h2>
+                    <p className="text-xs text-muted-foreground font-sans">Supports Discord & Markdown formatting, bullet points, and multi-line paragraphs.</p>
+                  </div>
                   <button onClick={() => setRuleFormOpen(false)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
                 </div>
                 <form onSubmit={saveRule} className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Category</label>
-                    <input required value={ruleForm.category} onChange={e => setRuleForm(f => ({ ...f, category: e.target.value }))}
-                      placeholder="e.g. General, Chat, PvP..."
-                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="col-span-2">
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Category</label>
+                      <input required value={ruleForm.category} onChange={e => setRuleForm(f => ({ ...f, category: e.target.value }))}
+                        placeholder="e.g. General, Chat, PvP, Economy..."
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Display Order</label>
+                      <input type="number" value={ruleForm.displayOrder} onChange={e => setRuleForm(f => ({ ...f, displayOrder: parseInt(e.target.value) || 0 }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
                   </div>
+
                   <div>
-                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Rule</label>
+                    <div className="flex items-center justify-between mb-1.5 flex-wrap gap-1">
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider">Rule Description & Rules</label>
+                      {/* Formatting Helper Chips */}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <button type="button" onClick={() => setRuleForm(f => ({ ...f, rule: f.rule + "**bold text**" }))}
+                          className="px-2 py-0.5 rounded text-[11px] font-mono bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-border/40 transition-colors">
+                          **Bold**
+                        </button>
+                        <button type="button" onClick={() => setRuleForm(f => ({ ...f, rule: f.rule + "*italic text*" }))}
+                          className="px-2 py-0.5 rounded text-[11px] font-mono bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-border/40 transition-colors">
+                          *Italic*
+                        </button>
+                        <button type="button" onClick={() => setRuleForm(f => ({ ...f, rule: f.rule + "__underlined__" }))}
+                          className="px-2 py-0.5 rounded text-[11px] font-mono bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-border/40 transition-colors">
+                          __Underline__
+                        </button>
+                        <button type="button" onClick={() => setRuleForm(f => ({ ...f, rule: f.rule + "`code`" }))}
+                          className="px-2 py-0.5 rounded text-[11px] font-mono bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-border/40 transition-colors">
+                          `Code`
+                        </button>
+                        <button type="button" onClick={() => setRuleForm(f => ({ ...f, rule: f.rule + (f.rule.endsWith("\n") ? "" : "\n") + "• " }))}
+                          className="px-2 py-0.5 rounded text-[11px] font-mono bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-border/40 transition-colors">
+                          • Bullet
+                        </button>
+                      </div>
+                    </div>
+
                     <textarea required value={ruleForm.rule} onChange={e => setRuleForm(f => ({ ...f, rule: e.target.value }))}
-                      rows={4} placeholder="Describe the rule clearly..."
-                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-3 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
+                      rows={5} placeholder="Describe the rule clearly with paragraphs, spacing, and bullet points..."
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-3 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-y whitespace-pre-wrap leading-relaxed" />
                   </div>
-                  <div>
-                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Display Order</label>
-                    <input type="number" value={ruleForm.displayOrder} onChange={e => setRuleForm(f => ({ ...f, displayOrder: parseInt(e.target.value) || 0 }))}
-                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
-                  </div>
+
+                  {/* Live Formatted Preview Box */}
+                  {ruleForm.rule.trim() && (
+                    <div className="p-3.5 rounded-xl bg-background/80 border border-primary/20 space-y-1.5">
+                      <div className="text-[10px] font-heading font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
+                        <Eye className="w-3.5 h-3.5" /> Live Website Preview
+                      </div>
+                      <div className="text-sm font-sans pl-1">
+                        <FormattedRuleText text={ruleForm.rule} />
+                      </div>
+                    </div>
+                  )}
+
                   {ruleError && <p className="text-red-400 text-sm font-sans">{ruleError}</p>}
                   <div className="flex gap-3 pt-1">
                     <button type="button" onClick={() => setRuleFormOpen(false)}
                       className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-colors">Cancel</button>
                     <button type="submit" disabled={ruleSaving}
                       className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
-                      {ruleSaving ? "Saving..." : ruleEditingId ? "Update" : "Add Rule"}
+                      {ruleSaving ? "Saving..." : ruleEditingId ? "Update Rule" : "Add Rule"}
                     </button>
                   </div>
                 </form>

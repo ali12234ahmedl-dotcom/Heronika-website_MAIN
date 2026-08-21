@@ -167,25 +167,27 @@ async function requireAdmin(ctx: HandlerCtx): Promise<TokenPayload | Response> {
 async function requireOwnerOf(ctx: HandlerCtx): Promise<TokenPayload | Response> {
   const admin = await requireAdmin(ctx);
   if (admin instanceof Response) return admin;
-  const role = String(admin.role || "").toLowerCase();
-  if (role !== "apex" && role !== "owner" && role !== "co-owner") {
-    return error("Owner permission required", 403);
+  const role = String(admin.role || "").toLowerCase().trim();
+  if (["apex", "administrator", "admin", "owner", "co-owner"].includes(role)) {
+    return admin;
   }
-  return admin;
+  const perms = (admin as any).permissions;
+  if (Array.isArray(perms) && (perms.includes("manage_staff") || perms.includes("manage_roles") || perms.includes("*"))) {
+    return admin;
+  }
+  return error("Executive permission required", 403);
 }
 
 const ADMIN_VALID_ROLES = [
-  "apex", "administrator", "admin", "supervisor", "associate", "coordinator", "coordinator tier tests", "tier test coordinator", "tier test manager", "apprentice",
-  "developer", "developer+", "builder",
-  "owner", "co-owner", "staff",
+  "apex", "administrator", "admin", "supervisor", "associate", "tier test coordinator", "tier test manager", "apprentice",
+  "developer", "developer+", "builder", "staff",
 ];
 
 const ALL_PLAYER_ROLES = [
   "player",
-  "apex", "administrator", "admin", "supervisor", "associate", "coordinator", "coordinator tier tests", "tier test coordinator", "tier test manager", "apprentice",
+  "apex", "administrator", "admin", "supervisor", "associate", "tier test coordinator", "tier test manager", "apprentice",
   "rogue", "knight", "titan", "divine", "reaper", "sovereign",
-  "developer", "developer+", "builder",
-  "owner", "co-owner", "staff",
+  "developer", "developer+", "builder", "staff",
 ];
 
 function parseRoleColors(raw: string | null): Record<string, { start: string; end: string }> {
@@ -768,7 +770,17 @@ route("POST", ["players", "send-code"], async (ctx) => {
   const { email, username, turnstile, mode } = ctx.body as any || {};
   let em = String(email || "").trim().toLowerCase();
 
-  if (mode === "reset") {
+  if (mode === "forgot") {
+    if (!em && !username) return error("Email or username is required", 400);
+    const identifier = em || String(username).trim().toLowerCase();
+    const isEmail = EMAIL_RE.test(identifier);
+    const [existing] = isEmail
+      ? await ctx.db.select().from(schema.playersTable).where(sql`lower(email) = ${identifier}`).limit(1)
+      : await ctx.db.select().from(schema.playersTable).where(sql`lower(username) = ${identifier}`).limit(1);
+    if (!existing) return error("No account found with this email or username.", 404);
+    if (!existing.email) return error("This account has no email attached. Contact staff for help.", 400);
+    em = String(existing.email).trim().toLowerCase();
+  } else if (mode === "reset") {
     const payload = await requirePlayer(ctx);
     if (payload instanceof Response) return payload;
     const [row] = await ctx.db.select().from(schema.playersTable).where(eq(schema.playersTable.id, payload.id)).limit(1);
@@ -824,7 +836,82 @@ route("POST", ["players", "send-code"], async (ctx) => {
     expiresAt: Date.now() + 15 * 60 * 1000,
     used: false,
   });
-  return json({ ok: true });
+  return json({ ok: true, email: em });
+});
+
+route("POST", ["players", "forgot-password"], async (ctx) => {
+  const { email, username, turnstile } = ctx.body as any || {};
+  const identifier = String(email || username || "").trim().toLowerCase();
+  if (!identifier) return error("Email or username is required", 400);
+
+  const isEmail = EMAIL_RE.test(identifier);
+  const [existing] = isEmail
+    ? await ctx.db.select().from(schema.playersTable).where(sql`lower(email) = ${identifier}`).limit(1)
+    : await ctx.db.select().from(schema.playersTable).where(sql`lower(username) = ${identifier}`).limit(1);
+  if (!existing) return error("No account found with this email or username.", 404);
+  if (!existing.email) return error("This account has no email attached. Contact staff for help.", 400);
+
+  const em = String(existing.email).trim().toLowerCase();
+  const ok = await verifyTurnstile(turnstile, ctx.env);
+  if (!ok) return error("Bot verification failed. Please try again.", 403);
+
+  const recent = await ctx.db
+    .select({ id: schema.emailCodesTable.id, createdAt: schema.emailCodesTable.createdAt })
+    .from(schema.emailCodesTable)
+    .where(and(sql`lower(email) = ${em}`, gt(schema.emailCodesTable.createdAt, Date.now() - 45000)))
+    .orderBy(desc(schema.emailCodesTable.createdAt))
+    .limit(1);
+  if (recent.length > 0) {
+    return error("Please wait a moment before requesting a new code.", 429);
+  }
+
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const sent = await sendVerificationEmail(em, code, ctx.env);
+  if (!sent.ok) return error(sent.message, 502);
+
+  await ctx.db.insert(schema.emailCodesTable).values({
+    email: em,
+    code,
+    createdAt: Date.now(),
+    expiresAt: Date.now() + 15 * 60 * 1000,
+    used: false,
+  });
+  return json({ ok: true, email: em });
+});
+
+route("POST", ["players", "reset-password-with-code"], async (ctx) => {
+  const { email, code, newPassword } = ctx.body as any || {};
+  if (!email || !code || !newPassword) {
+    return error("Email, verification code, and new password are required.", 400);
+  }
+  const em = String(email).trim().toLowerCase();
+  const pw = String(newPassword);
+  if (pw.length < 6) return error("Password must be at least 6 characters.", 400);
+
+  const [verification] = await ctx.db
+    .select()
+    .from(schema.emailCodesTable)
+    .where(and(sql`lower(email) = ${em}`, eq(schema.emailCodesTable.used, false)))
+    .orderBy(desc(schema.emailCodesTable.createdAt))
+    .limit(1);
+  if (!verification) return error("No valid reset code found for this email. Request a new one.", 400);
+  if (verification.expiresAt < Date.now()) return error("Reset code expired. Request a new one.", 400);
+  if (verification.code !== String(code).trim()) return error("Invalid verification code.", 400);
+
+  const [player] = await ctx.db.select().from(schema.playersTable).where(sql`lower(email) = ${em}`).limit(1);
+  if (!player) return error("Account not found for this email.", 404);
+
+  const hash = await hashPassword(pw);
+  await ctx.db.update(schema.playersTable).set({ passwordHash: hash }).where(eq(schema.playersTable.id, player.id));
+  await ctx.db.update(schema.emailCodesTable).set({ used: true }).where(eq(schema.emailCodesTable.id, verification.id));
+
+  const role = player.role ?? "player";
+  const token = await signToken(
+    { id: player.id, username: player.username, minecraftUsername: player.minecraftUsername, role, type: "player" },
+    getSecret(ctx.env),
+    2592000,
+  );
+  return json({ token, id: player.id, username: player.username, minecraftUsername: player.minecraftUsername, email: player.email, role });
 });
 
 route("POST", ["players", "register"], async (ctx) => {

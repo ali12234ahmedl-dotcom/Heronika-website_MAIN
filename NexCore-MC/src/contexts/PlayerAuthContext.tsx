@@ -14,6 +14,8 @@ interface PlayerAuthContextType {
   login: (usernameOrEmail: string, password: string, turnstile?: string) => Promise<void>;
   register: (username: string, password: string, minecraftUsername: string, email: string, code: string) => Promise<void>;
   sendRegisterCode: (email: string, username?: string, turnstile?: string) => Promise<void>;
+  sendForgotPasswordCode: (emailOrUsername: string, turnstile?: string) => Promise<{ email: string }>;
+  resetPasswordWithCode: (email: string, code: string, newPassword: string) => Promise<void>;
   refreshProfile: () => Promise<void>;
   updateProfile: (data: { username?: string; minecraftUsername?: string; email?: string; code?: string }) => Promise<void>;
   changePassword: (args: { via: "current" | "code"; currentPassword?: string; email?: string; code?: string; newPassword: string }) => Promise<void>;
@@ -28,9 +30,9 @@ const PlayerAuthContext = createContext<PlayerAuthContextType | null>(null);
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 const STAFF_ROLES = [
-  "admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor",
-  "associate", "apprentice", "coordinator", "coordinator tier tests", "tier test coordinator", "tier test manager",
-  "developer", "developer+", "builder"
+  "admin", "apex", "administrator", "supervisor",
+  "associate", "apprentice", "tier test coordinator", "tier test manager",
+  "developer", "developer+", "builder", "owner", "co-owner", "staff"
 ];
 
 async function maybeClaimAdminToken(playerToken: string, role: string) {
@@ -124,6 +126,46 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to send the code");
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  const sendForgotPasswordCode = useCallback(async (emailOrUsername: string, turnstile?: string) => {
+    setIsLoading(true);
+    try {
+      const res = await fetch(`${BASE}/api/players/forgot-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: emailOrUsername, turnstile }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to send reset code");
+      return { email: data.email || emailOrUsername };
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  const resetPasswordWithCode = useCallback(async (email: string, code: string, newPassword: string) => {
+    setIsLoading(true);
+    try {
+      const res = await fetch(`${BASE}/api/players/reset-password-with-code`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, code, newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to reset password");
+      persist({
+        id: data.id,
+        username: data.username,
+        minecraftUsername: data.minecraftUsername,
+        email: data.email ?? null,
+        role: data.role ?? "player",
+        token: data.token,
+      });
+      await maybeClaimAdminToken(data.token, data.role ?? "player");
     } finally {
       setIsLoading(false);
     }
@@ -225,7 +267,7 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <PlayerAuthContext.Provider value={{ player, login, register, sendRegisterCode, refreshProfile, updateProfile, changePassword, sendAccountCode, deleteAccount, logout, isLoading }}>
+    <PlayerAuthContext.Provider value={{ player, login, register, sendRegisterCode, sendForgotPasswordCode, resetPasswordWithCode, refreshProfile, updateProfile, changePassword, sendAccountCode, deleteAccount, logout, isLoading }}>
       {children}
     </PlayerAuthContext.Provider>
   );
