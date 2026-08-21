@@ -16,6 +16,8 @@ import {
   Sparkles,
   Check,
   AlertCircle,
+  Search,
+  Loader2,
 } from "lucide-react";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
@@ -46,6 +48,13 @@ type ChatMessage = {
   pending?: boolean;
 };
 
+type GifItem = {
+  id: string;
+  name: string;
+  url: string;
+  previewUrl?: string;
+};
+
 const STORAGE_KEY = "heronika_public_chat_messages";
 const LAST_SEEN_KEY = "heronika_chat_last_seen";
 const MY_SENT_KEY = "heronika_my_sent_message_ids";
@@ -56,13 +65,31 @@ const getApiUrl = (path: string) => `${API_BASE || ""}/api/${path}`;
 
 const POPULAR_EMOJIS = ["🔥", "❤️", "👍", "😂", "⚔️", "💎", "👑", "🎮", "⚡", "🚀", "🎉", "😎", "👋", "💀", "🛡️", "✨"];
 
-const POPULAR_GIFS = [
-  { name: "Hype Dance", url: "https://media.giphy.com/media/blSTtZehjAZ8I/giphy.gif" },
-  { name: "GG Victory", url: "https://media.giphy.com/media/artj92V8o75VPL7AeQ/giphy.gif" },
-  { name: "Minecraft Diamond", url: "https://media.giphy.com/media/13HgwGsXF0aiGY/giphy.gif" },
-  { name: "Parrot Party", url: "https://media.giphy.com/media/5wWf7H0qoWaNnkZBucU/giphy.gif" },
-  { name: "Mind Blown", url: "https://media.giphy.com/media/26ufdipQqU2lhNA4g/giphy.gif" },
-  { name: "Let's Go", url: "https://media.giphy.com/media/NEvPzZ8bd1V4Y/giphy.gif" },
+const GIF_CATEGORIES = [
+  "Trending",
+  "Minecraft",
+  "Gaming",
+  "Anime",
+  "Reactions",
+  "Memes",
+  "Dance",
+  "Hype",
+  "GG",
+];
+
+const DEFAULT_CURATED_GIFS: GifItem[] = [
+  { id: "mc-diamond", name: "Minecraft Diamond", url: "https://media.giphy.com/media/13HgwGsXF0aiGY/giphy.gif" },
+  { id: "mc-parrot", name: "Party Parrot", url: "https://media.giphy.com/media/5wWf7H0qoWaNnkZBucU/giphy.gif" },
+  { id: "hype-dance", name: "Hype Dance", url: "https://media.giphy.com/media/blSTtZehjAZ8I/giphy.gif" },
+  { id: "gg-victory", name: "GG Victory", url: "https://media.giphy.com/media/artj92V8o75VPL7AeQ/giphy.gif" },
+  { id: "mind-blown", name: "Mind Blown", url: "https://media.giphy.com/media/26ufdipQqU2lhNA4g/giphy.gif" },
+  { id: "lets-go", name: "Let's Go", url: "https://media.giphy.com/media/NEvPzZ8bd1V4Y/giphy.gif" },
+  { id: "laugh-crying", name: "Laugh Crying", url: "https://media.giphy.com/media/10JhviFuU2gWD6/giphy.gif" },
+  { id: "popcorn", name: "Eating Popcorn", url: "https://media.giphy.com/media/gl0mkIZOW6Nwc/giphy.gif" },
+  { id: "clap", name: "Applause", url: "https://media.giphy.com/media/7rj2ZgttvgomY/giphy.gif" },
+  { id: "cat-jam", name: "Cat Jamming", url: "https://media.giphy.com/media/jpbnoe3UIa8TU8LM13/giphy.gif" },
+  { id: "creeper-boom", name: "Creeper Explosion", url: "https://media.giphy.com/media/OJac5MRF6xsp2/giphy.gif" },
+  { id: "anime-wow", name: "Anime Wow", url: "https://media.giphy.com/media/c5skRQb3BXp8Y/giphy.gif" },
 ];
 
 const DEFAULT_WELCOME_MESSAGES: ChatMessage[] = [
@@ -182,12 +209,20 @@ export function PublicChat() {
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [reactionMenuMessageId, setReactionMenuMessageId] = useState<string | null>(null);
 
+  // GIF Search states (Discord-like)
+  const [gifQuery, setGifQuery] = useState("");
+  const [selectedGifCategory, setSelectedGifCategory] = useState("Trending");
+  const [gifResults, setGifResults] = useState<GifItem[]>(DEFAULT_CURATED_GIFS);
+  const [loadingGifs, setLoadingGifs] = useState(false);
+
   const messagesRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const gifSearchInputRef = useRef<HTMLInputElement | null>(null);
   const lastY = useRef(0);
   const isScrolledNearBottom = useRef(true);
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const gifDebounceRef = useRef<NodeJS.Timeout | null>(null);
 
   const staffRoles = ["admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor", "developer", "developer+", "builder"];
   const isStaff = player && staffRoles.includes(String(player.role || "").toLowerCase());
@@ -386,6 +421,53 @@ export function PublicChat() {
     }, intervalMs);
     return () => clearInterval(interval);
   }, [open, fetchMessages]);
+
+  // GIF Search Fetcher (Discord-like Tenor integration)
+  const searchGifs = useCallback(async (query: string) => {
+    const q = query.trim();
+    setLoadingGifs(true);
+    try {
+      const response = await fetch(getApiUrl(`gifs?q=${encodeURIComponent(q || "trending")}&limit=28`));
+      if (response.ok) {
+        const data = await response.json();
+        if (Array.isArray(data) && data.length > 0) {
+          setGifResults(data);
+          return;
+        }
+      }
+    } catch {}
+    // Fallback search in default GIFs
+    const lower = q.toLowerCase();
+    const fallback = DEFAULT_CURATED_GIFS.filter(
+      (g) => !lower || g.name.toLowerCase().includes(lower) || lower === "trending"
+    );
+    setGifResults(fallback.length > 0 ? fallback : DEFAULT_CURATED_GIFS);
+    setLoadingGifs(false);
+  }, []);
+
+  // When GIF picker opens, focus search and load trending
+  useEffect(() => {
+    if (showGifPicker) {
+      searchGifs(gifQuery || selectedGifCategory || "trending");
+      setTimeout(() => gifSearchInputRef.current?.focus(), 50);
+    }
+  }, [showGifPicker, searchGifs]);
+
+  // Debounced GIF search query handler
+  const handleGifSearchChange = (text: string) => {
+    setGifQuery(text);
+    if (gifDebounceRef.current) clearTimeout(gifDebounceRef.current);
+    gifDebounceRef.current = setTimeout(() => {
+      searchGifs(text || selectedGifCategory || "trending");
+    }, 300);
+  };
+
+  // Category click handler
+  const handleCategorySelect = (category: string) => {
+    setSelectedGifCategory(category);
+    setGifQuery("");
+    searchGifs(category.toLowerCase());
+  };
 
   // Typing status handling
   const handleInputChange = (text: string) => {
@@ -1104,35 +1186,99 @@ export function PublicChat() {
                 </div>
               )}
 
-              {/* GIF Picker Popup */}
+              {/* Discord-like Searchable GIF Picker Modal */}
               {showGifPicker && (
-                <div className="mt-2 rounded-2xl border border-white/10 bg-[#161622] p-3 shadow-2xl max-h-48 overflow-y-auto">
-                  <div className="flex items-center justify-between mb-2 pb-1 border-b border-white/10">
-                    <span className="text-xs font-bold uppercase text-primary tracking-wider">Select a GIF</span>
+                <div className="mt-2 rounded-2xl border border-white/10 bg-[#14141f] p-3 shadow-2xl max-h-72 flex flex-col gap-2.5">
+                  {/* Header & Search Bar */}
+                  <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+                    <div className="relative flex-1">
+                      <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                      <input
+                        ref={gifSearchInputRef}
+                        type="text"
+                        value={gifQuery}
+                        onChange={(e) => handleGifSearchChange(e.target.value)}
+                        placeholder="Search Tenor GIFs (e.g. minecraft, dance)..."
+                        className="w-full rounded-xl border border-white/10 bg-[#09090f] py-1.5 pl-8 pr-7 text-xs text-white placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/20"
+                      />
+                      {gifQuery && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setGifQuery("");
+                            searchGifs(selectedGifCategory.toLowerCase());
+                          }}
+                          className="absolute right-2 top-2.5 text-muted-foreground hover:text-white"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
                     <button
                       type="button"
                       onClick={() => setShowGifPicker(false)}
-                      className="text-white/60 hover:text-white cursor-pointer"
+                      className="p-1 rounded-lg text-muted-foreground hover:text-white hover:bg-white/10"
                     >
-                      <X className="w-3 h-3" />
+                      <X className="w-4 h-4" />
                     </button>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {POPULAR_GIFS.map((gif) => (
-                      <div
-                        key={gif.name}
-                        onClick={() => {
-                          setSelectedAttachment({ type: "gif", url: gif.url, name: gif.name });
-                          setShowGifPicker(false);
-                        }}
-                        className="group relative cursor-pointer overflow-hidden rounded-xl border border-white/10 bg-black/40 hover:border-primary transition"
-                      >
-                        <img src={gif.url} alt={gif.name} className="h-20 w-full object-cover group-hover:scale-105 transition" />
-                        <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[9px] text-white">
-                          {gif.name}
-                        </span>
+
+                  {/* Category Pills (Discord-style) */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none no-scrollbar">
+                    {GIF_CATEGORIES.map((cat) => {
+                      const isActive = !gifQuery && selectedGifCategory.toLowerCase() === cat.toLowerCase();
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => handleCategorySelect(cat)}
+                          className={`whitespace-nowrap rounded-lg px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider transition cursor-pointer ${
+                            isActive
+                              ? "bg-primary text-primary-foreground shadow-[0_0_8px_hsl(var(--primary)_/_0.4)]"
+                              : "bg-white/5 text-muted-foreground hover:bg-white/10 hover:text-white"
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* GIF Results Grid */}
+                  <div className="overflow-y-auto max-h-44 pr-1 grid grid-cols-2 gap-2 scrollbar-thin">
+                    {loadingGifs ? (
+                      <div className="col-span-2 flex h-32 flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
+                        <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                        <span>Searching GIFs...</span>
                       </div>
-                    ))}
+                    ) : gifResults.length === 0 ? (
+                      <div className="col-span-2 flex h-32 flex-col items-center justify-center text-xs text-muted-foreground">
+                        <p>No GIFs found for &ldquo;{gifQuery}&rdquo;</p>
+                      </div>
+                    ) : (
+                      gifResults.map((gif, index) => (
+                        <div
+                          key={`${gif.id}-${index}`}
+                          onClick={() => {
+                            setSelectedAttachment({ type: "gif", url: gif.url, name: gif.name });
+                            setShowGifPicker(false);
+                          }}
+                          className="group relative cursor-pointer overflow-hidden rounded-xl border border-white/10 bg-black/40 hover:border-primary transition aspect-video"
+                        >
+                          <img
+                            src={gif.previewUrl || gif.url}
+                            alt={gif.name}
+                            loading="lazy"
+                            className="h-full w-full object-cover group-hover:scale-105 transition duration-200"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition flex items-end p-1.5">
+                            <span className="truncate text-[9px] font-medium text-white">
+                              {gif.name}
+                            </span>
+                          </div>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
               )}
@@ -1154,15 +1300,19 @@ export function PublicChat() {
                       <Smile className="w-4 h-4" />
                     </button>
 
-                    {/* GIF Button */}
+                    {/* GIF Button (Discord style search) */}
                     <button
                       type="button"
                       onClick={() => {
                         setShowGifPicker(!showGifPicker);
                         setShowEmojiPicker(false);
                       }}
-                      title="Insert GIF"
-                      className="px-2 py-0.5 rounded-lg text-[10px] font-bold text-muted-foreground hover:text-primary hover:bg-white/10 flex items-center gap-1 transition cursor-pointer"
+                      title="Search GIFs"
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold flex items-center gap-1 transition cursor-pointer ${
+                        showGifPicker
+                          ? "bg-primary text-primary-foreground shadow-[0_0_10px_hsl(var(--primary)_/_0.5)]"
+                          : "text-muted-foreground hover:text-primary hover:bg-white/10"
+                      }`}
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>GIF</span>
