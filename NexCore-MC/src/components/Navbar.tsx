@@ -70,12 +70,14 @@ export function Navbar() {
   const [showAuth, setShowAuth] = useState(false);
   const [showOrders, setShowOrders] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [location] = useLocation();
   const { player, logout } = usePlayerAuth();
   const { serverName } = useServerSettings();
   const { totalCount, openCart } = useCart();
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const validate = async () => {
@@ -100,12 +102,15 @@ export function Navbar() {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
         setUserMenuOpen(false);
       }
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const navLinks = [
+  const primaryLinks = [
     { name: "Home", href: "/" },
     { name: "Gamemodes", href: "/gamemodes" },
     { name: "Store", href: "/store" },
@@ -115,9 +120,14 @@ export function Navbar() {
     { name: "Vote", href: "/vote" },
     { name: "Apply", href: "/apply" },
     { name: "Support", href: "/support" },
+  ];
+
+  const moreLinks = [
     { name: "Partners", href: "/partners" },
     { name: "Tier Tests", href: "/tier-test" },
   ];
+
+  const navLinks = [...primaryLinks, ...moreLinks];
 
   const isSupportRoute = (path: string) => {
     const supportPaths = [
@@ -147,9 +157,9 @@ export function Navbar() {
       >
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between">
+          <div className="grid grid-cols-[auto_1fr_auto] items-center gap-4">
             {}
-            <Link href="/" className="flex items-center gap-2 cursor-pointer group">
+            <Link href="/" className="flex items-center gap-2 cursor-pointer group shrink-0">
               <img
                 src={`${import.meta.env.BASE_URL}images/nexcore-logo.webp`}
                 alt="Server Logo"
@@ -161,14 +171,14 @@ export function Navbar() {
             </Link>
 
             {}
-            <div className="hidden md:flex items-center gap-4 lg:gap-6">
-              {navLinks.map((link) => {
+            <div className="hidden md:flex items-center justify-center gap-3 lg:gap-5">
+              {primaryLinks.map((link) => {
                 const active = isActive(link.href);
                 return (
                   <Link
                     key={link.name}
                     href={link.href}
-                    className={`relative z-10 font-heading font-semibold text-xs lg:text-sm transition-colors uppercase tracking-wide group py-2 whitespace-nowrap ${
+                    className={`relative z-10 font-heading font-semibold text-[11px] lg:text-xs transition-colors uppercase tracking-wider group py-2 px-1 whitespace-nowrap ${
                       active ? "text-primary" : "text-muted-foreground hover:text-white"
                     }`}
                   >
@@ -190,10 +200,46 @@ export function Navbar() {
                   </Link>
                 );
               })}
+
+              {/* More dropdown */}
+              <div className="relative" ref={moreMenuRef}>
+                <button
+                  onClick={() => setMoreMenuOpen(o => !o)}
+                  className={`flex items-center gap-1 font-heading font-semibold text-[11px] lg:text-xs uppercase tracking-wider py-2 px-1 whitespace-nowrap transition-colors ${
+                    moreLinks.some(l => isActive(l.href)) ? "text-primary" : "text-muted-foreground hover:text-white"
+                  }`}
+                >
+                  More <ChevronDown className={`w-3 h-3 transition-transform ${moreMenuOpen ? "rotate-180" : ""}`} />
+                </button>
+                <AnimatePresence>
+                  {moreMenuOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8, scale: 0.95 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 8, scale: 0.95 }}
+                      transition={{ duration: 0.15 }}
+                      className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-40 bg-[#111] border border-white/10 rounded-xl overflow-hidden shadow-2xl z-50"
+                    >
+                      {moreLinks.map((link) => (
+                        <Link
+                          key={link.name}
+                          href={link.href}
+                          onClick={() => setMoreMenuOpen(false)}
+                          className={`flex items-center px-4 py-3 text-sm font-heading font-semibold uppercase tracking-wider transition-colors ${
+                            isActive(link.href) ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-white hover:bg-white/5"
+                          }`}
+                        >
+                          {link.name}
+                        </Link>
+                      ))}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             </div>
 
             {}
-            <div className="hidden md:flex items-center gap-6">
+            <div className="hidden md:flex items-center gap-3 shrink-0">
               {player ? (
                 <div className="relative" ref={userMenuRef}>
                   <button
@@ -280,25 +326,25 @@ export function Navbar() {
                   <ShieldCheck className="w-3.5 h-3.5" /> Admin
                 </Link>
               )}
+
+              {}
+              <Link
+                href="/store"
+                className="flex w-12 h-12 rounded-full flex-col items-center justify-center relative overflow-hidden group
+                  bg-gradient-to-br from-primary to-accent text-white
+                  shadow-[0_0_14px_hsl(var(--primary)_/_0.6)]
+                  hover:shadow-[0_0_24px_hsl(var(--secondary)_/_0.8)]
+                  hover:scale-110 transition-all duration-300"
+              >
+                <div className="absolute inset-0 bg-white/20 scale-0 group-hover:scale-100 rounded-full transition-transform duration-300" />
+                <span className="relative z-10 font-display font-black uppercase leading-none text-[8px] tracking-widest">PLAY</span>
+                <span className="relative z-10 font-display font-black uppercase leading-none text-[8px] tracking-widest">NOW</span>
+              </Link>
             </div>
 
             {}
-            <Link
-              href="/store"
-              className="hidden md:flex absolute top-4 right-5 w-12 h-12 rounded-full flex-col items-center justify-center
-                bg-gradient-to-br from-primary to-accent text-white
-                shadow-[0_0_14px_hsl(var(--primary)_/_0.6)]
-                hover:shadow-[0_0_24px_hsl(var(--secondary)_/_0.8)]
-                hover:scale-110 transition-all duration-300 overflow-hidden group z-50"
-            >
-              <div className="absolute inset-0 bg-white/20 scale-0 group-hover:scale-100 rounded-full transition-transform duration-300" />
-              <span className="relative z-10 font-display font-black uppercase leading-none text-[8px] tracking-widest">PLAY</span>
-              <span className="relative z-10 font-display font-black uppercase leading-none text-[8px] tracking-widest">NOW</span>
-            </Link>
-
-            {}
             <button
-              className="md:hidden text-white relative z-50 p-2"
+              className="md:hidden text-white relative z-50 p-2 col-start-3"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             >
               {mobileMenuOpen ? <X size={28} /> : <Menu size={28} />}
