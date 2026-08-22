@@ -18,7 +18,7 @@ export function Footer() {
     { label: "Discord Ticket", href: discordUrl || "/support", external: true },
     { label: "Ban Appeal", href: "/ban-appeal" },
     { label: "Report Player", href: "/report-player" },
-    { label: "Terms of Service", href: "/terms" },
+    { label: "FAQ", href: "/faq" },
   ];
   return (
     <footer className="bg-card border-t border-border pt-16 pb-8 relative">
