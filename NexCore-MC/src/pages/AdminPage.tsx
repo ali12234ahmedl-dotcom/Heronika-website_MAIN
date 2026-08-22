@@ -789,8 +789,8 @@ export default function AdminPage() {
   const [staffEditPassword, setStaffEditPassword] = useState("");
   const [staffEditPermissions, setStaffEditPermissions] = useState<string[]>([]);
   const [deleteStaffConfirm, setDeleteStaffConfirm] = useState<number | null>(null);
-  const [roleColors, setRoleColors] = useState<Record<string, { start: string; end: string }>>({});
-  const [roleColorsDraft, setRoleColorsDraft] = useState<Record<string, { start: string; end: string }>>({});
+  const [roleColors, setRoleColors] = useState<Record<string, { start: string; end: string; name?: string }>>({});
+  const [roleColorsDraft, setRoleColorsDraft] = useState<Record<string, { start: string; end: string; name?: string }>>({});
   const [roleColorsSaving, setRoleColorsSaving] = useState(false);
   const [newRoleName, setNewRoleName] = useState("");
   const [newRoleStart, setNewRoleStart] = useState("#38bdf8");
@@ -1489,7 +1489,7 @@ export default function AdminPage() {
     }
     setRoleColorsDraft(prev => ({
       ...prev,
-      [trimmed]: { start: newRoleStart, end: newRoleEnd },
+      [trimmed]: { start: newRoleStart, end: newRoleEnd, name: trimmed },
     }));
     setNewRoleName("");
     setNewRoleStart("#38bdf8");
@@ -3551,7 +3551,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           <div className="flex items-center justify-between gap-2 mb-2.5">
                             <span className="px-2.5 py-1 rounded-full text-xs font-heading font-bold text-white uppercase tracking-wider"
                               style={{ background: `linear-gradient(135deg, ${c.start}, ${c.end})` }}>
-                              {role}
+                              {c.name || role}
                             </span>
                             <div className="flex items-center gap-1.5">
                               <span className="text-[10px] font-mono text-muted-foreground/70">{c.start} → {c.end}</span>
@@ -3570,6 +3570,16 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                                 </>
                               )}
                             </div>
+                          </div>
+                          <div className="mb-3">
+                            <label className="text-[10px] font-heading uppercase text-muted-foreground block mb-1">Display Name</label>
+                            <input
+                              type="text"
+                              value={c.name || role}
+                              onChange={e => setRoleColorsDraft(d => ({ ...d, [role]: { ...(d[role] ?? c), name: e.target.value } }))}
+                              placeholder="Leave blank for default"
+                              className="w-full bg-background border border-border/50 rounded-lg px-3 py-1.5 text-white font-sans text-xs focus:outline-none focus:border-primary/60"
+                            />
                           </div>
                           <GradientPicker
                             start={c.start}
@@ -4942,6 +4952,37 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       <p className="text-white font-sans text-sm font-semibold capitalize">{v}</p>
                     </div>
                   ))}
+                </div>
+
+                {/* Punishment Details (Mocked/Placeholder for LiteBans Integration) */}
+                <div className="bg-primary/5 border border-primary/20 rounded-xl p-4">
+                  <div className="flex items-center gap-2 mb-3">
+                    <Gavel className="w-4 h-4 text-primary" />
+                    <h3 className="text-sm font-heading font-bold text-white uppercase tracking-wider">Punishment Details</h3>
+                    <span className="ml-auto text-[10px] font-mono text-muted-foreground/50 border border-border/40 px-1.5 py-0.5 rounded">FETCHED</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <p className="text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Type</p>
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-bold uppercase">
+                        <Ban className="w-3 h-3" /> Ban
+                      </span>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">History</p>
+                      <p className="text-xs text-white font-sans"><span className="text-red-400 font-bold">1</span> Ban, <span className="text-amber-400 font-bold">2</span> Mutes</p>
+                    </div>
+                    <div className="col-span-2">
+                      <p className="text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Reason</p>
+                      <p className="text-sm text-white font-sans bg-background/50 p-2 rounded-lg border border-border/30">Cheating (KillAura) - [Auto-Ban]</p>
+                    </div>
+                    <div className="col-span-2">
+                      <p className="text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Duration & Staff</p>
+                      <p className="text-xs text-muted-foreground font-sans">
+                        Permanent ban by <span className="text-white">AntiCheat</span> on <span className="text-white">{new Date().toLocaleDateString()}</span>
+                      </p>
+                    </div>
+                  </div>
                 </div>
 
                 <div>

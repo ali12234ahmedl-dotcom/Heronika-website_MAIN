@@ -43,8 +43,9 @@ export interface ServerSettings {
   logoUrl: string;
   tickerText: string;
   partnerAppsOpen: boolean;
-  roleColors: Record<string, { start: string; end: string }>;
+  roleColors: Record<string, { start: string; end: string; name?: string }>;
   getRoleGradient: (role: string) => { start: string; end: string };
+  getRoleName: (role: string) => string;
   refreshRoleColors: () => Promise<void>;
 }
 
@@ -69,6 +70,9 @@ const defaults: ServerSettings = {
   getRoleGradient: (role: string) => {
     const clean = String(role || "").toLowerCase().trim();
     return DEFAULT_ROLE_GRADIENTS[clean] ?? DEFAULT_ROLE_GRADIENTS[role] ?? { start: "#64748b", end: "#334155" };
+  },
+  getRoleName: (role: string) => {
+    return role;
   },
   refreshRoleColors: async () => {},
 };
@@ -179,8 +183,14 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
     );
   }, [settings.roleColors]);
 
+  const getRoleName = useCallback((role: string) => {
+    const clean = String(role || "").toLowerCase().trim();
+    const c = settings.roleColors[role] ?? settings.roleColors[clean];
+    return c?.name || role;
+  }, [settings.roleColors]);
+
   return (
-    <ServerSettingsContext.Provider value={{ ...settings, getRoleGradient, refreshRoleColors: fetchRoleColors }}>
+    <ServerSettingsContext.Provider value={{ ...settings, getRoleGradient, getRoleName, refreshRoleColors: fetchRoleColors }}>
       {children}
     </ServerSettingsContext.Provider>
   );

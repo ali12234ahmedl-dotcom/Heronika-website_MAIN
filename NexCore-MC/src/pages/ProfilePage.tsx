@@ -318,13 +318,14 @@ export function ProfilePage() {
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {parseRoles(player.role).map((r) => {
                     const g = getRoleGradient(r);
+                    const displayName = getRoleName(r);
                     return (
                       <span
                         key={r}
-                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-heading font-extrabold uppercase tracking-widest text-white shadow-sm"
-                        style={{ background: `linear-gradient(135deg, ${g.start}, ${g.end})` }}
+                        className="px-3 py-1 text-[10px] font-heading font-black text-white uppercase tracking-widest rounded-full shadow-md"
+                        style={{ background: `linear-gradient(135deg, ${g.start}, ${g.end})`, textShadow: "0 1px 2px rgba(0,0,0,0.4)" }}
                       >
-                        <Shield className="w-3 h-3" /> {r}
+                        {displayName}
                       </span>
                     );
                   })}

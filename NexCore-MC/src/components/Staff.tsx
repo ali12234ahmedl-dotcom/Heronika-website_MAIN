@@ -14,7 +14,8 @@ function teamGroup(
   label: string,
   icon: ReactNode,
   members: Array<{ id: number; username: string; role: string; avatarUrl?: string | null; roleStartColor?: string | null; roleEndColor?: string | null }>,
-  getGradient: (role: string) => { start: string; end: string }
+  getGradient: (role: string) => { start: string; end: string },
+  getRoleName: (role: string) => string
 ) {
   if (members.length === 0) return null;
   return (
@@ -54,12 +55,10 @@ function teamGroup(
                 </div>
               </div>
               <h3 className="text-2xl font-display font-bold text-white mb-3">{member.username}</h3>
-              <span
-                className="inline-block px-4 py-1 rounded-full text-xs font-heading font-bold uppercase tracking-widest text-white border border-white/20"
-                style={{ background: `linear-gradient(135deg, ${g.start}, ${g.end})` }}
-              >
-                {member.role}
-              </span>
+              <span className="mt-2.5 px-3 py-1 rounded-full text-[10px] font-heading font-black uppercase tracking-widest text-white shadow-lg"
+              style={{ background: `linear-gradient(135deg, ${getGradient(member.role).start}, ${getGradient(member.role).end})` }}>
+              {getRoleName(member.role)}
+            </span>
             </motion.div>
           );
         })}
@@ -78,7 +77,7 @@ interface TeamMember {
 }
 
 export function Staff() {
-  const { getRoleGradient } = useServerSettings();
+  const { getRoleGradient, getRoleName } = useServerSettings();
   const [staffList, setStaffList] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -127,9 +126,9 @@ export function Staff() {
           <p className="text-center text-muted-foreground font-sans">No team members found.</p>
         ) : (
           <>
-            {teamGroup("Staff Team", <Shield className="w-6 h-6" />, staffMembers, getRoleGradient)}
-            {teamGroup("Development Team", <Code2 className="w-6 h-6" />, devMembers, getRoleGradient)}
-            {teamGroup("Build Team", <Hammer className="w-6 h-6" />, builderMembers, getRoleGradient)}
+            {teamGroup("Staff Team", <Shield className="w-6 h-6" />, staffMembers, getRoleGradient, getRoleName)}
+            {teamGroup("Development Team", <Code2 className="w-6 h-6" />, devMembers, getRoleGradient, getRoleName)}
+            {teamGroup("Build Team", <Hammer className="w-6 h-6" />, builderMembers, getRoleGradient, getRoleName)}
           </>
         )}
       </div>
