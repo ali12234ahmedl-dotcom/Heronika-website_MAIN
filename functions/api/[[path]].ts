@@ -38,8 +38,10 @@ interface Route {
   needsDb?: boolean;
 }
 
-const JWT_FALLBACK_SECRET = "nexcore-admin-secret-2025";
-const getSecret = (env: Env) => env.JWT_SECRET || JWT_FALLBACK_SECRET;
+const getSecret = (env: Env) => {
+  if (!env.JWT_SECRET) throw new Error("JWT_SECRET environment variable is not set. Set it in Cloudflare Pages → Settings → Environment Variables.");
+  return env.JWT_SECRET;
+};
 
 
 
@@ -1027,7 +1029,38 @@ route("POST", ["players", "register"], async (ctx) => {
   }
 });
 
+// Player login rate limiting: max 10 attempts per IP per 5 minutes
+const PLAYER_LOGIN_LIMITS = new Map<string, { count: number; firstAttempt: number }>();
+const PLAYER_LOGIN_MAX = 10;
+const PLAYER_LOGIN_WINDOW = 5 * 60 * 1000;
+
+function checkPlayerLoginRate(ip: string): { allowed: boolean; retryAfterSec?: number } {
+  const now = Date.now();
+  const entry = PLAYER_LOGIN_LIMITS.get(ip);
+  if (!entry || now - entry.firstAttempt > PLAYER_LOGIN_WINDOW) {
+    PLAYER_LOGIN_LIMITS.set(ip, { count: 1, firstAttempt: now });
+    return { allowed: true };
+  }
+  entry.count++;
+  if (entry.count > PLAYER_LOGIN_MAX) {
+    const retryAfterSec = Math.ceil((entry.firstAttempt + PLAYER_LOGIN_WINDOW - now) / 1000);
+    return { allowed: false, retryAfterSec };
+  }
+  // Cleanup stale entries
+  if (PLAYER_LOGIN_LIMITS.size > 1000) {
+    for (const [k, v] of PLAYER_LOGIN_LIMITS.entries()) {
+      if (now - v.firstAttempt > PLAYER_LOGIN_WINDOW) PLAYER_LOGIN_LIMITS.delete(k);
+    }
+  }
+  return { allowed: true };
+}
+
 route("POST", ["players", "login"], async (ctx) => {
+  const clientIp = ctx.request.headers.get("cf-connecting-ip") || ctx.request.headers.get("x-forwarded-for") || "unknown";
+  const rateCheck = checkPlayerLoginRate(clientIp);
+  if (!rateCheck.allowed) {
+    return error(`Too many login attempts. Try again in ${rateCheck.retryAfterSec}s.`, 429);
+  }
   const { username, password, turnstile } = ctx.body as any || {};
   const identifier = String(username || "").trim();
   if (!identifier || !password) return error("Username or email and password are required", 400);

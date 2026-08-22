@@ -729,9 +729,6 @@ function TierTestsSection({ token }: { token: string }) {
 
 export default function AdminPage() {
   const [token, setToken] = useState<string | null>(() => {
-    const params = new URLSearchParams(window.location.search);
-    const urlToken = params.get("_t");
-    if (urlToken) { localStorage.setItem("admin_token", urlToken); return urlToken; }
     return localStorage.getItem("admin_token");
   });
   const [admin, setAdmin] = useState<AdminUser | null>(null);
