@@ -296,13 +296,26 @@ export function Navbar() {
               </Link>
             </div>
 
-            {}
-            <button
-              className="md:hidden text-white relative z-50 p-2 col-start-3"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            >
-              {mobileMenuOpen ? <X size={28} /> : <Menu size={28} />}
-            </button>
+            {/* Mobile cart + hamburger */}
+            <div className="md:hidden flex items-center gap-2 col-start-3">
+              <button
+                onClick={openCart}
+                className="relative flex items-center justify-center w-9 h-9 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white transition-all"
+              >
+                <ShoppingCart className="w-4 h-4" />
+                {totalCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-primary text-white text-[10px] font-heading font-black rounded-full flex items-center justify-center">
+                    {totalCount > 9 ? "9+" : totalCount}
+                  </span>
+                )}
+              </button>
+              <button
+                className="text-white relative z-50 p-2"
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              >
+                {mobileMenuOpen ? <X size={28} /> : <Menu size={28} />}
+              </button>
+            </div>
           </div>
         </div>
 

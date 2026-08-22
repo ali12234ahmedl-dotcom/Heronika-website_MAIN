@@ -114,7 +114,26 @@ export default function Home() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16 perspective-card">
-                {gamemodes.map((mode, i) => (
+                {!gamemodesLoaded ? (
+                  /* Skeleton loader */
+                  Array.from({ length: 3 }).map((_, i) => (
+                    <div key={i} className="rounded-2xl border border-white/10 bg-card/50 p-6 animate-pulse">
+                      <div className="flex items-center gap-3 mb-4">
+                        <div className="w-12 h-12 rounded-xl bg-white/10" />
+                        <div className="space-y-2 flex-1">
+                          <div className="h-4 bg-white/10 rounded w-2/3" />
+                          <div className="h-3 bg-white/10 rounded w-1/3" />
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <div className="h-3 bg-white/10 rounded w-full" />
+                        <div className="h-3 bg-white/10 rounded w-4/5" />
+                      </div>
+                      <div className="mt-6 h-10 bg-white/10 rounded-xl w-full" />
+                    </div>
+                  ))
+                ) : (
+                gamemodes.map((mode, i) => (
                   <motion.div
                     key={mode.id ?? mode.title}
                     initial={{ opacity: 0, rotateX: 10, y: 50 }}
@@ -181,6 +200,7 @@ export default function Home() {
                     </div>
                   </motion.div>
                 ))}
+                )}
               </div>
 
               <div className="text-center">

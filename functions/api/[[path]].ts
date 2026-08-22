@@ -2731,7 +2731,12 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
     }
   }
 
-  if (!matched) return json({ error: "Not found" }, 404);
+  if (!matched) {
+    return new Response(JSON.stringify({ error: "Not found", path: `/${segments.join("/")}`, method: request.method }), {
+      status: 404,
+      headers: { "Content-Type": "application/json", ...CORS_HEADERS },
+    });
+  }
 
   let db: Db | undefined;
   const isPublicChatRoute = matched.route.pattern.length === 1 && matched.route.pattern[0] === "public-chat";
@@ -2741,7 +2746,10 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
       db = ready.db;
     } catch (err) {
       console.error("DB init failed:", err);
-      return error("Database unavailable", 500);
+      return new Response(JSON.stringify({ error: "Database unavailable" }), {
+        status: 500,
+        headers: { "Content-Type": "application/json", ...CORS_HEADERS },
+      });
     }
   }
 
@@ -2754,6 +2762,9 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
     return new Response(result.body, { status: result.status, headers });
   } catch (err) {
     console.error("Handler error:", err);
-    return error("Server error", 500);
+    return new Response(JSON.stringify({ error: "Server error" }), {
+      status: 500,
+      headers: { "Content-Type": "application/json", ...CORS_HEADERS },
+    });
   }
 };
