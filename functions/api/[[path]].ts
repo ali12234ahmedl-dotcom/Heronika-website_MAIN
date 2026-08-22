@@ -2556,6 +2556,22 @@ route("PATCH", ["partners", "applications", ":id"], async (ctx) => {
   return json(row);
 });
 
+route("GET", ["support", "stats"], async (ctx) => {
+  const [{ count }] = await ctx.db
+    .select({ count: sql<number>`count(*)` })
+    .from(schema.banAppealsTable)
+    .where(eq(schema.banAppealsTable.status, "pending"));
+    
+  return json({
+    bans: count,
+    mutes: 0,
+    reports: 0,
+    suggestions: 0,
+    feedback: 0
+  });
+});
+
+// ── Developer Applications ──────────────────────────────────────────────────;
 route("POST", ["partners", "applications", "toggle"], async (ctx) => {
   const adminRes = await requireAdmin(ctx);
   if (adminRes instanceof Response) return adminRes;

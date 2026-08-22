@@ -27,6 +27,15 @@ type SupportLink = {
 export default function SupportPage() {
   const { discordUrl } = useServerSettings();
   const [query, setQuery] = useState("");
+  const [stats, setStats] = useState<{ bans: number; mutes: number; reports: number; suggestions: number; feedback: number }>({
+    bans: 0, mutes: 0, reports: 0, suggestions: 0, feedback: 0
+  });
+
+  useEffect(() => {
+    fetch(`/api/support/stats`).then(r => r.json()).then(d => {
+      if (d && !d.error) setStats(d);
+    }).catch(() => {});
+  }, []);
 
   const supportLinks = useMemo<SupportLink[]>(() => ([
     {
@@ -34,7 +43,7 @@ export default function SupportPage() {
       description: "Muted in chat? Check the reason, duration, and whether it is eligible for an appeal.",
       action: "Open mute appeal",
       href: "/mute-appeal",
-      count: "6 active",
+      count: `${stats.mutes} active`,
       accent: "border-amber-500/70 text-amber-400 bg-amber-500/10",
       icon: <MessageCircleMore className="w-5 h-5" />,
     },
@@ -43,7 +52,7 @@ export default function SupportPage() {
       description: "Banned from Heronika? Review the punishment record and submit an appeal.",
       action: "Appeal a ban",
       href: "/ban-appeal",
-      count: "14 active",
+      count: `${stats.bans} pending`,
       accent: "border-rose-500/70 text-rose-400 bg-rose-500/10",
       icon: <ShieldAlert className="w-5 h-5" />,
     },
@@ -52,7 +61,7 @@ export default function SupportPage() {
       description: "Caught a hacker or a griefer? Send proof and the staff team will investigate.",
       action: "Open report page",
       href: "/report-player",
-      count: "31 open",
+      count: `${stats.reports} open`,
       accent: "border-blue-500/70 text-blue-400 bg-blue-500/10",
       icon: <Flag className="w-5 h-5" />,
     },
@@ -61,7 +70,7 @@ export default function SupportPage() {
       description: "Have an idea for a gamemode, kit, event, or quality-of-life change? Pitch it here.",
       action: "Open suggestions",
       href: "/suggestion",
-      count: "212 ideas",
+      count: `${stats.suggestions} ideas`,
       accent: "border-emerald-500/70 text-emerald-400 bg-emerald-500/10",
       icon: <Sparkles className="w-5 h-5" />,
     },
@@ -70,11 +79,11 @@ export default function SupportPage() {
       description: "Tell us what is working, what is not, and how the latest update felt.",
       action: "Open feedback",
       href: "/feedback",
-      count: "89 replies",
+      count: `${stats.feedback} replies`,
       accent: "border-violet-500/70 text-violet-400 bg-violet-500/10",
       icon: <MessageSquareText className="w-5 h-5" />,
     },
-  ]), [discordUrl]);
+  ]), [discordUrl, stats]);
 
   const filteredLinks = supportLinks.filter(link => {
     const text = `${link.title} ${link.description} ${link.action}`.toLowerCase();

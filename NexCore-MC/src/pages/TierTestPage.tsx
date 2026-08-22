@@ -57,15 +57,19 @@ function TierBadge({ tier }: { tier: string }) {
 }
 
 function Avatar({ p, className }: { p: TierRow; className: string }) {
-  const src = photoSrc(p);
+  const customPhotoSrc = photoSrc(p);
   const [failed, setFailed] = useState(false);
-  if (!src || failed) {
+  
+  if (failed && !customPhotoSrc) {
     return (
       <span className={`inline-flex items-center justify-center rounded-full bg-gradient-to-br from-primary to-accent text-white font-black ${className}`}>
         {initial(p)}
       </span>
     );
   }
+  
+  const src = customPhotoSrc || `https://mc-heads.net/avatar/${encodeURIComponent(p.ign)}`;
+  
   return (
     <img
       src={src}
