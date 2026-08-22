@@ -43,10 +43,15 @@ export interface ServerSettings {
   logoUrl: string;
   tickerText: string;
   partnerAppsOpen: boolean;
+  appsOpen: { staff: boolean; builder: boolean; developer: boolean };
+  storeCategories: { id: string; label: string; icon: string; color: string }[];
+  whyChooseUs: { icon: string; title: string; description: string }[];
+  rules: { category: string; icon: string; items: string[] }[];
   roleColors: Record<string, { start: string; end: string; name?: string }>;
   getRoleGradient: (role: string) => { start: string; end: string };
   getRoleName: (role: string) => string;
   refreshRoleColors: () => Promise<void>;
+  saveExtraSettings: (newSettings: Partial<ServerSettings>) => void;
 }
 
 const defaults: ServerSettings = {
@@ -64,8 +69,24 @@ const defaults: ServerSettings = {
   maintenanceSubtitle: "We'll be back shortly. Follow our Discord for live updates.",
   faviconUrl: "/images/heronika-favicon.png",
   logoUrl: "/images/heronika-logo.png",
-  tickerText: "",
-  partnerAppsOpen: false,
+  tickerText: "🎉 Welcome to HERONIKA! Season 1 is now live! | Store sale active! | Join our Discord 🎉",
+  partnerAppsOpen: true,
+  appsOpen: { staff: true, builder: true, developer: true },
+  storeCategories: [
+    { id: "lifesteal", label: "LifeSteal Ranks", icon: "Swords", color: "from-red-500 to-orange-500" },
+    { id: "bedwars", label: "BedWars Ranks", icon: "Bed", color: "from-sky-500 to-blue-500" },
+    { id: "ls-money", label: "LifeSteal Money", icon: "Sparkles", color: "from-green-500 to-emerald-500" },
+    { id: "bw-coins", label: "BedWars Coins", icon: "Zap", color: "from-amber-400 to-yellow-500" }
+  ],
+  whyChooseUs: [
+    { icon: "Swords", title: "Custom Gamemodes", description: "Experience completely unique mechanics and features you won't find anywhere else." },
+    { icon: "Zap", title: "Zero Lag", description: "Our servers are hosted on premium hardware to ensure a buttery smooth experience." },
+    { icon: "Shield", title: "Active Staff", description: "Our dedicated moderation team is available 24/7 to keep the community safe." }
+  ],
+  rules: [
+    { category: "General Rules", icon: "Book", items: ["Be respectful to all players and staff members.", "No spamming, advertising, or inappropriate content.", "Do not bypass punishments or exploit bugs."] },
+    { category: "Gameplay Rules", icon: "Gamepad", items: ["No hacking, cheating, or use of unauthorized modifications.", "Do not use macros or automated scripts.", "No cross-teaming in solo game modes."] }
+  ],
   roleColors: {},
   getRoleGradient: (role: string) => {
     const clean = String(role || "").toLowerCase().trim();
@@ -148,10 +169,20 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
           maintenanceSubtitle: d.maintenanceSubtitle || defaults.maintenanceSubtitle,
           faviconUrl: d.faviconUrl ?? "",
           logoUrl: d.logoUrl ?? "",
-          tickerText: d.tickerText ?? "",
-          partnerAppsOpen: d.partnerAppsOpen ?? false,
+          tickerText: d.tickerText || defaults.tickerText,
+          partnerAppsOpen: d.partnerAppsOpen ?? true,
           roleColors: { ...prev.roleColors, ...customRoleColors },
         }));
+        
+        // Load extra customizable settings from localStorage for now (mocking backend)
+        const localExtra = localStorage.getItem("heronika_extra_settings");
+        if (localExtra) {
+          try {
+            const parsed = JSON.parse(localExtra);
+            setSettings(prev => ({ ...prev, ...parsed }));
+          } catch {}
+        }
+        
         applyColors(d.primaryColor || defaults.primaryColor, d.secondaryColor || defaults.secondaryColor);
         if (d.faviconUrl) applyFavicon(d.faviconUrl);
         document.title = d.serverName;
@@ -189,8 +220,25 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
     return c?.name || role;
   }, [settings.roleColors]);
 
+  const saveExtraSettings = useCallback((newSettings: Partial<ServerSettings>) => {
+    setSettings(prev => {
+      const merged = { ...prev, ...newSettings };
+      
+      // Save extra fields to localStorage to mock backend persistence
+      const extraFields = {
+        appsOpen: merged.appsOpen,
+        storeCategories: merged.storeCategories,
+        whyChooseUs: merged.whyChooseUs,
+        rules: merged.rules
+      };
+      localStorage.setItem("heronika_extra_settings", JSON.stringify(extraFields));
+      
+      return merged;
+    });
+  }, []);
+
   return (
-    <ServerSettingsContext.Provider value={{ ...settings, getRoleGradient, getRoleName, refreshRoleColors: fetchRoleColors }}>
+    <ServerSettingsContext.Provider value={{ ...settings, getRoleGradient, getRoleName, refreshRoleColors: fetchRoleColors, saveExtraSettings }}>
       {children}
     </ServerSettingsContext.Provider>
   );

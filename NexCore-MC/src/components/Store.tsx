@@ -8,6 +8,7 @@ import {
 import { OrderModal } from "@/components/OrderModal";
 import { AuthModal } from "@/components/AuthModal";
 import { useCart } from "@/contexts/CartContext";
+import { useServerSettings } from "@/contexts/ServerSettingsContext";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -373,13 +374,31 @@ function toCoinPack(item: Record<string, unknown>): CoinPack {
   };
 }
 
+const ICON_MAP: Record<string, React.ReactNode> = {
+  Swords: <Swords className="w-4 h-4" />,
+  Bed: <Bed className="w-4 h-4" />,
+  Sparkles: <Sparkles className="w-4 h-4" />,
+  Zap: <Zap className="w-4 h-4" />,
+  Star: <Star className="w-4 h-4" />,
+  Gift: <Gift className="w-4 h-4" />,
+  Shield: <Shield className="w-4 h-4" />,
+};
+
 export function Store() {
-  const [activeTab, setActiveTab] = useState<TabId>("lifesteal");
+  const { storeCategories } = useServerSettings();
+  const [activeTab, setActiveTab] = useState<string>("lifesteal");
   const [showComparison, setShowComparison] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [buyItem, setBuyItem] = useState<BuyItem | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [apiItems, setApiItems] = useState<Record<string, unknown>[] | null>(null);
+
+  // Keep activeTab in sync with storeCategories
+  useEffect(() => {
+    if (storeCategories.length > 0 && !storeCategories.find(c => c.id === activeTab)) {
+      setActiveTab(storeCategories[0].id);
+    }
+  }, [storeCategories, activeTab]);
 
   useEffect(() => {
     fetch(`${BASE}/api/store-items`)
@@ -412,6 +431,11 @@ export function Store() {
   const bwCoins = apiItems
     ? apiItems.filter(i => i.category === "bw-coins").map(toCoinPack)
     : bwCoinPacks;
+  // For custom categories not in the legacy set, pull from apiItems
+  const getTabItems = (tabId: string) => {
+    if (apiItems) return apiItems.filter(i => i.category === tabId);
+    return [];
+  };
 
   const currentRanks = activeTab === "lifesteal" ? lsRanks : bwRanks;
 
@@ -474,8 +498,8 @@ export function Store() {
           viewport={{ once: true }}
           className="flex justify-center mb-12"
         >
-          <div className="inline-flex bg-card border border-border/50 rounded-2xl p-1.5 gap-1">
-            {tabs.map((tab) => (
+          <div className="inline-flex bg-card border border-border/50 rounded-2xl p-1.5 gap-1 flex-wrap justify-center">
+            {storeCategories.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => { setActiveTab(tab.id); setShowComparison(false); }}
@@ -485,9 +509,9 @@ export function Store() {
                     : "text-muted-foreground hover:text-white"
                 }`}
               >
-                {tab.icon}
+                {ICON_MAP[tab.icon] ?? <Sparkles className="w-4 h-4" />}
                 <span className="hidden sm:inline">{tab.label}</span>
-                <span className="sm:hidden">{tab.id === "lifesteal" || tab.id === "bedwars" ? (tab.id === "lifesteal" ? "LifeSteal" : "BedWars") : "Coins"}</span>
+                <span className="sm:hidden">{tab.label.split(" ")[0]}</span>
               </button>
             ))}
           </div>

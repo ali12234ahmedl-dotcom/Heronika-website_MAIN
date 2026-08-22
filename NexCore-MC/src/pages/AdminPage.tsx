@@ -139,12 +139,6 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode; ownerOnly?: boole
   { id: "settings",      label: "Settings",       icon: <Settings className="w-4 h-4" /> },
 ];
 
-const STORE_CATEGORIES = [
-  { id: "lifesteal", label: "LifeSteal Ranks" },
-  { id: "bedwars",   label: "BedWars Ranks" },
-  { id: "ls-money",  label: "LifeSteal Money" },
-  { id: "bw-coins",  label: "BedWars Coins" },
-];
 
 const COLOR_THEME_OPTIONS = [
   "red","cyan","amber","green","emerald","teal","blue","indigo","orange","yellow","purple","zinc",
@@ -1003,7 +997,17 @@ export default function AdminPage() {
     ])
   );
 
-  const { serverName } = useServerSettings();
+  const { serverName, storeCategories, whyChooseUs, appsOpen, rules, saveExtraSettings } = useServerSettings();
+  
+  // Extra UI states
+  const [storeCatManagerOpen, setStoreCatManagerOpen] = useState(false);
+  const [editingStoreCat, setEditingStoreCat] = useState<any>(null);
+  
+  const [wcuManagerOpen, setWcuManagerOpen] = useState(false);
+  const [editingWcu, setEditingWcu] = useState<any>(null);
+  
+  const [rulesManagerOpen, setRulesManagerOpen] = useState(false);
+  const [editingRule, setEditingRule] = useState<any>(null);
 
   
   const fetchStats = useCallback(async () => {
@@ -3607,6 +3611,103 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 </div>
               )}
 
+              {/* Application Open/Close Toggles */}
+              {(isOwner || hasPermission("manage_content")) && (
+                <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
+                  <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-1 flex items-center gap-2">
+                    <ToggleRight className="w-4 h-4 text-primary" /> Application Status
+                  </h3>
+                  <p className="text-muted-foreground text-xs font-sans mb-4">
+                    Control which applications are currently open to the public.
+                  </p>
+                  <div className="space-y-3">
+                    {([
+                      { key: "staff" as const, label: "Staff Applications" },
+                      { key: "builder" as const, label: "Builder Applications" },
+                      { key: "developer" as const, label: "Developer Applications" },
+                    ] as const).map(({ key, label }) => {
+                      const isOpen = appsOpen?.[key] ?? true;
+                      return (
+                        <div key={key} className="flex items-center justify-between p-3 rounded-xl bg-background border border-border/50">
+                          <span className="text-white font-heading font-bold text-sm">{label}</span>
+                          <div className="flex items-center gap-3">
+                            <span className={`text-xs font-heading font-bold px-2.5 py-1 rounded-full border ${isOpen ? "text-green-400 bg-green-500/10 border-green-500/30" : "text-red-400 bg-red-500/10 border-red-500/30"}`}>
+                              {isOpen ? "Open" : "Closed"}
+                            </span>
+                            <button
+                              onClick={() => saveExtraSettings({ appsOpen: { ...(appsOpen ?? { staff: true, builder: true, developer: true }), [key]: !isOpen } })}
+                              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl font-heading font-bold text-xs transition-all ${isOpen ? "border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20" : "bg-gradient-to-r from-green-500 to-emerald-600 text-white hover:scale-105"}`}>
+                              {isOpen ? <ToggleRight className="w-3.5 h-3.5" /> : <ToggleLeft className="w-3.5 h-3.5" />}
+                              {isOpen ? "Close" : "Open"}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Why Choose Us Editor */}
+              {(isOwner || hasPermission("manage_content")) && (
+                <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
+                  <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-1 flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-primary" /> Why Choose Us Features
+                  </h3>
+                  <p className="text-muted-foreground text-xs font-sans mb-4">
+                    Customize the feature cards shown in the "Why Choose Us" section on the home page.
+                  </p>
+                  <div className="space-y-3 mb-4">
+                    {(whyChooseUs ?? []).map((item, idx) => (
+                      <div key={idx} className="p-3 rounded-xl bg-background border border-border/50">
+                        <div className="grid grid-cols-2 gap-2 mb-2">
+                          <input
+                            value={item.icon}
+                            onChange={e => {
+                              const updated = [...whyChooseUs];
+                              updated[idx] = { ...item, icon: e.target.value };
+                              saveExtraSettings({ whyChooseUs: updated });
+                            }}
+                            placeholder="Icon (e.g. Zap, Shield)"
+                            className="bg-background/60 border border-border/50 rounded-lg px-3 py-1.5 text-white text-xs"
+                          />
+                          <input
+                            value={item.title}
+                            onChange={e => {
+                              const updated = [...whyChooseUs];
+                              updated[idx] = { ...item, title: e.target.value };
+                              saveExtraSettings({ whyChooseUs: updated });
+                            }}
+                            placeholder="Title"
+                            className="bg-background/60 border border-border/50 rounded-lg px-3 py-1.5 text-white text-xs"
+                          />
+                        </div>
+                        <div className="flex gap-2">
+                          <input
+                            value={item.description}
+                            onChange={e => {
+                              const updated = [...whyChooseUs];
+                              updated[idx] = { ...item, description: e.target.value };
+                              saveExtraSettings({ whyChooseUs: updated });
+                            }}
+                            placeholder="Description"
+                            className="flex-1 bg-background/60 border border-border/50 rounded-lg px-3 py-1.5 text-white text-xs"
+                          />
+                          <button
+                            onClick={() => saveExtraSettings({ whyChooseUs: whyChooseUs.filter((_, i) => i !== idx) })}
+                            className="px-3 text-red-400 hover:text-red-300 text-xs font-bold">✕</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <button
+                    onClick={() => saveExtraSettings({ whyChooseUs: [...(whyChooseUs ?? []), { icon: "Sparkles", title: "New Feature", description: "Describe this feature." }] })}
+                    className="w-full py-2 bg-primary/10 border border-primary/30 text-primary font-bold rounded-xl text-sm hover:bg-primary/20 transition">
+                    + Add Feature Card
+                  </button>
+                </div>
+              )}
+
               {/* Website Color Theme */}
               {(isOwner || hasPermission("manage_content")) && (
                 <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
@@ -3925,16 +4026,22 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   <h1 className="font-display font-black text-white text-2xl uppercase">Store Items</h1>
                   <p className="text-muted-foreground text-sm font-sans">Manage ranks and currency packs shown in the store</p>
                 </div>
-                <button onClick={() => openStoreForm(null)}
-                  className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all">
-                  <Plus className="w-4 h-4" /> Add Item
-                </button>
+                <div className="flex items-center gap-2">
+                  <button onClick={() => setStoreCatManagerOpen(true)}
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-background border border-border/50 text-white hover:bg-white/5 transition-all">
+                    <Settings className="w-4 h-4" /> Categories
+                  </button>
+                  <button onClick={() => openStoreForm(null)}
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all">
+                    <Plus className="w-4 h-4" /> Add Item
+                  </button>
+                </div>
               </div>
               {storeLoading ? (
                 <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
               ) : (
                 <div className="space-y-6">
-                  {STORE_CATEGORIES.map(cat => {
+                  {storeCategories.map(cat => {
                     const catItems = storeItems.filter(i => i.category === cat.id).sort((a, b) => a.displayOrder - b.displayOrder);
                     return (
                       <div key={cat.id}>
@@ -5324,6 +5431,57 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
         )}
       </AnimatePresence>
 
+      {/* Store Categories Manager Modal */}
+      <AnimatePresence>
+        {storeCatManagerOpen && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
+            onClick={e => e.target === e.currentTarget && setStoreCatManagerOpen(false)}>
+            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+              className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
+              <div className="flex items-center justify-between p-5 border-b border-border/40 bg-background/50">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-xl bg-primary/20 text-primary"><Settings className="w-5 h-5" /></div>
+                  <h3 className="font-display font-bold text-white uppercase tracking-wider">Manage Store Categories</h3>
+                </div>
+                <button onClick={() => setStoreCatManagerOpen(false)} className="text-muted-foreground hover:text-white transition-colors"><X className="w-5 h-5" /></button>
+              </div>
+              <div className="p-5 space-y-4">
+                {storeCategories.map((cat, idx) => (
+                  <div key={idx} className="flex items-center justify-between p-3 rounded-xl bg-background border border-border/50">
+                    <div className="flex items-center gap-3">
+                      <span className="font-bold text-white">{cat.label}</span>
+                      <span className="text-xs text-muted-foreground">({cat.id})</span>
+                    </div>
+                    <button onClick={() => {
+                      const newCats = storeCategories.filter((_, i) => i !== idx);
+                      saveExtraSettings({ storeCategories: newCats });
+                    }} className="text-red-400 hover:text-red-300 text-sm">Delete</button>
+                  </div>
+                ))}
+                
+                <div className="pt-4 border-t border-border/50">
+                  <h4 className="text-sm font-bold text-white mb-3">Add New Category</h4>
+                  <div className="grid grid-cols-2 gap-3 mb-3">
+                    <input type="text" placeholder="ID (e.g. survival)" id="newCatId" className="w-full bg-background border border-border/50 rounded-xl px-3 py-2 text-white text-sm" />
+                    <input type="text" placeholder="Label (e.g. Survival Ranks)" id="newCatLabel" className="w-full bg-background border border-border/50 rounded-xl px-3 py-2 text-white text-sm" />
+                  </div>
+                  <button onClick={() => {
+                    const id = (document.getElementById('newCatId') as HTMLInputElement).value;
+                    const label = (document.getElementById('newCatLabel') as HTMLInputElement).value;
+                    if (id && label) {
+                      saveExtraSettings({ storeCategories: [...storeCategories, { id, label, icon: 'Swords', color: 'from-blue-500 to-purple-500' }] });
+                      (document.getElementById('newCatId') as HTMLInputElement).value = '';
+                      (document.getElementById('newCatLabel') as HTMLInputElement).value = '';
+                    }
+                  }} className="w-full py-2 bg-primary/20 text-primary font-bold rounded-xl hover:bg-primary/30 transition">Add Category</button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Store Item Modal */}
       <AnimatePresence>
         {storeFormOpen && (
@@ -5344,7 +5502,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Category</label>
                       <select value={storeForm.category} onChange={e => setStoreForm(f => ({ ...f, category: e.target.value }))}
                         className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
-                        {STORE_CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                        {storeCategories.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
                       </select>
                     </div>
                     <div>

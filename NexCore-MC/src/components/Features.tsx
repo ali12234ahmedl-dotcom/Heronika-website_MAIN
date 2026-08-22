@@ -1,18 +1,47 @@
 import { motion } from "framer-motion";
-import { Zap, HeartHandshake, ShieldAlert, Rocket, Globe2, Sparkles } from "lucide-react";
+import { Zap, HeartHandshake, ShieldAlert, Rocket, Globe2, Sparkles, Swords, Shield, Book, Star, Gift } from "lucide-react";
 import { Link } from "wouter";
 import { useServerSettings } from "@/contexts/ServerSettingsContext";
 
+const ICON_MAP: Record<string, React.ReactNode> = {
+  Zap: <Zap className="w-8 h-8" />,
+  HeartHandshake: <HeartHandshake className="w-8 h-8" />,
+  ShieldAlert: <ShieldAlert className="w-8 h-8" />,
+  Rocket: <Rocket className="w-8 h-8" />,
+  Globe2: <Globe2 className="w-8 h-8" />,
+  Sparkles: <Sparkles className="w-8 h-8" />,
+  Swords: <Swords className="w-8 h-8" />,
+  Shield: <Shield className="w-8 h-8" />,
+  Book: <Book className="w-8 h-8" />,
+  Star: <Star className="w-8 h-8" />,
+  Gift: <Gift className="w-8 h-8" />,
+};
+
+const COLOR_MAP = [
+  { color: "text-primary", border: "border-primary", from: "from-primary" },
+  { color: "text-secondary", border: "border-secondary", from: "from-secondary" },
+  { color: "text-blue-500", border: "border-blue-500", from: "from-blue-500" },
+  { color: "text-purple-500", border: "border-purple-500", from: "from-purple-500" },
+  { color: "text-cyan-500", border: "border-cyan-500", from: "from-cyan-500" },
+  { color: "text-green-500", border: "border-green-500", from: "from-green-500" },
+];
+
+const DEFAULT_FEATURES = [
+  { icon: "Zap", title: "Lag-Free Experience", description: "Premium dedicated hardware ensures zero tick lag during peak hours." },
+  { icon: "ShieldAlert", title: "Advanced Anti-Cheat", description: "Custom anticheat algorithms detect and ban hackers instantly." },
+  { icon: "HeartHandshake", title: "Active Community", description: "Join our friendly, non-toxic community of passionate players." },
+  { icon: "Rocket", title: "Regular Updates", description: "Weekly content drops, seasonal events, and constant bug fixes." },
+  { icon: "Sparkles", title: "Custom Plugins", description: "Unique gameplay mechanics coded exclusively for this server." },
+  { icon: "Globe2", title: "Global Network", description: "Optimized routing for players worldwide. EU & NA players welcome." },
+];
+
 export function Features() {
-  const { serverName } = useServerSettings();
-  const features = [
-    { icon: <Zap className="w-8 h-8" />, title: "Lag-Free Experience", desc: "Premium dedicated hardware ensures zero tick lag during peak hours.", color: "text-primary", border: "border-primary", from: "from-primary" },
-    { icon: <ShieldAlert className="w-8 h-8" />, title: "Advanced Anti-Cheat", desc: "Custom anticheat algorithms detect and ban hackers instantly.", color: "text-secondary", border: "border-secondary", from: "from-secondary" },
-    { icon: <HeartHandshake className="w-8 h-8" />, title: "Active Community", desc: "Join our friendly, non-toxic community of passionate players.", color: "text-blue-500", border: "border-blue-500", from: "from-blue-500" },
-    { icon: <Rocket className="w-8 h-8" />, title: "Regular Updates", desc: "Weekly content drops, seasonal events, and constant bug fixes.", color: "text-purple-500", border: "border-purple-500", from: "from-purple-500" },
-    { icon: <Sparkles className="w-8 h-8" />, title: "Custom Plugins", desc: "Unique gameplay mechanics coded exclusively for this server.", color: "text-cyan-500", border: "border-cyan-500", from: "from-cyan-500" },
-    { icon: <Globe2 className="w-8 h-8" />, title: "Global Network", desc: "Optimized routing for players worldwide. EU & NA players welcome — connecting to our Asia & AU hosted server.", color: "text-green-500", border: "border-green-500", from: "from-green-500" },
-  ];
+  const { serverName, whyChooseUs } = useServerSettings();
+  const features = (whyChooseUs && whyChooseUs.length > 0 ? whyChooseUs : DEFAULT_FEATURES).map((f, i) => ({
+    ...f,
+    icon: ICON_MAP[f.icon] ?? <Sparkles className="w-8 h-8" />,
+    ...COLOR_MAP[i % COLOR_MAP.length],
+  }));
 
   return (
     <section id="features" className="py-32 relative overflow-hidden bg-background">
@@ -96,7 +125,7 @@ export function Features() {
                 </div>
                 
                 <h4 className="text-xl font-heading font-bold text-white mb-3 tracking-wide relative z-10 group-hover:text-white transition-colors">{feature.title}</h4>
-                <p className="text-sm text-muted-foreground leading-relaxed font-sans relative z-10 group-hover:text-gray-300 transition-colors">{feature.desc}</p>
+                <p className="text-sm text-muted-foreground leading-relaxed font-sans relative z-10 group-hover:text-gray-300 transition-colors">{feature.description}</p>
               </motion.div>
             ))}
           </div>
@@ -108,4 +137,4 @@ export function Features() {
       <div className="absolute bottom-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-accent to-transparent opacity-50" />
     </section>
   );
-}
+}
