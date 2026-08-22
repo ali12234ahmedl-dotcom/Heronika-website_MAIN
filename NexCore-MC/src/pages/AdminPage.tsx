@@ -1232,17 +1232,29 @@ export default function AdminPage() {
     e.preventDefault();
     setLoginLoading(true);
     setLoginError("");
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
     try {
       const r = await fetch(`${BASE}/api/admin/login`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(loginForm),
+        signal: controller.signal,
       });
+      clearTimeout(timeout);
       const d = await r.json();
       if (!r.ok) { setLoginError(d.error || "Login failed"); return; }
       localStorage.setItem("admin_token", d.token);
       setToken(d.token);
       setAdmin({ id: d.id ?? 0, username: d.username, role: d.role, permissions: d.permissions, roleStartColor: d.roleStartColor, roleEndColor: d.roleEndColor, avatarUrl: d.avatarUrl, createdAt: "" });
-    } catch { setLoginError("Network error"); }
+    } catch (err: any) {
+      clearTimeout(timeout);
+      if (err?.name === "AbortError") {
+        setLoginError("Request timed out. Check your connection and try again.");
+      } else {
+        setLoginError("Network error. Could not reach the server.");
+      }
+    }
     finally { setLoginLoading(false); }
   };
 
