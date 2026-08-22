@@ -176,11 +176,16 @@ export default function SupportPage() {
 
           <div className="mt-6 rounded-2xl border border-white/10 bg-[#111118] px-6 py-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-[0_12px_40px_rgba(0,0,0,0.25)]">
             <p className="text-sm text-muted-foreground font-sans">
-              Can’t find what you need? <span className="text-white font-semibold">The Support pages cover each common case.</span>
+              Can't find what you need? <span className="text-white font-semibold">Join our Discord and open a support ticket.</span>
             </p>
-            <Link href="/support" className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-heading font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-fuchsia-500 to-violet-600 text-white hover:scale-[1.02] transition-transform">
-              Back to support
-            </Link>
+            <a
+              href={discordUrl || "https://discord.gg/heronika"}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-heading font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-fuchsia-500 to-violet-600 text-white hover:scale-[1.02] transition-transform whitespace-nowrap"
+            >
+              Join Discord
+            </a>
           </div>
         </div>
       </section>
