@@ -70,14 +70,12 @@ export function Navbar() {
   const [showAuth, setShowAuth] = useState(false);
   const [showOrders, setShowOrders] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [location] = useLocation();
   const { player, logout } = usePlayerAuth();
   const { serverName } = useServerSettings();
   const { totalCount, openCart } = useCart();
   const userMenuRef = useRef<HTMLDivElement>(null);
-  const moreMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const validate = async () => {
@@ -102,32 +100,24 @@ export function Navbar() {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
         setUserMenuOpen(false);
       }
-      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
-        setMoreMenuOpen(false);
-      }
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const primaryLinks = [
+  const navLinks = [
     { name: "Home", href: "/" },
     { name: "Gamemodes", href: "/gamemodes" },
     { name: "Store", href: "/store" },
     { name: "Our Team", href: "/staff" },
     { name: "Rules", href: "/rules" },
     { name: "News", href: "/announcements" },
-    { name: "Support", href: "/support" },
-  ];
-
-  const moreLinks = [
     { name: "Vote", href: "/vote" },
     { name: "Apply", href: "/apply" },
+    { name: "Support", href: "/support" },
     { name: "Partners", href: "/partners" },
     { name: "Tier Tests", href: "/tier-test" },
   ];
-
-  const navLinks = [...primaryLinks, ...moreLinks];
 
   const isSupportRoute = (path: string) => {
     const supportPaths = [
@@ -172,7 +162,7 @@ export function Navbar() {
 
             {}
             <div className="hidden md:flex items-center justify-center gap-3 lg:gap-5">
-              {primaryLinks.map((link) => {
+              {navLinks.map((link) => {
                 const active = isActive(link.href);
                 return (
                   <Link
@@ -200,42 +190,6 @@ export function Navbar() {
                   </Link>
                 );
               })}
-
-              {/* More dropdown */}
-              <div className="relative" ref={moreMenuRef}>
-                <button
-                  onClick={() => setMoreMenuOpen(o => !o)}
-                  className={`flex items-center gap-1 font-heading font-semibold text-[11px] lg:text-xs uppercase tracking-wider py-2 px-1 whitespace-nowrap transition-colors ${
-                    moreLinks.some(l => isActive(l.href)) ? "text-primary" : "text-muted-foreground hover:text-white"
-                  }`}
-                >
-                  More <ChevronDown className={`w-3 h-3 transition-transform ${moreMenuOpen ? "rotate-180" : ""}`} />
-                </button>
-                <AnimatePresence>
-                  {moreMenuOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 8, scale: 0.95 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 8, scale: 0.95 }}
-                      transition={{ duration: 0.15 }}
-                      className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-40 bg-[#111] border border-white/10 rounded-xl overflow-hidden shadow-2xl z-50"
-                    >
-                      {moreLinks.map((link) => (
-                        <Link
-                          key={link.name}
-                          href={link.href}
-                          onClick={() => setMoreMenuOpen(false)}
-                          className={`flex items-center px-4 py-3 text-sm font-heading font-semibold uppercase tracking-wider transition-colors ${
-                            isActive(link.href) ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-white hover:bg-white/5"
-                          }`}
-                        >
-                          {link.name}
-                        </Link>
-                      ))}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
             </div>
 
             {}
