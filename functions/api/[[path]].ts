@@ -276,7 +276,40 @@ route("GET", ["discord-stats"], async (ctx) => {
 });
 
 
+// Admin login rate limiting: max 5 attempts per IP per 5 minutes
+const ADMIN_LOGIN_LIMITS = new Map<string, { count: number; firstAttempt: number }>();
+const ADMIN_LOGIN_MAX = 5;
+const ADMIN_LOGIN_WINDOW = 5 * 60 * 1000; // 5 minutes
+
+function checkAdminLoginRate(ip: string): { allowed: boolean; retryAfterSec?: number } {
+  const now = Date.now();
+  const entry = ADMIN_LOGIN_LIMITS.get(ip);
+  if (!entry || now - entry.firstAttempt > ADMIN_LOGIN_WINDOW) {
+    ADMIN_LOGIN_LIMITS.set(ip, { count: 1, firstAttempt: now });
+    return { allowed: true };
+  }
+  entry.count++;
+  if (entry.count > ADMIN_LOGIN_MAX) {
+    const retryAfterSec = Math.ceil((entry.firstAttempt + ADMIN_LOGIN_WINDOW - now) / 1000);
+    return { allowed: false, retryAfterSec };
+  }
+  return { allowed: true };
+}
+
+// Cleanup stale entries periodically
+if (ADMIN_LOGIN_LIMITS.size > 500) {
+  const now = Date.now();
+  for (const [k, v] of ADMIN_LOGIN_LIMITS.entries()) {
+    if (now - v.firstAttempt > ADMIN_LOGIN_WINDOW) ADMIN_LOGIN_LIMITS.delete(k);
+  }
+}
+
 route("POST", ["admin", "login"], async (ctx) => {
+  const clientIp = ctx.request.headers.get("cf-connecting-ip") || ctx.request.headers.get("x-forwarded-for") || "unknown";
+  const rateCheck = checkAdminLoginRate(clientIp);
+  if (!rateCheck.allowed) {
+    return error(`Too many login attempts. Try again in ${rateCheck.retryAfterSec}s.`, 429);
+  }
   const { username, password } = ctx.body as any || {};
   if (!username || !password) return error("username and password required", 400);
   const [user] = await ctx.db
