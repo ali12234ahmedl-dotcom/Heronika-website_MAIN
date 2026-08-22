@@ -178,6 +178,15 @@ async function requireOwnerOf(ctx: HandlerCtx): Promise<TokenPayload | Response>
   return error("Executive permission required", 403);
 }
 
+// Strictly only Apex and Administrator can manage roles & badge colors
+async function requireRoleManager(ctx: HandlerCtx): Promise<TokenPayload | Response> {
+  const admin = await requireAdmin(ctx);
+  if (admin instanceof Response) return admin;
+  const role = String(admin.role || "").toLowerCase().trim();
+  if (["apex", "administrator"].includes(role)) return admin;
+  return error("Only Apex or Administrator can manage roles", 403);
+}
+
 const ADMIN_VALID_ROLES = [
   "apex", "administrator", "admin", "supervisor", "associate", "tier test coordinator", "tier test manager", "apprentice",
   "developer", "developer+", "builder", "staff",
@@ -670,7 +679,7 @@ route("GET", ["admin", "role-colors"], async (ctx) => {
 });
 
 route("PUT", ["admin", "role-colors"], async (ctx) => {
-  const adminRes = await requireOwnerOf(ctx);
+  const adminRes = await requireRoleManager(ctx);
   if (adminRes instanceof Response) return adminRes;
   const body = (ctx.body as Record<string, { start?: unknown; end?: unknown }>) || {};
   const clean: Record<string, { start: string; end: string }> = {};

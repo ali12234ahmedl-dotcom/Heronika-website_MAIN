@@ -960,6 +960,8 @@ export default function AdminPage() {
   const [colorSuccess, setColorSuccess] = useState("");
 
   const isExecutive = Boolean(admin?.role && ["apex", "administrator", "admin", "owner", "co-owner"].includes(admin.role.toLowerCase().trim()));
+  // Only Apex and Administrator can manage roles & badges
+  const canManageRoles = Boolean(admin?.role && ["apex", "administrator"].includes(admin.role.toLowerCase().trim()));
   
   const adminPerms: string[] = (() => {
     if (!admin) return [];
@@ -3464,7 +3466,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
               </div>
 
               {/* Roles & Badges Manager */}
-              {(isOwner || hasPermission("manage_roles") || hasPermission("manage_staff")) && (
+              {canManageRoles && (
                 <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
                   <div className="flex items-center justify-between mb-2">
                     <div>
