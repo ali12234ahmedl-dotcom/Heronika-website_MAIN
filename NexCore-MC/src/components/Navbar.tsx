@@ -117,12 +117,12 @@ export function Navbar() {
     { name: "Our Team", href: "/staff" },
     { name: "Rules", href: "/rules" },
     { name: "News", href: "/announcements" },
-    { name: "Vote", href: "/vote" },
-    { name: "Apply", href: "/apply" },
     { name: "Support", href: "/support" },
   ];
 
   const moreLinks = [
+    { name: "Vote", href: "/vote" },
+    { name: "Apply", href: "/apply" },
     { name: "Partners", href: "/partners" },
     { name: "Tier Tests", href: "/tier-test" },
   ];
@@ -156,7 +156,7 @@ export function Navbar() {
         className="fixed top-0 left-0 right-0 z-50 bg-background/90 backdrop-blur-xl border-b border-border/50 py-3 shadow-[0_4px_30px_rgba(0,0,0,0.8)]"
       >
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="w-full px-4 sm:px-6">
           <div className="grid grid-cols-[auto_1fr_auto] items-center gap-4">
             {}
             <Link href="/" className="flex items-center gap-2 cursor-pointer group shrink-0">
