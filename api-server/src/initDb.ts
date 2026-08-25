@@ -79,6 +79,10 @@ export async function initDb() {
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS maintenance_subtitle VARCHAR(300) DEFAULT 'We''ll be back shortly. Follow our Discord for live updates.'`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS staff_apps_open BOOLEAN DEFAULT false`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS staff_form_config TEXT`);
+    await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS builder_apps_open BOOLEAN DEFAULT false`);
+    await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS builder_form_config TEXT`);
+    await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS developer_apps_open BOOLEAN DEFAULT false`);
+    await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS developer_form_config TEXT`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS ban_appeals_open BOOLEAN DEFAULT false`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS favicon_url VARCHAR(500) DEFAULT ''`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS logo_url VARCHAR(500) DEFAULT ''`);
@@ -232,6 +236,40 @@ export async function initDb() {
     `);
 
     await client.query(`ALTER TABLE staff_applications ADD COLUMN IF NOT EXISTS custom_answers JSONB DEFAULT '{}'`);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS builder_applications (
+        id SERIAL PRIMARY KEY,
+        minecraft_username VARCHAR(50) NOT NULL,
+        discord_username VARCHAR(100) NOT NULL,
+        age VARCHAR(10) NOT NULL,
+        timezone VARCHAR(100) NOT NULL,
+        why_apply TEXT NOT NULL,
+        experience TEXT DEFAULT '',
+        hours_per_week VARCHAR(50) DEFAULT '',
+        status VARCHAR(20) NOT NULL DEFAULT 'pending',
+        admin_notes TEXT DEFAULT '',
+        submitted_at TIMESTAMPTZ DEFAULT NOW(),
+        custom_answers JSONB DEFAULT '{}'
+      )
+    `);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS developer_applications (
+        id SERIAL PRIMARY KEY,
+        minecraft_username VARCHAR(50) NOT NULL,
+        discord_username VARCHAR(100) NOT NULL,
+        age VARCHAR(10) NOT NULL,
+        timezone VARCHAR(100) NOT NULL,
+        why_apply TEXT NOT NULL,
+        experience TEXT DEFAULT '',
+        hours_per_week VARCHAR(50) DEFAULT '',
+        status VARCHAR(20) NOT NULL DEFAULT 'pending',
+        admin_notes TEXT DEFAULT '',
+        submitted_at TIMESTAMPTZ DEFAULT NOW(),
+        custom_answers JSONB DEFAULT '{}'
+      )
+    `);
 
     await client.query(`
       CREATE TABLE IF NOT EXISTS rules (
