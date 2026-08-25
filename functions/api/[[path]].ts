@@ -1964,6 +1964,7 @@ const BUILDER_FORM_CONFIG = {
   fields: [
     { id: "minecraftUsername", label: "Minecraft Username", type: "text", placeholder: "e.g. Steve", required: true, active: true, core: true },
     { id: "discordUsername", label: "Discord Username", type: "text", placeholder: "e.g. steve#0001", required: true, active: true, core: true },
+    { id: "timezone", label: "Timezone", type: "select", placeholder: "", required: true, active: true, core: false, options: ["UTC-12 to UTC-10", "UTC-9 to UTC-7 (US West)", "UTC-6 to UTC-4 (US East)", "UTC-3 to UTC-1", "UTC+0 to UTC+2 (Europe)", "UTC+3 to UTC+5", "UTC+6 to UTC+8 (Asia)", "UTC+9 to UTC+12"] },
     { id: "buildExperience", label: "What can you build?", type: "textarea", placeholder: "Tell us about your building style, areas of expertise (medieval, modern, redstone...)...", required: true, active: true },
     { id: "portfolio", label: "Portfolio / screenshots", type: "textarea", placeholder: "Paste links to your builds (Imgur, Planet Minecraft, Discord screenshots...) or describe them.", required: false, active: true },
     { id: "hoursPerWeek", label: "Hours per week", type: "text", placeholder: "e.g. 10-15 hours", required: false, active: true },
@@ -1975,6 +1976,7 @@ const DEVELOPER_FORM_CONFIG = {
   fields: [
     { id: "minecraftUsername", label: "Minecraft Username", type: "text", placeholder: "e.g. Steve", required: true, active: true, core: true },
     { id: "discordUsername", label: "Discord Username", type: "text", placeholder: "e.g. steve#0001", required: true, active: true, core: true },
+    { id: "timezone", label: "Timezone", type: "select", placeholder: "", required: true, active: true, core: false, options: ["UTC-12 to UTC-10", "UTC-9 to UTC-7 (US West)", "UTC-6 to UTC-4 (US East)", "UTC-3 to UTC-1", "UTC+0 to UTC+2 (Europe)", "UTC+3 to UTC+5", "UTC+6 to UTC+8 (Asia)", "UTC+9 to UTC+12"] },
     { id: "devExperience", label: "Developer experience", type: "textarea", placeholder: "Languages, plugins, past projects — tell us what you can do...", required: true, active: true },
     { id: "portfolio", label: "GitHub / portfolio", type: "text", placeholder: "https://github.com/you or other links", required: false, active: true },
     { id: "hoursPerWeek", label: "Hours per week", type: "text", placeholder: "e.g. 10-15 hours", required: false, active: true },

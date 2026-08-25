@@ -9,7 +9,7 @@ const DEFAULT_FORM_CONFIG = {
     { id: "minecraftUsername", label: "Minecraft Username", type: "text", placeholder: "e.g. Steve", required: true, active: true, core: true },
     { id: "discordUsername", label: "Discord Username", type: "text", placeholder: "e.g. steve#0001", required: true, active: true, core: true },
     { id: "age", label: "Age", type: "text", placeholder: "e.g. 16", required: true, active: true, core: false },
-    { id: "timezone", label: "Timezone", type: "select", placeholder: "", required: true, active: true, core: false },
+    { id: "timezone", label: "Timezone", type: "select", placeholder: "", required: true, active: true, core: false, options: ["EST/EDT (North America)", "CST/CDT (North America)", "PST/PDT (North America)", "GMT/BST (Europe)", "CET/CEST (Europe)", "AEST/AEDT (Australia)", "Asia/Oceania", "Other"] },
     { id: "hoursPerWeek", label: "Hours per week", type: "text", placeholder: "e.g. 10-15 hours", required: false, active: true, core: false },
     { id: "whyApply", label: "Why do you want to be staff?", type: "textarea", placeholder: "Tell us why you want to join the team and what makes you a good fit...", required: true, active: true, core: false },
     { id: "experience", label: "Previous staff experience", type: "textarea", placeholder: "List any previous Minecraft staff experience, server names, roles, etc.", required: false, active: true, core: false },
@@ -58,7 +58,16 @@ router.get("/form", async (_req, res) => {
     const { rows } = await client.query("SELECT staff_form_config FROM site_settings LIMIT 1");
     const raw = rows[0]?.staff_form_config;
     if (raw) {
-      try { return res.json(JSON.parse(raw)); } catch {}
+      try {
+        const parsed = JSON.parse(raw);
+        // Ensure timezone field has options if missing
+        const tzField = parsed.fields?.find((f: any) => f.id === "timezone");
+        if (tzField && (!tzField.options || tzField.options.length === 0)) {
+          const defaultTzField = DEFAULT_FORM_CONFIG.fields.find(f => f.id === "timezone");
+          if (defaultTzField) tzField.options = defaultTzField.options;
+        }
+        return res.json(parsed);
+      } catch {}
     }
     res.json(DEFAULT_FORM_CONFIG);
   } catch { res.json(DEFAULT_FORM_CONFIG); }

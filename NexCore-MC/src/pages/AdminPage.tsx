@@ -1474,6 +1474,7 @@ export default function AdminPage() {
         setRoleColorsDraft(nextColors);
         setColorSuccess("Role colors saved and applied everywhere!");
         window.dispatchEvent(new Event("role-colors-updated"));
+        fetchStaff();
       } else {
         const err = await r.json().catch(() => ({}));
         setColorSuccess(err.error ? `Error: ${err.error}` : "Failed to save role colors");
@@ -3622,11 +3623,10 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   </p>
                   <div className="space-y-3">
                     {([
-                      { key: "staff" as const, label: "Staff Applications" },
-                      { key: "builder" as const, label: "Builder Applications" },
-                      { key: "developer" as const, label: "Developer Applications" },
-                    ] as const).map(({ key, label }) => {
-                      const isOpen = appsOpen?.[key] ?? true;
+                      { key: "staff" as const, label: "Staff Applications", isOpen: staffAppsOpen, toggle: toggleStaffApps },
+                      { key: "builder" as const, label: "Builder Applications", isOpen: builderAppsOpen, toggle: toggleBuilderApps },
+                      { key: "developer" as const, label: "Developer Applications", isOpen: developerAppsOpen, toggle: toggleDeveloperApps },
+                    ] as const).map(({ key, label, isOpen, toggle }) => {
                       return (
                         <div key={key} className="flex items-center justify-between p-3 rounded-xl bg-background border border-border/50">
                           <span className="text-white font-heading font-bold text-sm">{label}</span>
@@ -3635,7 +3635,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                               {isOpen ? "Open" : "Closed"}
                             </span>
                             <button
-                              onClick={() => saveExtraSettings({ appsOpen: { ...(appsOpen ?? { staff: true, builder: true, developer: true }), [key]: !isOpen } })}
+                              onClick={() => toggle(!isOpen)}
                               className={`flex items-center gap-2 px-3 py-1.5 rounded-xl font-heading font-bold text-xs transition-all ${isOpen ? "border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20" : "bg-gradient-to-r from-green-500 to-emerald-600 text-white hover:scale-105"}`}>
                               {isOpen ? <ToggleRight className="w-3.5 h-3.5" /> : <ToggleLeft className="w-3.5 h-3.5" />}
                               {isOpen ? "Close" : "Open"}
@@ -4920,14 +4920,18 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  {[
-                    ["Minecraft IGN", selectedApp.minecraftUsername],
-                    ["Discord", selectedApp.discordUsername],
-                    ["Age", selectedApp.age],
-                    ["Timezone", selectedApp.timezone],
-                    ["Hours/Week", selectedApp.hoursPerWeek || "Not specified"],
-                    ["Submitted", new Date(selectedApp.submittedAt).toLocaleDateString()],
-                  ].map(([k, v]) => (
+                  {(() => {
+                    const answers = typeof selectedApp.customAnswers === "string" ? JSON.parse(selectedApp.customAnswers || "{}") : selectedApp.customAnswers;
+                    const tz = selectedApp.timezone || (answers as Record<string, string>)?.timezone || "Not specified";
+                    return [
+                      ["Minecraft IGN", selectedApp.minecraftUsername],
+                      ["Discord", selectedApp.discordUsername],
+                      ["Age", selectedApp.age || "Not specified"],
+                      ["Timezone", tz],
+                      ["Hours/Week", selectedApp.hoursPerWeek || "Not specified"],
+                      ["Submitted", new Date(selectedApp.submittedAt).toLocaleDateString()],
+                    ];
+                  })().map(([k, v]) => (
                     <div key={k} className="bg-background/60 rounded-xl p-3">
                       <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p>
                       <p className="text-white font-sans text-sm font-semibold">{v}</p>
@@ -4949,7 +4953,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
 
                 {selectedApp.customAnswers && (() => {
                   const answers = typeof selectedApp.customAnswers === "string" ? JSON.parse(selectedApp.customAnswers || "{}") : selectedApp.customAnswers;
-                  const entries = Object.entries(answers as Record<string, string>).filter(([, v]) => v?.trim());
+                  const entries = Object.entries(answers as Record<string, string>).filter(([k, v]) => k !== "timezone" && v?.trim());
                   if (entries.length === 0) return null;
                   return (
                     <div>
