@@ -804,7 +804,8 @@ export function PublicChat() {
 
     // NEW MESSAGE with exact rank
     const authorName = currentUsername;
-    const assignedRole = player?.role ? String(player.role).toLowerCase() : isStaff ? "staff" : "player";
+    const isRealUser = currentUsername !== "Guest";
+    const assignedRole = player?.role ? String(player.role).toLowerCase() : (isStaff && isRealUser) ? "staff" : "player";
     const localMessageId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
     const localMessage: ChatMessage = {

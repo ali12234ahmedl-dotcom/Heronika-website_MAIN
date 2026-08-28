@@ -134,7 +134,8 @@ router.post("/", async (req, res) => {
       } catch {}
     }
 
-    const role = verifiedUsername ? verifiedRole : "player";
+    // Only assign role from token if we have a verified username — no username = Guest = player always
+    const role = (verifiedUsername && verifiedRole) ? verifiedRole : "player";
     let author = (verifiedUsername || String(req.body.author || "Guest")).trim();
 
     if (!isVerifiedStaff) {
