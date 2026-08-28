@@ -1048,11 +1048,6 @@ export default function AdminPage() {
   const [colorSuccess, setColorSuccess] = useState("");
 
   const isExecutive = Boolean(admin?.role && ["apex", "administrator", "admin", "owner", "co-owner"].includes(admin.role.toLowerCase().trim()));
-  // Apex, Administrator, Owner, Co-Owner, or anyone with manage_roles permission can manage roles & badges
-  const canManageRoles = Boolean(
-    (admin?.role && ["apex", "administrator", "owner", "co-owner"].includes(admin.role.toLowerCase().trim())) ||
-    hasPermission("manage_roles")
-  );
   
   const adminPerms: string[] = (() => {
     if (!admin) return [];
@@ -1081,6 +1076,11 @@ export default function AdminPage() {
   };
 
   const isOwner = isExecutive || hasPermission("manage_staff");
+  // Apex, Administrator, Owner, Co-Owner, or anyone with manage_roles permission can manage roles & badges
+  const canManageRoles = Boolean(
+    (admin?.role && ["apex", "administrator", "owner", "co-owner"].includes(admin.role.toLowerCase().trim())) ||
+    hasPermission("manage_roles")
+  );
 
   // Deduplicated custom role names (roles added in Settings that are NOT built-in DEFAULT_ROLES)
   const uniqueCustomRoles = Array.from(
