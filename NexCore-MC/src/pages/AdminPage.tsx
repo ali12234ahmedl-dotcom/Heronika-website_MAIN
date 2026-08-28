@@ -274,8 +274,46 @@ const ROLE_GRADIENTS: Record<string, { start: string; end: string }> = {
 };
 const DEFAULT_GRADIENT = { start: "#94a3b8", end: "#64748b" };
 
+const normalizeRoleColorMap = (input: Record<string, any> | string | null | undefined) => {
+  const next: Record<string, { start: string; end: string; name?: string }> = {};
+  if (typeof input === "string") {
+    try {
+      const parsed = JSON.parse(input);
+      if (parsed && typeof parsed === "object") return normalizeRoleColorMap(parsed);
+    } catch {}
+    return next;
+  }
+  if (!input || typeof input !== "object") return next;
+
+  Object.entries(input).forEach(([rawKey, rawValue]) => {
+    if (!rawKey || typeof rawValue !== "object" || rawValue === null) return;
+    const key = String(rawKey).trim();
+    if (!key) return;
+    const start = String((rawValue as any).start || "#64748b");
+    const end = String((rawValue as any).end || "#334155");
+    const name = typeof (rawValue as any).name === "string" && (rawValue as any).name.trim() ? (rawValue as any).name.trim() : key;
+    const entry = { start, end, name };
+    next[key] = entry;
+    next[key.toLowerCase()] = entry;
+  });
+
+  return next;
+};
+
+const resolveRoleColorEntry = (role: string, ...maps: Array<Record<string, { start: string; end: string; name?: string }> | undefined>) => {
+  const key = String(role || "").trim();
+  if (!key) return undefined;
+  const lowerKey = key.toLowerCase();
+  for (const map of maps) {
+    if (!map) continue;
+    if (map[key]) return map[key];
+    if (map[lowerKey]) return map[lowerKey];
+  }
+  return undefined;
+};
+
 const gradientFor = (role: string, start?: string | null, end?: string | null) => {
-  const def = ROLE_GRADIENTS[role] ?? DEFAULT_GRADIENT;
+  const def = ROLE_GRADIENTS[role] ?? ROLE_GRADIENTS[String(role || "").toLowerCase()] ?? DEFAULT_GRADIENT;
   return { start: start || def.start, end: end || def.end };
 };
 
@@ -1122,8 +1160,9 @@ export default function AdminPage() {
     try {
       const rc = await fetch(`${BASE}/api/role-colors`).then(r => r.ok ? r.json() : null);
       if (rc && typeof rc === "object") {
-        setRoleColors(rc);
-        setRoleColorsDraft(rc);
+        const normalized = normalizeRoleColorMap(rc);
+        setRoleColors(normalized);
+        setRoleColorsDraft(normalized);
       }
     } catch {}
   }, []);
@@ -1137,8 +1176,9 @@ export default function AdminPage() {
       const rc = await fetch(`${BASE}/api/admin/role-colors`, { headers: { Authorization: `Bearer ${token}` } });
       if (rc.ok) {
         const data = await rc.json();
-        setRoleColors(data);
-        setRoleColorsDraft(data);
+        const normalized = normalizeRoleColorMap(data);
+        setRoleColors(normalized);
+        setRoleColorsDraft(normalized);
       }
     } finally { setStaffLoading(false); }
   }, [token]);
@@ -1523,14 +1563,15 @@ export default function AdminPage() {
     setRoleColorsSaving(true);
     setColorSuccess("");
     try {
+      const payload = normalizeRoleColorMap(roleColorsDraft);
       const r = await fetch(`${BASE}/api/admin/role-colors`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify(roleColorsDraft),
+        body: JSON.stringify(payload),
       });
       if (r.ok) {
-        const saved = await r.json().catch(() => roleColorsDraft);
-        const nextColors = saved && typeof saved === "object" ? saved : roleColorsDraft;
+        const saved = await r.json().catch(() => payload);
+        const nextColors = normalizeRoleColorMap(saved && typeof saved === "object" ? saved : payload);
         setRoleColors(nextColors);
         setRoleColorsDraft(nextColors);
         setColorSuccess("Role colors saved and applied everywhere!");
@@ -1553,8 +1594,8 @@ export default function AdminPage() {
       setNewRoleError("Please enter a role name");
       return;
     }
-    setRoleColorsDraft(prev => ({
-      ...prev,
+    setRoleColorsDraft(prev => normalizeRoleColorMap({
+      ...normalizeRoleColorMap(prev),
       [trimmed]: { start: newRoleStart, end: newRoleEnd, name: trimmed },
     }));
     setNewRoleName("");
@@ -1564,16 +1605,18 @@ export default function AdminPage() {
 
   const deleteCustomRole = (roleNameToDelete: string) => {
     setRoleColorsDraft(prev => {
-      const next = { ...prev };
-      delete next[roleNameToDelete];
-      delete next[roleNameToDelete.toLowerCase()];
+      const next = normalizeRoleColorMap(prev);
+      const key = String(roleNameToDelete || "").trim();
+      if (!key) return next;
+      delete next[key];
+      delete next[key.toLowerCase()];
       return next;
     });
     setDeleteRoleConfirm(null);
   };
 
   const roleGradientFor = (role: string, start?: string | null, end?: string | null) => {
-    const rc = roleColorsDraft[role] ?? roleColorsDraft[role.toLowerCase()] ?? roleColors[role] ?? roleColors[role.toLowerCase()];
+    const rc = resolveRoleColorEntry(role, roleColorsDraft, roleColors);
     if (rc?.start && rc?.end) return { start: rc.start, end: rc.end };
     return gradientFor(role, start, end);
   };

@@ -122,16 +122,35 @@ function applyFavicon(url: string) {
   document.head.appendChild(apple);
 }
 
-function parseRoleColorsJson(raw: unknown): Record<string, { start: string; end: string }> {
-  if (!raw) return {};
-  if (typeof raw === "object") return raw as Record<string, { start: string; end: string }>;
+function normalizeRoleColorMap(raw: unknown): Record<string, { start: string; end: string; name?: string }> {
+  const next: Record<string, { start: string; end: string; name?: string }> = {};
   if (typeof raw === "string") {
     try {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") return parsed;
+      if (parsed && typeof parsed === "object") return normalizeRoleColorMap(parsed);
     } catch {}
+    return next;
   }
-  return {};
+  if (!raw || typeof raw !== "object") return next;
+
+  Object.entries(raw as Record<string, any>).forEach(([rawKey, value]) => {
+    if (!rawKey || typeof value !== "object" || value === null) return;
+    const key = String(rawKey).trim();
+    if (!key) return;
+    const entry = {
+      start: String((value as any).start || "#64748b"),
+      end: String((value as any).end || "#334155"),
+      name: typeof (value as any).name === "string" && (value as any).name.trim() ? (value as any).name.trim() : key,
+    };
+    next[key] = entry;
+    next[key.toLowerCase()] = entry;
+  });
+
+  return next;
+}
+
+function parseRoleColorsJson(raw: unknown): Record<string, { start: string; end: string; name?: string }> {
+  return normalizeRoleColorMap(raw);
 }
 
 const ServerSettingsContext = createContext<ServerSettings>(defaults);
@@ -143,7 +162,7 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
     try {
       const rc = await fetch(`${BASE}/api/role-colors`).then(r => r.ok ? r.json() : null);
       if (rc && typeof rc === "object") {
-        setSettings(prev => ({ ...prev, roleColors: rc }));
+        setSettings(prev => ({ ...prev, roleColors: normalizeRoleColorMap(rc) }));
       }
     } catch {}
   }, []);
@@ -171,7 +190,7 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
           logoUrl: d.logoUrl ?? "",
           tickerText: d.tickerText || defaults.tickerText,
           partnerAppsOpen: d.partnerAppsOpen ?? true,
-          roleColors: { ...prev.roleColors, ...customRoleColors },
+          roleColors: { ...normalizeRoleColorMap(prev.roleColors), ...customRoleColors },
         }));
         
         // Load extra customizable settings from localStorage for now (mocking backend)
@@ -206,17 +225,19 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
 
   const getRoleGradient = useCallback((role: string) => {
     const clean = String(role || "").toLowerCase().trim();
+    const key = String(role || "").trim();
     return (
-      settings.roleColors[role] ??
+      settings.roleColors[key] ??
       settings.roleColors[clean] ??
       DEFAULT_ROLE_GRADIENTS[clean] ??
-      DEFAULT_ROLE_GRADIENTS[role] ?? { start: "#64748b", end: "#334155" }
+      DEFAULT_ROLE_GRADIENTS[key] ?? { start: "#64748b", end: "#334155" }
     );
   }, [settings.roleColors]);
 
   const getRoleName = useCallback((role: string) => {
     const clean = String(role || "").toLowerCase().trim();
-    const c = settings.roleColors[role] ?? settings.roleColors[clean];
+    const key = String(role || "").trim();
+    const c = settings.roleColors[key] ?? settings.roleColors[clean];
     return c?.name || role;
   }, [settings.roleColors]);
 
