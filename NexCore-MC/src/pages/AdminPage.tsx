@@ -339,6 +339,65 @@ function parseDiscordColor(raw: string): string | null {
   return null;
 }
 
+function hslStringToHex(hslValue: string | null | undefined): string {
+  const clean = (hslValue || "265 84% 58%").trim();
+  const match = clean.match(/(?:^|\s)(\d{1,3})\s+(\d{1,3})%\s+(\d{1,3})%/);
+  if (!match) return "#8b5cf6";
+  const h = Number(match[1]) % 360;
+  const s = Number(match[2]) / 100;
+  const l = Number(match[3]) / 100;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r = 0; let g = 0; let b = 0;
+  if (h >= 0 && h < 60) { r = c; g = x; }
+  else if (h < 120) { r = x; g = c; }
+  else if (h < 180) { g = c; b = x; }
+  else if (h < 240) { g = x; b = c; }
+  else if (h < 300) { r = x; b = c; }
+  else { r = c; b = x; }
+  const toHex = (n: number) => Math.round((n + m) * 255).toString(16).padStart(2, "0");
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function hexToHsl(hexValue: string): string {
+  const clean = hexValue.replace("#", "").trim();
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return "265 84% 58%";
+  const value = Number.parseInt(clean, 16);
+  const r = ((value >> 16) & 255) / 255;
+  const g = ((value >> 8) & 255) / 255;
+  const b = (value & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  let h = 0;
+  if (delta !== 0) {
+    if (max === r) h = ((g - b) / delta) % 6;
+    else if (max === g) h = (b - r) / delta + 2;
+    else h = (r - g) / delta + 4;
+  }
+  h = Math.round(h * 60);
+  if (h < 0) h += 360;
+  const l = (max + min) / 2;
+  const s = delta === 0 ? 0 : delta / (1 - Math.abs(2 * l - 1));
+  const hue = Math.round(h);
+  const sat = Math.round(s * 100);
+  const light = Math.round(l * 100);
+  return `${hue} ${sat}% ${light}%`;
+}
+
+function normalizeThemeColor(value: string | null | undefined): string {
+  const clean = (value || "265 84% 58%").trim();
+  if (!clean) return "265 84% 58%";
+  if (clean.startsWith("#")) return hexToHsl(clean);
+  if (clean.startsWith("hsl(")) {
+    const match = clean.match(/hsl\(\s*(\d{1,3})\s*,\s*(\d{1,3})%\s*,\s*(\d{1,3})%\s*\)/i);
+    if (match) return `${match[1]} ${match[2]}% ${match[3]}%`;
+  }
+  if (clean.includes(",")) return clean.replace(/,/g, " ");
+  return clean;
+}
+
 function ColorWheel({ label, value, onChange }: {
   label: string; value: string; onChange: (hex: string) => void;
 }) {
@@ -1549,8 +1608,8 @@ export default function AdminPage() {
           serverName: d.serverName ?? "",
           serverIp: d.serverIp ?? "",
           discordUrl: d.discordUrl ?? "",
-          primaryColor: d.primaryColor ?? "265 84% 58%",
-          secondaryColor: d.secondaryColor ?? "45 97% 54%",
+          primaryColor: normalizeThemeColor(d.primaryColor ?? "265 84% 58%"),
+          secondaryColor: normalizeThemeColor(d.secondaryColor ?? "45 97% 54%"),
           bannerEnabled: d.bannerEnabled ?? false,
           bannerText: d.bannerText ?? "",
           bannerColor: d.bannerColor ?? "primary",
@@ -1655,19 +1714,21 @@ export default function AdminPage() {
   };
 
   const saveColorTheme = async (primary: string, secondary: string) => {
+    const normalizedPrimary = normalizeThemeColor(primary);
+    const normalizedSecondary = normalizeThemeColor(secondary);
     if (!token) return;
     setColorSaving(true); setColorSuccess("");
     try {
       const r = await fetch(`${BASE}/api/settings`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ primaryColor: primary, secondaryColor: secondary }),
+        body: JSON.stringify({ primaryColor: normalizedPrimary, secondaryColor: normalizedSecondary }),
       });
       if (r.ok) {
-        setSiteForm(f => ({ ...f, primaryColor: primary, secondaryColor: secondary }));
+        setSiteForm(f => ({ ...f, primaryColor: normalizedPrimary, secondaryColor: normalizedSecondary }));
         let style = document.getElementById("theme-color-vars");
         if (!style) { style = document.createElement("style"); style.id = "theme-color-vars"; document.head.appendChild(style); }
-        style.textContent = `:root { --primary: ${primary}; --secondary: ${secondary}; --accent: ${secondary}; --ring: ${primary}; }`;
+        style.textContent = `:root { --primary: ${normalizedPrimary}; --secondary: ${normalizedSecondary}; --accent: ${normalizedSecondary}; --ring: ${normalizedPrimary}; }`;
         setColorSuccess("Color theme applied!");
         setTimeout(() => setColorSuccess(""), 3000);
       }
@@ -3719,9 +3780,51 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   <p className="text-muted-foreground text-xs font-sans mb-4">
                     Pick a color scheme for buttons, glows, gradients, and accents across the whole site.
                   </p>
+
+                  <div className="rounded-xl border border-border/40 bg-background/50 p-3 mb-4">
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="text-[10px] font-heading uppercase tracking-wider text-muted-foreground">Custom colors</span>
+                      <div className="flex gap-2">
+                        <span className="w-5 h-5 rounded-full border border-white/20" style={{ background: hslStringToHex(siteForm.primaryColor) }} />
+                        <span className="w-5 h-5 rounded-full border border-white/20" style={{ background: hslStringToHex(siteForm.secondaryColor) }} />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="block text-[10px] font-heading uppercase tracking-wider text-muted-foreground">
+                        Primary
+                        <input
+                          type="color"
+                          value={hslStringToHex(siteForm.primaryColor)}
+                          onChange={e => setSiteForm(f => ({ ...f, primaryColor: hexToHsl(e.target.value) }))}
+                          className="mt-1.5 h-10 w-full rounded-lg border border-border/50 bg-background p-1 cursor-pointer"
+                        />
+                      </label>
+                      <label className="block text-[10px] font-heading uppercase tracking-wider text-muted-foreground">
+                        Secondary
+                        <input
+                          type="color"
+                          value={hslStringToHex(siteForm.secondaryColor)}
+                          onChange={e => setSiteForm(f => ({ ...f, secondaryColor: hexToHsl(e.target.value) }))}
+                          className="mt-1.5 h-10 w-full rounded-lg border border-border/50 bg-background p-1 cursor-pointer"
+                        />
+                      </label>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => saveColorTheme(siteForm.primaryColor, siteForm.secondaryColor)}
+                      disabled={colorSaving}
+                      className="mt-3 w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.01] transition-all disabled:opacity-60"
+                    >
+                      {colorSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Palette className="w-4 h-4" />}
+                      Apply custom colors
+                    </button>
+                  </div>
+
                   <div className="grid grid-cols-1 gap-2">
                     {COLOR_PRESETS.map(preset => {
-                      const isActive = siteForm.primaryColor === preset.primary && siteForm.secondaryColor === preset.secondary;
+                      const activePrimary = normalizeThemeColor(siteForm.primaryColor);
+                      const activeSecondary = normalizeThemeColor(siteForm.secondaryColor);
+                      const isActive = activePrimary === preset.primary && activeSecondary === preset.secondary;
                       return (
                         <button key={preset.name} type="button"
                           onClick={() => saveColorTheme(preset.primary, preset.secondary)}
