@@ -11,7 +11,7 @@ import {
   Sparkles,
   Ticket,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 
 type SupportLink = {
