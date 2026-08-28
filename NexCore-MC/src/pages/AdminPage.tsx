@@ -998,6 +998,8 @@ export default function AdminPage() {
   );
 
   const { serverName, storeCategories, whyChooseUs, appsOpen, rules, saveExtraSettings } = useServerSettings();
+  const livePreviewPrimary = siteForm.primaryColor ? `hsl(${siteForm.primaryColor})` : "hsl(265 84% 58%)";
+  const livePreviewSecondary = siteForm.secondaryColor ? `hsl(${siteForm.secondaryColor})` : "hsl(45 97% 54%)";
   
   // Extra UI states
   const [storeCatManagerOpen, setStoreCatManagerOpen] = useState(false);
@@ -3738,6 +3740,67 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     })}
                   </div>
                   {colorSuccess && <p className="text-green-400 text-sm font-sans mt-3">✓ {colorSuccess}</p>}
+                </div>
+              )}
+
+              {(isOwner || hasPermission("manage_staff")) && (
+                <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
+                  <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-3 flex items-center gap-2">
+                    <Eye className="w-4 h-4 text-primary" /> Live Website Preview
+                  </h3>
+                  <div className="overflow-hidden rounded-2xl border border-border/40 bg-[#0c0f14] shadow-2xl">
+                    {(siteForm.bannerEnabled && siteForm.bannerText.trim()) && (
+                      <div className="px-4 py-2 text-xs font-heading uppercase tracking-wider text-white" style={{ background: `linear-gradient(135deg, ${livePreviewPrimary}, ${livePreviewSecondary})` }}>
+                        {siteForm.bannerText.trim()}
+                      </div>
+                    )}
+                    <div className="p-4 md:p-5" style={{ background: `linear-gradient(180deg, rgba(12,15,20,0.96), rgba(17,24,39,0.9))` }}>
+                      <div className="flex items-center justify-between gap-3 pb-4 border-b border-border/30">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <img src={siteForm.logoUrl || `${import.meta.env.BASE_URL}images/nexcore-logo.webp`} alt="Logo preview" className="w-9 h-9 rounded-xl object-cover border border-border/40" onError={e => { (e.target as HTMLImageElement).src = `${import.meta.env.BASE_URL}images/nexcore-logo.webp`; }} />
+                          <div className="min-w-0">
+                            <div className="text-white font-display font-black uppercase tracking-wider text-sm truncate">{siteForm.serverName || "HERONIKA NETWORK"}</div>
+                            <div className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Official Minecraft Server</div>
+                          </div>
+                        </div>
+                        <div className="hidden sm:flex items-center gap-2">
+                          {['Store', 'Ranks', 'Discord'].map((item) => (
+                            <span key={item} className="px-2.5 py-1 rounded-full border border-border/40 bg-white/5 text-[10px] font-heading uppercase tracking-wider text-muted-foreground">{item}</span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="pt-5 md:pt-6 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+                        <div className="max-w-xl">
+                          <div className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[10px] font-heading uppercase tracking-wider text-primary mb-3">
+                            <Sparkles className="w-3.5 h-3.5" /> Site Preview
+                          </div>
+                          <h4 className="font-display text-3xl md:text-4xl font-black uppercase text-white leading-none tracking-tight">Play {siteForm.serverName || "HERONIKA NETWORK"}</h4>
+                          <p className="mt-3 text-sm md:text-base text-muted-foreground font-sans max-w-md">
+                            {siteForm.maintenanceMode
+                              ? (siteForm.maintenanceMessage || "Scheduled maintenance is currently active.")
+                              : "Build, battle, and grow your legacy across our network with ranks, events, and a thriving community."}
+                          </p>
+                          <div className="mt-4 flex flex-wrap gap-3">
+                            <button type="button" className="px-4 py-2 rounded-xl text-xs font-display font-bold uppercase tracking-wider text-white shadow-lg" style={{ background: `linear-gradient(135deg, ${livePreviewPrimary}, ${livePreviewSecondary})` }}>Join Now</button>
+                            <button type="button" className="px-4 py-2 rounded-xl border border-border/50 bg-white/5 text-xs font-display font-bold uppercase tracking-wider text-white">Discord</button>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-3 gap-3 min-w-[230px]">
+                          {[
+                            { label: "Players", value: "1.2K+" },
+                            { label: "Events", value: "24/7" },
+                            { label: "Support", value: "Online" },
+                          ].map((stat) => (
+                            <div key={stat.label} className="rounded-xl border border-border/40 bg-white/5 p-3 text-center">
+                              <div className="text-lg font-display font-black text-white">{stat.value}</div>
+                              <div className="text-[10px] font-heading uppercase tracking-wider text-muted-foreground">{stat.label}</div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
 
