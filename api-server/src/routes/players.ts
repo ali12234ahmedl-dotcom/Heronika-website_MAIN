@@ -265,10 +265,10 @@ router.patch("/:id/role", requireAuth, async (req, res) => {
     } else {
       rolesArr = String(role).split(",").map(r => r.trim().toLowerCase()).filter(Boolean);
     }
-    const valid = ALL_PLAYER_ROLES;
+    // Allow any role name (including custom roles from Settings) - basic sanitization only
     for (const r of rolesArr) {
-      if (!valid.includes(r)) {
-        res.status(400).json({ error: `Invalid role '${r}'. Allowed: ${valid.join(", ")}` });
+      if (!/^[a-z0-9 _+\-]+$/i.test(r)) {
+        res.status(400).json({ error: `Invalid role name '${r}'. Only letters, numbers, spaces, +, _ and - are allowed.` });
         return;
       }
     }

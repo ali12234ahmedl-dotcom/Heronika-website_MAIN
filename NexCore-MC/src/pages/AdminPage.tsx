@@ -1079,18 +1079,24 @@ export default function AdminPage() {
 
   const isOwner = isExecutive || hasPermission("manage_staff");
 
-  const customRoleNames = Object.keys(roleColorsDraft);
+  // Deduplicated custom role names (roles added in Settings that are NOT built-in DEFAULT_ROLES)
+  const uniqueCustomRoles = Array.from(
+    new Map(
+      Object.keys(roleColorsDraft)
+        .filter(k => !DEFAULT_ROLES.map(r => r.toLowerCase()).includes(k.toLowerCase()))
+        .map(k => [k.toLowerCase(), k])
+    ).values()
+  );
   const activeAllRoles = Array.from(
     new Set([
       ...DEFAULT_ROLES,
-      ...Object.keys(roleColors),
-      ...customRoleNames,
+      ...uniqueCustomRoles,
     ])
   );
   const activeStaffRoles = Array.from(
     new Set([
       ...STAFF_DEFAULT_ROLES,
-      ...customRoleNames,
+      ...uniqueCustomRoles,
     ])
   );
 
@@ -1156,15 +1162,28 @@ export default function AdminPage() {
     } finally { setChatLoading(false); }
   }, [token]);
 
+  const buildRoleColorBaseline = (savedColors: Record<string, any> = {}) => {
+    const baseline: Record<string, { start: string; end: string; name?: string }> = {};
+    for (const role of DEFAULT_ROLES) {
+      const g = ROLE_GRADIENTS[role] ?? DEFAULT_GRADIENT;
+      baseline[role] = { ...g, name: role };
+      baseline[role.toLowerCase()] = { ...g, name: role };
+    }
+    const saved = normalizeRoleColorMap(savedColors);
+    return { ...baseline, ...saved };
+  };
+
   const fetchRoleColors = useCallback(async () => {
     try {
       const rc = await fetch(`${BASE}/api/role-colors`).then(r => r.ok ? r.json() : null);
-      if (rc && typeof rc === "object") {
-        const normalized = normalizeRoleColorMap(rc);
-        setRoleColors(normalized);
-        setRoleColorsDraft(normalized);
-      }
-    } catch {}
+      const merged = buildRoleColorBaseline(rc && typeof rc === "object" ? rc : {});
+      setRoleColors(merged);
+      setRoleColorsDraft(merged);
+    } catch {
+      const merged = buildRoleColorBaseline({});
+      setRoleColors(merged);
+      setRoleColorsDraft(merged);
+    }
   }, []);
 
   const fetchStaff = useCallback(async () => {
@@ -1176,9 +1195,9 @@ export default function AdminPage() {
       const rc = await fetch(`${BASE}/api/admin/role-colors`, { headers: { Authorization: `Bearer ${token}` } });
       if (rc.ok) {
         const data = await rc.json();
-        const normalized = normalizeRoleColorMap(data);
-        setRoleColors(normalized);
-        setRoleColorsDraft(normalized);
+        const merged = buildRoleColorBaseline(data && typeof data === "object" ? data : {});
+        setRoleColors(merged);
+        setRoleColorsDraft(merged);
       }
     } finally { setStaffLoading(false); }
   }, [token]);
