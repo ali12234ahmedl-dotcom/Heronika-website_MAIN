@@ -161,9 +161,13 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
   const fetchRoleColors = useCallback(async () => {
     try {
       const rc = await fetch(`${BASE}/api/role-colors`).then(r => r.ok ? r.json() : null);
-      if (rc && typeof rc === "object") {
-        setSettings(prev => ({ ...prev, roleColors: normalizeRoleColorMap(rc) }));
-      }
+      // Build baseline from DEFAULT_ROLE_GRADIENTS so all roles always have a color
+      const baseline: Record<string, { start: string; end: string; name?: string }> = {};
+      Object.entries(DEFAULT_ROLE_GRADIENTS).forEach(([k, v]) => {
+        baseline[k] = { ...v, name: k };
+      });
+      const saved = rc && typeof rc === "object" ? normalizeRoleColorMap(rc) : {};
+      setSettings(prev => ({ ...prev, roleColors: { ...baseline, ...saved } }));
     } catch {}
   }, []);
 
@@ -190,7 +194,7 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
           logoUrl: d.logoUrl ?? "",
           tickerText: d.tickerText || defaults.tickerText,
           partnerAppsOpen: d.partnerAppsOpen ?? true,
-          roleColors: { ...normalizeRoleColorMap(prev.roleColors), ...customRoleColors },
+          roleColors: { ...Object.fromEntries(Object.entries(DEFAULT_ROLE_GRADIENTS).map(([k,v]) => [k, {...v, name: k}])), ...normalizeRoleColorMap(prev.roleColors), ...customRoleColors },
         }));
         
         // Load extra customizable settings from localStorage for now (mocking backend)
