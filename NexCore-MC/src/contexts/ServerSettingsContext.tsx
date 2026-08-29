@@ -11,6 +11,8 @@ export const DEFAULT_ROLE_GRADIENTS: Record<string, { start: string; end: string
   apprentice: { start: "#38bdf8", end: "#14b8a6" },
   "tier test coordinator": { start: "#f97316", end: "#f43f5e" },
   "tier test manager": { start: "#22c55e", end: "#0ea5e9" },
+  "coordinator tier tests": { start: "#f97316", end: "#f43f5e" },
+  coordinator: { start: "#f97316", end: "#06b6d4" },
   "developer+": { start: "#ec4899", end: "#8b5cf6" },
   developer: { start: "#d946ef", end: "#f472b6" },
   builder: { start: "#10b981", end: "#84cc16" },
@@ -25,6 +27,118 @@ export const DEFAULT_ROLE_GRADIENTS: Record<string, { start: string; end: string
   rogue: { start: "#10b981", end: "#065f46" },
   player: { start: "#64748b", end: "#334155" },
 };
+
+export function hslStringToHex(hslValue: string | null | undefined): string {
+  const clean = (hslValue || "265 84% 58%").trim();
+  const match = clean.match(/(?:^|\s)(\d{1,3})\s+(\d{1,3})%\s+(\d{1,3})%/);
+  if (!match) return "#8b5cf6";
+  const h = Number(match[1]) % 360;
+  const s = Number(match[2]) / 100;
+  const l = Number(match[3]) / 100;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r = 0; let g = 0; let b = 0;
+  if (h >= 0 && h < 60) { r = c; g = x; }
+  else if (h < 120) { r = x; g = c; }
+  else if (h < 180) { g = c; b = x; }
+  else if (h < 240) { g = x; b = c; }
+  else if (h < 300) { r = x; b = c; }
+  else { r = c; b = x; }
+  const toHex = (n: number) => Math.round((n + m) * 255).toString(16).padStart(2, "0");
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+export function hexToHsl(hexValue: string): string {
+  const clean = hexValue.replace("#", "").trim();
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return "265 84% 58%";
+  const value = Number.parseInt(clean, 16);
+  const r = ((value >> 16) & 255) / 255;
+  const g = ((value >> 8) & 255) / 255;
+  const b = (value & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  let h = 0;
+  if (delta !== 0) {
+    if (max === r) h = ((g - b) / delta) % 6;
+    else if (max === g) h = (b - r) / delta + 2;
+    else h = (r - g) / delta + 4;
+  }
+  h = Math.round(h * 60);
+  if (h < 0) h += 360;
+  const l = (max + min) / 2;
+  const s = delta === 0 ? 0 : delta / (1 - Math.abs(2 * l - 1));
+  const hue = Math.round(h);
+  const sat = Math.round(s * 100);
+  const light = Math.round(l * 100);
+  return `${hue} ${sat}% ${light}%`;
+}
+
+export function normalizeThemeColor(value: string | null | undefined): string {
+  const clean = (value || "265 84% 58%").trim();
+  if (!clean) return "265 84% 58%";
+  if (clean.startsWith("#")) return hexToHsl(clean);
+  if (clean.startsWith("hsl(")) {
+    const match = clean.match(/hsl\(\s*(\d{1,3})\s*,\s*(\d{1,3})%\s*,\s*(\d{1,3})%\s*\)/i);
+    if (match) return `${match[1]} ${match[2]}% ${match[3]}%`;
+  }
+  if (clean.includes(",")) return clean.replace(/,/g, " ");
+  return clean;
+}
+
+export function applyColors(primary: string, secondary: string) {
+  const normP = normalizeThemeColor(primary);
+  const normS = normalizeThemeColor(secondary);
+  let style = document.getElementById("theme-color-vars");
+  if (!style) {
+    style = document.createElement("style");
+    style.id = "theme-color-vars";
+    document.head.appendChild(style);
+  }
+  style.textContent = `:root { --primary: ${normP}; --secondary: ${normS}; --accent: ${normS}; --ring: ${normP}; }`;
+}
+
+export function applyFavicon(url: string) {
+  if (!url) return;
+  const links = document.querySelectorAll("link[rel*='icon']");
+  links.forEach(el => el.remove());
+  const link = document.createElement("link");
+  link.rel = "icon";
+  link.href = url;
+  document.head.appendChild(link);
+  const apple = document.createElement("link");
+  apple.rel = "apple-touch-icon";
+  apple.href = url;
+  document.head.appendChild(apple);
+}
+
+export function normalizeRoleColorMap(raw: unknown): Record<string, { start: string; end: string; name?: string }> {
+  const next: Record<string, { start: string; end: string; name?: string }> = {};
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") return normalizeRoleColorMap(parsed);
+    } catch {}
+    return next;
+  }
+  if (!raw || typeof raw !== "object") return next;
+
+  Object.entries(raw as Record<string, any>).forEach(([rawKey, value]) => {
+    if (!rawKey || typeof value !== "object" || value === null) return;
+    const key = String(rawKey).trim();
+    if (!key) return;
+    const entry = {
+      start: String((value as any).start || "#64748b"),
+      end: String((value as any).end || "#334155"),
+      name: typeof (value as any).name === "string" && (value as any).name.trim() ? (value as any).name.trim() : key,
+    };
+    next[key] = entry;
+    next[key.toLowerCase()] = entry;
+  });
+
+  return next;
+}
 
 export interface ServerSettings {
   serverName: string;
@@ -51,6 +165,9 @@ export interface ServerSettings {
   getRoleGradient: (role: string) => { start: string; end: string };
   getRoleName: (role: string) => string;
   refreshRoleColors: () => Promise<void>;
+  refreshSettings: () => Promise<void>;
+  updateThemeColors: (primary: string, secondary: string) => void;
+  updateRoleColors: (newColors: Record<string, { start: string; end: string; name?: string }>) => void;
   saveExtraSettings: (newSettings: Partial<ServerSettings>) => void;
 }
 
@@ -96,78 +213,70 @@ const defaults: ServerSettings = {
     return role;
   },
   refreshRoleColors: async () => {},
+  refreshSettings: async () => {},
+  updateThemeColors: () => {},
+  updateRoleColors: () => {},
+  saveExtraSettings: () => {},
 };
 
-function applyColors(primary: string, secondary: string) {
-  let style = document.getElementById("theme-color-vars");
-  if (!style) {
-    style = document.createElement("style");
-    style.id = "theme-color-vars";
-    document.head.appendChild(style);
-  }
-  style.textContent = `:root { --primary: ${primary}; --secondary: ${secondary}; --accent: ${secondary}; --ring: ${primary}; }`;
-}
-
-function applyFavicon(url: string) {
-  if (!url) return;
-  const links = document.querySelectorAll("link[rel*='icon']");
-  links.forEach(el => el.remove());
-  const link = document.createElement("link");
-  link.rel = "icon";
-  link.href = url;
-  document.head.appendChild(link);
-  const apple = document.createElement("link");
-  apple.rel = "apple-touch-icon";
-  apple.href = url;
-  document.head.appendChild(apple);
-}
-
-function normalizeRoleColorMap(raw: unknown): Record<string, { start: string; end: string; name?: string }> {
-  const next: Record<string, { start: string; end: string; name?: string }> = {};
-  if (typeof raw === "string") {
-    try {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") return normalizeRoleColorMap(parsed);
-    } catch {}
-    return next;
-  }
-  if (!raw || typeof raw !== "object") return next;
-
-  Object.entries(raw as Record<string, any>).forEach(([rawKey, value]) => {
-    if (!rawKey || typeof value !== "object" || value === null) return;
-    const key = String(rawKey).trim();
-    if (!key) return;
-    const entry = {
-      start: String((value as any).start || "#64748b"),
-      end: String((value as any).end || "#334155"),
-      name: typeof (value as any).name === "string" && (value as any).name.trim() ? (value as any).name.trim() : key,
-    };
-    next[key] = entry;
-    next[key.toLowerCase()] = entry;
+function getInitialRoleColors(): Record<string, { start: string; end: string; name?: string }> {
+  const baseline: Record<string, { start: string; end: string; name?: string }> = {};
+  Object.entries(DEFAULT_ROLE_GRADIENTS).forEach(([k, v]) => {
+    baseline[k] = { ...v, name: k };
+    baseline[k.toLowerCase()] = { ...v, name: k };
   });
-
-  return next;
+  try {
+    const cached = localStorage.getItem("heronika_role_colors");
+    if (cached) {
+      const parsed = normalizeRoleColorMap(cached);
+      return { ...baseline, ...parsed };
+    }
+  } catch {}
+  return baseline;
 }
 
-function parseRoleColorsJson(raw: unknown): Record<string, { start: string; end: string; name?: string }> {
-  return normalizeRoleColorMap(raw);
+function getInitialThemeColors(): { primary: string; secondary: string } {
+  try {
+    const cached = localStorage.getItem("heronika_theme_colors");
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (parsed.primary && parsed.secondary) {
+        return { primary: normalizeThemeColor(parsed.primary), secondary: normalizeThemeColor(parsed.secondary) };
+      }
+    }
+  } catch {}
+  return { primary: defaults.primaryColor, secondary: defaults.secondaryColor };
 }
 
 const ServerSettingsContext = createContext<ServerSettings>(defaults);
 
 export function ServerSettingsProvider({ children }: { children: ReactNode }) {
-  const [settings, setSettings] = useState<Omit<ServerSettings, "getRoleGradient" | "refreshRoleColors">>(defaults);
+  const [settings, setSettings] = useState<Omit<ServerSettings, "getRoleGradient" | "getRoleName" | "refreshRoleColors" | "refreshSettings" | "updateThemeColors" | "updateRoleColors" | "saveExtraSettings">>(() => {
+    const initialTheme = getInitialThemeColors();
+    const initialRoles = getInitialRoleColors();
+    applyColors(initialTheme.primary, initialTheme.secondary);
+    return {
+      ...defaults,
+      primaryColor: initialTheme.primary,
+      secondaryColor: initialTheme.secondary,
+      roleColors: initialRoles,
+    };
+  });
 
   const fetchRoleColors = useCallback(async () => {
     try {
       const rc = await fetch(`${BASE}/api/role-colors`).then(r => r.ok ? r.json() : null);
-      // Build baseline from DEFAULT_ROLE_GRADIENTS so all roles always have a color
       const baseline: Record<string, { start: string; end: string; name?: string }> = {};
       Object.entries(DEFAULT_ROLE_GRADIENTS).forEach(([k, v]) => {
         baseline[k] = { ...v, name: k };
+        baseline[k.toLowerCase()] = { ...v, name: k };
       });
       const saved = rc && typeof rc === "object" ? normalizeRoleColorMap(rc) : {};
-      setSettings(prev => ({ ...prev, roleColors: { ...baseline, ...saved } }));
+      const merged = { ...baseline, ...saved };
+      try {
+        localStorage.setItem("heronika_role_colors", JSON.stringify(merged));
+      } catch {}
+      setSettings(prev => ({ ...prev, roleColors: merged }));
     } catch {}
   }, []);
 
@@ -175,29 +284,44 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
     try {
       const d = await fetch(`${BASE}/api/settings`).then(r => r.ok ? r.json() : null);
       if (d?.serverName) {
-        const customRoleColors = parseRoleColorsJson(d.roleColors);
-        setSettings(prev => ({
-          ...prev,
-          serverName: d.serverName,
-          serverIp: d.serverIp,
-          discordUrl: d.discordUrl,
-          primaryColor: d.primaryColor || defaults.primaryColor,
-          secondaryColor: d.secondaryColor || defaults.secondaryColor,
-          bannerEnabled: d.bannerEnabled ?? false,
-          bannerText: d.bannerText ?? "",
-          bannerColor: d.bannerColor ?? "primary",
-          bannerLink: d.bannerLink ?? "",
-          maintenanceMode: d.maintenanceMode ?? false,
-          maintenanceMessage: d.maintenanceMessage || defaults.maintenanceMessage,
-          maintenanceSubtitle: d.maintenanceSubtitle || defaults.maintenanceSubtitle,
-          faviconUrl: d.faviconUrl ?? "",
-          logoUrl: d.logoUrl ?? "",
-          tickerText: d.tickerText || defaults.tickerText,
-          partnerAppsOpen: d.partnerAppsOpen ?? true,
-          roleColors: { ...Object.fromEntries(Object.entries(DEFAULT_ROLE_GRADIENTS).map(([k,v]) => [k, {...v, name: k}])), ...normalizeRoleColorMap(prev.roleColors), ...customRoleColors },
-        }));
-        
-        // Load extra customizable settings from localStorage for now (mocking backend)
+        const customRoleColors = normalizeRoleColorMap(d.roleColors);
+        const normPrimary = normalizeThemeColor(d.primaryColor || defaults.primaryColor);
+        const normSecondary = normalizeThemeColor(d.secondaryColor || defaults.secondaryColor);
+
+        try {
+          localStorage.setItem("heronika_theme_colors", JSON.stringify({ primary: normPrimary, secondary: normSecondary }));
+        } catch {}
+
+        setSettings(prev => {
+          const baseline: Record<string, { start: string; end: string; name?: string }> = {};
+          Object.entries(DEFAULT_ROLE_GRADIENTS).forEach(([k, v]) => {
+            baseline[k] = { ...v, name: k };
+            baseline[k.toLowerCase()] = { ...v, name: k };
+          });
+          const mergedRoles = { ...baseline, ...prev.roleColors, ...customRoleColors };
+          return {
+            ...prev,
+            serverName: d.serverName,
+            serverIp: d.serverIp,
+            discordUrl: d.discordUrl,
+            primaryColor: normPrimary,
+            secondaryColor: normSecondary,
+            bannerEnabled: d.bannerEnabled ?? false,
+            bannerText: d.bannerText ?? "",
+            bannerColor: d.bannerColor ?? "primary",
+            bannerLink: d.bannerLink ?? "",
+            maintenanceMode: d.maintenanceMode ?? false,
+            maintenanceMessage: d.maintenanceMessage || defaults.maintenanceMessage,
+            maintenanceSubtitle: d.maintenanceSubtitle || defaults.maintenanceSubtitle,
+            faviconUrl: d.faviconUrl ?? "",
+            logoUrl: d.logoUrl ?? "",
+            tickerText: d.tickerText || defaults.tickerText,
+            partnerAppsOpen: d.partnerAppsOpen ?? true,
+            roleColors: mergedRoles,
+          };
+        });
+
+        // Load extra customizable settings from localStorage
         const localExtra = localStorage.getItem("heronika_extra_settings");
         if (localExtra) {
           try {
@@ -205,14 +329,38 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
             setSettings(prev => ({ ...prev, ...parsed }));
           } catch {}
         }
-        
-        applyColors(d.primaryColor || defaults.primaryColor, d.secondaryColor || defaults.secondaryColor);
+
+        applyColors(normPrimary, normSecondary);
         if (d.faviconUrl) applyFavicon(d.faviconUrl);
         document.title = d.serverName;
         const icon = document.querySelector("link[rel='icon']");
         if (icon) icon.setAttribute("data-name", d.serverName);
       }
     } catch {}
+  }, []);
+
+  const updateThemeColors = useCallback((primary: string, secondary: string) => {
+    const normPrimary = normalizeThemeColor(primary);
+    const normSecondary = normalizeThemeColor(secondary);
+    applyColors(normPrimary, normSecondary);
+    try {
+      localStorage.setItem("heronika_theme_colors", JSON.stringify({ primary: normPrimary, secondary: normSecondary }));
+    } catch {}
+    setSettings(prev => ({ ...prev, primaryColor: normPrimary, secondaryColor: normSecondary }));
+  }, []);
+
+  const updateRoleColors = useCallback((newColors: Record<string, { start: string; end: string; name?: string }>) => {
+    const normalized = normalizeRoleColorMap(newColors);
+    const baseline: Record<string, { start: string; end: string; name?: string }> = {};
+    Object.entries(DEFAULT_ROLE_GRADIENTS).forEach(([k, v]) => {
+      baseline[k] = { ...v, name: k };
+      baseline[k.toLowerCase()] = { ...v, name: k };
+    });
+    const merged = { ...baseline, ...normalized };
+    try {
+      localStorage.setItem("heronika_role_colors", JSON.stringify(merged));
+    } catch {}
+    setSettings(prev => ({ ...prev, roleColors: merged }));
   }, []);
 
   useEffect(() => {
@@ -223,9 +371,39 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
       fetchRoleColors();
       loadSettings();
     };
+
+    const handleThemeColorsUpdated = (e: Event) => {
+      const customEvent = e as CustomEvent<{ primary?: string; secondary?: string }>;
+      if (customEvent.detail?.primary && customEvent.detail?.secondary) {
+        updateThemeColors(customEvent.detail.primary, customEvent.detail.secondary);
+      } else {
+        loadSettings();
+      }
+    };
+
+    const handleServerSettingsUpdated = () => {
+      loadSettings();
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === "heronika_theme_colors" || e.key === "heronika_role_colors" || e.key === "heronika_extra_settings") {
+        loadSettings();
+        fetchRoleColors();
+      }
+    };
+
     window.addEventListener("role-colors-updated", handleRoleColorsUpdated);
-    return () => window.removeEventListener("role-colors-updated", handleRoleColorsUpdated);
-  }, [loadSettings, fetchRoleColors]);
+    window.addEventListener("theme-colors-updated", handleThemeColorsUpdated);
+    window.addEventListener("server-settings-updated", handleServerSettingsUpdated);
+    window.addEventListener("storage", handleStorage);
+
+    return () => {
+      window.removeEventListener("role-colors-updated", handleRoleColorsUpdated);
+      window.removeEventListener("theme-colors-updated", handleThemeColorsUpdated);
+      window.removeEventListener("server-settings-updated", handleServerSettingsUpdated);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, [loadSettings, fetchRoleColors, updateThemeColors]);
 
   const getRoleGradient = useCallback((role: string) => {
     const clean = String(role || "").toLowerCase().trim();
@@ -248,8 +426,6 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
   const saveExtraSettings = useCallback((newSettings: Partial<ServerSettings>) => {
     setSettings(prev => {
       const merged = { ...prev, ...newSettings };
-      
-      // Save extra fields to localStorage to mock backend persistence
       const extraFields = {
         appsOpen: merged.appsOpen,
         storeCategories: merged.storeCategories,
@@ -257,16 +433,27 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
         rules: merged.rules
       };
       localStorage.setItem("heronika_extra_settings", JSON.stringify(extraFields));
-      
       return merged;
     });
   }, []);
 
   return (
-    <ServerSettingsContext.Provider value={{ ...settings, getRoleGradient, getRoleName, refreshRoleColors: fetchRoleColors, saveExtraSettings }}>
+    <ServerSettingsContext.Provider
+      value={{
+        ...settings,
+        getRoleGradient,
+        getRoleName,
+        refreshRoleColors: fetchRoleColors,
+        refreshSettings: loadSettings,
+        updateThemeColors,
+        updateRoleColors,
+        saveExtraSettings,
+      }}
+    >
       {children}
     </ServerSettingsContext.Provider>
   );
 }
 
 export const useServerSettings = () => useContext(ServerSettingsContext);
+

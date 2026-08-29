@@ -106,7 +106,7 @@ function Message({ msg }: { msg: string | null }) {
 
 export function ProfilePage() {
   const { player, updateProfile, changePassword, sendAccountCode, sendRegisterCode, deleteAccount, logout, refreshProfile } = usePlayerAuth();
-  const { getRoleGradient } = useServerSettings();
+  const { getRoleGradient, getRoleName } = useServerSettings();
   const [showAuth, setShowAuth] = useState(false);
 
   const [username, setUsername] = useState("");

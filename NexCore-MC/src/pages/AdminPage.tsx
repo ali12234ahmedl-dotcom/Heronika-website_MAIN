@@ -336,10 +336,11 @@ const GRADIENT_PRESETS: { start: string; end: string }[] = [
 ];
 
 function GradientBadge({ role, start, end, className = "" }: { role: string; start?: string | null; end?: string | null; className?: string }) {
+  const g = start && end ? { start, end } : gradientFor(role, start, end);
   return (
     <span
       className={`inline-block px-3 py-1 rounded-full text-xs font-heading font-bold uppercase tracking-widest text-white shadow-sm ${className}`}
-      style={gradientStyle(role, start, end)}
+      style={{ background: `linear-gradient(135deg, ${g.start}, ${g.end})` }}
     >
       {role}
     </span>
@@ -1596,8 +1597,11 @@ export default function AdminPage() {
         const nextColors = normalizeRoleColorMap(saved && typeof saved === "object" ? saved : payload);
         setRoleColors(nextColors);
         setRoleColorsDraft(nextColors);
+        try {
+          localStorage.setItem("heronika_role_colors", JSON.stringify(nextColors));
+        } catch {}
         setColorSuccess("Role colors saved and applied everywhere!");
-        window.dispatchEvent(new Event("role-colors-updated"));
+        window.dispatchEvent(new CustomEvent("role-colors-updated", { detail: nextColors }));
         fetchStaff();
       } else {
         const err = await r.json().catch(() => ({}));
@@ -1794,7 +1798,12 @@ export default function AdminPage() {
         let style = document.getElementById("theme-color-vars");
         if (!style) { style = document.createElement("style"); style.id = "theme-color-vars"; document.head.appendChild(style); }
         style.textContent = `:root { --primary: ${normalizedPrimary}; --secondary: ${normalizedSecondary}; --accent: ${normalizedSecondary}; --ring: ${normalizedPrimary}; }`;
-        setColorSuccess("Color theme applied!");
+        try {
+          localStorage.setItem("heronika_theme_colors", JSON.stringify({ primary: normalizedPrimary, secondary: normalizedSecondary }));
+        } catch {}
+        window.dispatchEvent(new CustomEvent("theme-colors-updated", { detail: { primary: normalizedPrimary, secondary: normalizedSecondary } }));
+        window.dispatchEvent(new Event("server-settings-updated"));
+        setColorSuccess("Color theme applied everywhere!");
         setTimeout(() => setColorSuccess(""), 3000);
       }
     } catch {  }
@@ -2235,7 +2244,8 @@ export default function AdminPage() {
       });
       const d = await r.json();
       if (!r.ok) { setSiteError(d.error || "Failed to save"); return; }
-      setSiteSuccess("Settings saved! Reload the page for all visitors to see the changes.");
+      setSiteSuccess("Settings saved! Updated everywhere across the site.");
+      window.dispatchEvent(new Event("server-settings-updated"));
     } catch { setSiteError("Network error"); }
     finally { setSiteLoading(false); }
   };

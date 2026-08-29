@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
-import { useServerSettings } from "@/contexts/ServerSettingsContext";
+import { useServerSettings, DEFAULT_ROLE_GRADIENTS } from "@/contexts/ServerSettingsContext";
 
 type ReplyInfo = {
   id: string;
@@ -101,8 +101,11 @@ type RoleBadgeInfo = {
   badgeClass: string;
   badgeStyle?: React.CSSProperties;
   nameClass: string;
+  nameStyle?: React.CSSProperties;
   cardClass: string;
+  cardStyle?: React.CSSProperties;
   iconType: "crown" | "shield" | "zap" | "star" | "code" | "hammer" | "sparkles" | "swords" | "flame" | "skull" | "bot" | "user";
+  iconColor?: string;
 };
 
 const ROLE_PRIORITY = [
@@ -141,265 +144,86 @@ function getPrimaryRole(roles: string[]): string {
 
 const getRoleBadgeInfo = (rawRole?: string, customGradient?: { start: string; end: string }, customName?: string): RoleBadgeInfo => {
   const r = String(rawRole || "player").toLowerCase().trim();
-  const bg = customGradient ? `linear-gradient(135deg, ${customGradient.start}, ${customGradient.end})` : undefined;
-  
-  const getLabel = (defaultLabel: string) => customName ? customName.toUpperCase() : defaultLabel;
+  const start = customGradient?.start || DEFAULT_ROLE_GRADIENTS[r]?.start || "#64748b";
+  const end = customGradient?.end || DEFAULT_ROLE_GRADIENTS[r]?.end || "#334155";
+  const label = customName ? customName.toUpperCase() : (rawRole || r).toUpperCase();
 
-  // Apex (Fiery Gold to Red Crimson)
-  if (r === "apex") {
-    return {
-      label: getLabel("APEX"),
-      badgeClass: "text-white font-black shadow-[0_0_14px_rgba(245,158,11,0.6)] border border-amber-400/60",
-      badgeStyle: { background: bg || "linear-gradient(135deg, #f59e0b, #ef4444)" },
-      nameClass: "bg-gradient-to-r from-amber-300 via-orange-400 to-red-400 bg-clip-text text-transparent font-black drop-shadow-[0_0_8px_rgba(245,158,11,0.5)]",
-      cardClass: "border-amber-500/40 bg-gradient-to-r from-amber-500/[0.09] to-red-500/[0.04] shadow-[0_0_15px_rgba(245,158,11,0.1)]",
-      iconType: "crown",
-    };
+  // Determine role icon type
+  let iconType: RoleBadgeInfo["iconType"] = "user";
+  if (r === "system") {
+    iconType = "bot";
+  } else if (r === "apex" || r.includes("apex") || r === "owner" || r === "sovereign") {
+    iconType = "crown";
+  } else if (r === "admin" || r === "administrator" || r.includes("admin")) {
+    iconType = "zap";
+  } else if (r === "supervisor" || r === "knight" || r === "rogue" || r.includes("guard") || r.includes("mod")) {
+    iconType = "shield";
+  } else if (r === "associate" || r === "co-owner") {
+    iconType = "star";
+  } else if (r === "apprentice" || r === "staff" || r === "divine") {
+    iconType = "sparkles";
+  } else if (r.includes("developer") || r.includes("dev")) {
+    iconType = "code";
+  } else if (r.includes("builder") || r.includes("build")) {
+    iconType = "hammer";
+  } else if (r.includes("coordinator") || r.includes("tier") || r.includes("test")) {
+    iconType = "swords";
+  } else if (r === "titan" || r.includes("fire")) {
+    iconType = "flame";
+  } else if (r === "reaper" || r.includes("skull")) {
+    iconType = "skull";
+  } else if (r !== "player") {
+    iconType = "star";
   }
 
-  // Administrator / Admin (Royal Purple to Electric Indigo)
-  if (r === "admin" || r === "administrator") {
-    return {
-      label: getLabel("ADMIN"),
-      badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(168,85,247,0.5)] border border-purple-400/40",
-      badgeStyle: { background: bg || "linear-gradient(135deg, #a855f7, #6366f1)" },
-      nameClass: "bg-gradient-to-r from-purple-300 via-fuchsia-300 to-indigo-300 bg-clip-text text-transparent font-bold",
-      cardClass: "border-purple-500/40 bg-purple-500/[0.08] shadow-[0_0_15px_rgba(168,85,247,0.08)]",
-      iconType: "zap",
-    };
-  }
-
-  // Supervisor (Blue to Cyan)
-  if (r === "supervisor") {
-    return {
-      label: getLabel("SUPERVISOR"),
-      badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(59,130,246,0.5)] border border-blue-400/40",
-      badgeStyle: { background: bg || "linear-gradient(135deg, #3b82f6, #06b6d4)" },
-      nameClass: "bg-gradient-to-r from-blue-300 to-cyan-300 bg-clip-text text-transparent font-bold",
-      cardClass: "border-blue-500/40 bg-blue-500/[0.08]",
-      iconType: "shield",
-    };
-  }
-
-  // Associate (Cyan to Sky)
-  if (r === "associate") {
-    return {
-      label: getLabel("ASSOCIATE"),
-      badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(6,182,212,0.5)] border border-cyan-400/40",
-      badgeStyle: { background: bg || "linear-gradient(135deg, #06b6d4, #22d3ee)" },
-      nameClass: "bg-gradient-to-r from-cyan-300 to-teal-200 bg-clip-text text-transparent font-bold",
-      cardClass: "border-cyan-500/40 bg-cyan-500/[0.07]",
-      iconType: "star",
-    };
-  }
-
-  // Apprentice (Sky Blue to Mint Teal)
-  if (r === "apprentice") {
-    return {
-      label: getLabel("APPRENTICE"),
-      badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(56,189,248,0.5)] border border-sky-400/40",
-      badgeStyle: { background: bg || "linear-gradient(135deg, #38bdf8, #14b8a6)" },
-      nameClass: "bg-gradient-to-r from-sky-300 to-teal-300 bg-clip-text text-transparent font-bold",
-      cardClass: "border-sky-500/40 bg-sky-500/[0.07]",
-      iconType: "sparkles",
-    };
-  }
-
-  // Rogue (Toxic Neon Emerald to Midnight Dark Green)
-  if (r === "rogue") {
-    return {
-      label: getLabel("ROGUE"),
-      badgeClass: "text-white font-extrabold shadow-[0_0_12px_rgba(16,185,129,0.6)] border border-emerald-400/50",
-      badgeStyle: { background: bg || "linear-gradient(135deg, #10b981, #065f46)" },
-      nameClass: "bg-gradient-to-r from-emerald-300 via-teal-300 to-green-400 bg-clip-text text-transparent font-extrabold tracking-wide drop-shadow-[0_0_8px_rgba(16,185,129,0.4)]",
-      cardClass: "border-emerald-500/40 bg-emerald-500/[0.08] shadow-[0_0_15px_rgba(16,185,129,0.08)]",
-      iconType: "shield",
-    };
-  }
-
-  // Knight (Steel Silver to Royal Cobalt Blue)
-  if (r === "knight") {
-    return {
-      label: getLabel("KNIGHT"),
-      badgeClass: "text-white font-extrabold shadow-[0_0_12px_rgba(37,99,235,0.5)] border border-blue-400/50",
-      badgeStyle: { background: bg || "linear-gradient(135deg, #94a3b8, #2563eb)" },
-      nameClass: "bg-gradient-to-r from-slate-200 via-sky-300 to-blue-400 bg-clip-text text-transparent font-extrabold drop-shadow-[0_0_8px_rgba(59,130,246,0.3)]",
-      cardClass: "border-blue-500/40 bg-blue-500/[0.07] shadow-[0_0_15px_rgba(37,99,235,0.08)]",
-      iconType: "swords",
-    };
-  }
-
-  // Titan (Molten Volcanic Magma Orange to Blood Crimson)
-  if (r === "titan") {
-    return {
-      label: getLabel("TITAN"),
-      badgeClass: "text-white font-black shadow-[0_0_14px_rgba(234,88,12,0.6)] border border-orange-500/50",
-      badgeStyle: { background: bg || "linear-gradient(135deg, #ea580c, #b91c1c)" },
-      nameClass: "bg-gradient-to-r from-amber-400 via-orange-500 to-red-500 bg-clip-text text-transparent font-black tracking-wide drop-shadow-[0_0_8px_rgba(234,88,12,0.5)]",
-      cardClass: "border-orange-500/40 bg-orange-500/[0.08] shadow-[0_0_15px_rgba(234,88,12,0.1)]",
-      iconType: "flame",
-    };
-  }
-
-  // Divine (Radiant Sacred Sunlight Yellow to Brilliant Gold)
-  if (r === "divine") {
-    return {
-      label: getLabel("DIVINE"),
-      badgeClass: "text-amber-950 font-black shadow-[0_0_15px_rgba(253,224,71,0.7)] border border-yellow-300",
-      badgeStyle: { background: bg || "linear-gradient(135deg, #fde047, #f59e0b)" },
-      nameClass: "bg-gradient-to-r from-yellow-200 via-amber-300 to-yellow-400 bg-clip-text text-transparent font-black tracking-wide drop-shadow-[0_0_10px_rgba(253,224,71,0.6)]",
-      cardClass: "border-yellow-400/50 bg-yellow-400/[0.08] shadow-[0_0_20px_rgba(253,224,71,0.12)]",
-      iconType: "sparkles",
-    };
-  }
-
-  // Reaper (Obsidian Nether Dark Purple to Deep Blood Red)
-  if (r === "reaper") {
-    return {
-      label: getLabel("REAPER"),
-      badgeClass: "text-white font-black shadow-[0_0_14px_rgba(124,58,237,0.6)] border border-purple-500/50",
-      badgeStyle: { background: bg || "linear-gradient(135deg, #7c3aed, #991b1b)" },
-      nameClass: "bg-gradient-to-r from-purple-300 via-rose-400 to-red-500 bg-clip-text text-transparent font-black tracking-wide drop-shadow-[0_0_8px_rgba(124,58,237,0.5)]",
-      cardClass: "border-purple-600/40 bg-gradient-to-r from-purple-900/[0.15] to-red-900/[0.1] shadow-[0_0_15px_rgba(124,58,237,0.1)]",
-      iconType: "skull",
-    };
-  }
-
-  // Sovereign (Imperial Majestic Rose Gold to Royal Amethyst)
-  if (r === "sovereign") {
-    return {
-      label: getLabel("SOVEREIGN"),
-      badgeClass: "text-white font-black shadow-[0_0_15px_rgba(244,63,94,0.6)] border border-rose-400/50",
-      badgeStyle: { background: bg || "linear-gradient(135deg, #f43f5e, #8b5cf6)" },
-      nameClass: "bg-gradient-to-r from-rose-300 via-pink-300 to-purple-300 bg-clip-text text-transparent font-black tracking-wide drop-shadow-[0_0_10px_rgba(244,63,94,0.5)]",
-      cardClass: "border-rose-500/40 bg-gradient-to-r from-rose-500/[0.08] to-purple-500/[0.06] shadow-[0_0_18px_rgba(244,63,94,0.12)]",
-      iconType: "crown",
-    };
-  }
-
-  // Owner
-  if (r === "owner") {
-    return {
-      label: getLabel("OWNER"),
-      badgeClass: "text-white font-black shadow-[0_0_12px_rgba(245,158,11,0.5)] border border-amber-500/40",
-      badgeStyle: { background: bg || "linear-gradient(135deg, #f59e0b, #ef4444)" },
-      nameClass: "bg-gradient-to-r from-amber-300 via-amber-400 to-red-400 bg-clip-text text-transparent font-black",
-      cardClass: "border-amber-500/40 bg-amber-500/[0.07] shadow-[0_0_15px_rgba(245,158,11,0.08)]",
-      iconType: "crown",
-    };
-  }
-
-  // Co-Owner
-  if (r === "co-owner") {
-    return {
-      label: getLabel("CO-OWNER"),
-      badgeClass: "text-white font-black shadow-[0_0_10px_rgba(249,115,22,0.5)] border border-orange-500/40",
-      badgeStyle: { background: bg || "linear-gradient(135deg, #fb923c, #f59e0b)" },
-      nameClass: "bg-gradient-to-r from-orange-300 to-amber-400 bg-clip-text text-transparent font-black",
-      cardClass: "border-orange-500/40 bg-orange-500/[0.07]",
-      iconType: "star",
-    };
-  }
-
-  // Developer+ (Neon Fuchsia to Deep Electric Purple)
-  if (r === "developer+") {
-    return {
-      label: getLabel("DEV+"),
-      badgeClass: "text-white font-black shadow-[0_0_14px_rgba(236,72,153,0.6)] border border-pink-400/60",
-      badgeStyle: { background: bg || "linear-gradient(135deg, #ec4899, #8b5cf6)" },
-      nameClass: "bg-gradient-to-r from-pink-300 via-fuchsia-300 to-purple-300 bg-clip-text text-transparent font-black drop-shadow-[0_0_8px_rgba(236,72,153,0.5)]",
-      cardClass: "border-pink-500/40 bg-gradient-to-r from-pink-500/[0.09] to-purple-500/[0.06] shadow-[0_0_15px_rgba(236,72,153,0.1)]",
-      iconType: "code",
-    };
-  }
-
-  // Developer
-  if (r === "developer") {
-    return {
-      label: getLabel("DEVELOPER"),
-      badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(217,70,239,0.5)] border border-pink-400/40",
-      badgeStyle: { background: bg || "linear-gradient(135deg, #d946ef, #f472b6)" },
-      nameClass: "bg-gradient-to-r from-fuchsia-300 via-pink-300 to-rose-300 bg-clip-text text-transparent font-bold",
-      cardClass: "border-fuchsia-500/40 bg-fuchsia-500/[0.08]",
-      iconType: "code",
-    };
-  }
-
-  // Builder
-  if (r === "builder") {
-    return {
-      label: getLabel("BUILDER"),
-      badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(16,185,129,0.5)] border border-emerald-400/40",
-      badgeStyle: { background: bg || "linear-gradient(135deg, #10b981, #84cc16)" },
-      nameClass: "bg-gradient-to-r from-emerald-300 to-lime-300 bg-clip-text text-transparent font-bold",
-      cardClass: "border-emerald-500/40 bg-emerald-500/[0.08]",
-      iconType: "hammer",
-    };
-  }
-
-  // Coordinator Tier Tests / Tier Test Coordinator / Tier Test Manager / Coordinator
-  if (
-    r === "coordinator tier tests" ||
-    r === "tier test coordinator" ||
-    r === "tier test manager" ||
-    r === "coordinator"
-  ) {
-    const isTier = r.includes("tier") || r.includes("test");
-    return {
-      label: isTier ? "TEST COORDINATOR" : "COORDINATOR",
-      badgeClass: "text-white font-extrabold shadow-[0_0_12px_rgba(245,158,11,0.5)] border border-amber-400/50",
-      badgeStyle: { background: bg || "linear-gradient(135deg, #f59e0b, #06b6d4)" },
-      nameClass: "bg-gradient-to-r from-amber-300 via-teal-300 to-cyan-300 bg-clip-text text-transparent font-extrabold drop-shadow-[0_0_8px_rgba(245,158,11,0.4)]",
-      cardClass: "border-amber-500/40 bg-amber-500/[0.08] shadow-[0_0_15px_rgba(245,158,11,0.08)]",
-      iconType: "swords",
-    };
-  }
-
-  // Staff
-  if (r === "staff") {
-    return {
-      label: getLabel("STAFF"),
-      badgeClass: "text-white font-bold shadow-[0_0_10px_rgba(56,189,248,0.5)] border border-cyan-400/40",
-      badgeStyle: { background: bg || "linear-gradient(135deg, #38bdf8, #14b8a6)" },
-      nameClass: "bg-gradient-to-r from-cyan-300 to-teal-300 bg-clip-text text-transparent font-bold",
-      cardClass: "border-cyan-500/40 bg-cyan-500/[0.08]",
-      iconType: "sparkles",
-    };
-  }
-
-  // System
+  // If role is system
   if (r === "system") {
     return {
-      label: getLabel("SYSTEM"),
+      label: "SYSTEM",
       badgeClass: "text-amber-300 font-bold border border-amber-500/30",
       badgeStyle: { background: "rgba(245, 158, 11, 0.2)" },
       nameClass: "text-amber-400 font-bold",
       cardClass: "border-amber-500/30 bg-amber-500/10 text-amber-100",
       iconType: "bot",
+      iconColor: "#f59e0b",
     };
   }
 
-  // Custom or non-standard role
-  if (r !== "player") {
-    const start = customGradient?.start || "#38bdf8";
-    const end = customGradient?.end || "#14b8a6";
+  // If role is basic player without custom colors
+  if (r === "player" && (!customGradient || (customGradient.start === "#64748b" && customGradient.end === "#334155"))) {
     return {
-      label: String(rawRole || r).toUpperCase(),
-      badgeClass: "text-white font-extrabold shadow-[0_0_10px_rgba(255,255,255,0.25)] border border-white/30",
-      badgeStyle: { background: `linear-gradient(135deg, ${start}, ${end})` },
-      nameClass: "font-bold text-white",
-      cardClass: "border-white/20 bg-white/[0.06] text-white/95",
-      iconType: "star",
+      label: customName ? customName.toUpperCase() : "PLAYER",
+      badgeClass: "",
+      nameClass: "text-white/90 font-medium",
+      cardClass: "border-white/10 bg-white/[0.04] text-white/95",
+      iconType: "user",
     };
   }
 
-  // Default Player
+  // All ranked, staff, and custom roles get full dynamic styling matching the configured colors!
   return {
-    label: getLabel("PLAYER"),
-    badgeClass: "",
-    nameClass: "text-white/90 font-medium",
-    cardClass: "border-white/10 bg-white/[0.04] text-white/95",
-    iconType: "user",
+    label,
+    badgeClass: "text-white font-black uppercase tracking-wider border shadow-md",
+    badgeStyle: {
+      background: `linear-gradient(135deg, ${start}, ${end})`,
+      borderColor: `${start}99`,
+      boxShadow: `0 0 12px ${start}66`,
+    },
+    nameClass: "font-black tracking-wide",
+    nameStyle: {
+      background: `linear-gradient(135deg, ${start}, ${end})`,
+      WebkitBackgroundClip: "text",
+      WebkitTextFillColor: "transparent",
+      filter: `drop-shadow(0 0 8px ${start}66)`,
+    },
+    cardClass: "border text-white/95 transition-all",
+    cardStyle: {
+      borderColor: `${start}40`,
+      background: `linear-gradient(135deg, ${start}14, ${end}08)`,
+      boxShadow: `0 0 16px ${start}12`,
+    },
+    iconType,
+    iconColor: start,
   };
 };
 
@@ -976,32 +800,33 @@ export function PublicChat() {
   };
 
   // Render role icon helper
-  const renderRoleIcon = (iconType: RoleBadgeInfo["iconType"]) => {
+  const renderRoleIcon = (iconType: RoleBadgeInfo["iconType"], customColor?: string) => {
+    const style = customColor ? { color: customColor } : undefined;
     switch (iconType) {
       case "crown":
-        return <Crown className="w-3.5 h-3.5 text-amber-400" />;
+        return <Crown className="w-3.5 h-3.5 text-amber-400" style={style} />;
       case "zap":
-        return <Zap className="w-3.5 h-3.5 text-purple-400" />;
+        return <Zap className="w-3.5 h-3.5 text-purple-400" style={style} />;
       case "star":
-        return <Star className="w-3.5 h-3.5 text-orange-400" />;
+        return <Star className="w-3.5 h-3.5 text-orange-400" style={style} />;
       case "shield":
-        return <Shield className="w-3.5 h-3.5 text-blue-400" />;
+        return <Shield className="w-3.5 h-3.5 text-blue-400" style={style} />;
       case "code":
-        return <Code2 className="w-3.5 h-3.5 text-pink-400" />;
+        return <Code2 className="w-3.5 h-3.5 text-pink-400" style={style} />;
       case "hammer":
-        return <Hammer className="w-3.5 h-3.5 text-emerald-400" />;
+        return <Hammer className="w-3.5 h-3.5 text-emerald-400" style={style} />;
       case "sparkles":
-        return <Sparkles className="w-3.5 h-3.5 text-cyan-400" />;
+        return <Sparkles className="w-3.5 h-3.5 text-cyan-400" style={style} />;
       case "swords":
-        return <Swords className="w-3.5 h-3.5 text-blue-400" />;
+        return <Swords className="w-3.5 h-3.5 text-blue-400" style={style} />;
       case "flame":
-        return <Flame className="w-3.5 h-3.5 text-orange-400" />;
+        return <Flame className="w-3.5 h-3.5 text-orange-400" style={style} />;
       case "skull":
-        return <Skull className="w-3.5 h-3.5 text-purple-400" />;
+        return <Skull className="w-3.5 h-3.5 text-purple-400" style={style} />;
       case "bot":
-        return <Bot className="w-3.5 h-3.5 text-amber-400" />;
+        return <Bot className="w-3.5 h-3.5 text-amber-400" style={style} />;
       default:
-        return <User className="w-3.5 h-3.5 text-muted-foreground" />;
+        return <User className="w-3.5 h-3.5 text-muted-foreground" style={style} />;
     }
   };
 
@@ -1144,7 +969,6 @@ export function PublicChat() {
                           const pinRoles = parseRoles(pinMsg.role);
                           const pinPrimary = getPrimaryRole(pinRoles);
                           const badge = getRoleBadgeInfo(pinPrimary, getRoleGradient(pinPrimary), getRoleName(pinPrimary));
-                          const displayName = getRoleName(pinPrimary);
                           return (
                             <div
                               key={pinMsg.id}
@@ -1157,10 +981,10 @@ export function PublicChat() {
                               >
                                 <div className="flex items-center gap-1.5 mb-1 text-[10px] font-bold">
                                   <span className="text-amber-400">#{index + 1}</span>
-                                  <span className={badge.nameClass}>{pinMsg.author}</span>
+                                  <span className={badge.nameClass} style={badge.nameStyle}>{pinMsg.author}</span>
                                   {badge.label !== "PLAYER" && (
                                     <span
-                                      className={`rounded px-1.5 py-0.2 text-[8px] uppercase font-bold tracking-wider ${badge.badgeClass}`}
+                                      className={`rounded px-1.5 py-0.5 text-[8px] uppercase font-bold tracking-wider ${badge.badgeClass}`}
                                       style={badge.badgeStyle}
                                     >
                                       {badge.label}
@@ -1248,6 +1072,11 @@ export function PublicChat() {
                           initial={{ opacity: 0, y: 8 }}
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, scale: 0.9 }}
+                          style={
+                            isHighlighted || message.pinned
+                              ? undefined
+                              : badge.cardStyle
+                          }
                           className={`group/msg rounded-2xl border p-3 transition-all relative ${
                             isHighlighted
                               ? "border-amber-400 ring-2 ring-amber-400/50 bg-amber-500/20 shadow-[0_0_25px_rgba(245,158,11,0.3)]"
@@ -1268,16 +1097,18 @@ export function PublicChat() {
                           {/* Message Header */}
                           <div className="flex items-center justify-between gap-2 text-[10px] font-semibold tracking-wider text-muted-foreground mb-1.5">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              {renderRoleIcon(badge.iconType)}
-                              <span className={badge.nameClass}>
+                              {renderRoleIcon(badge.iconType, badge.iconColor)}
+                              <span className={badge.nameClass} style={badge.nameStyle}>
                                 {message.author}
                               </span>
-                              <span
-                                className={`rounded-md px-1.5 py-0.5 text-[9px] uppercase tracking-wider font-extrabold ${badge.badgeClass}`}
-                                style={badge.badgeStyle}
-                              >
-                                {badge.label}
-                              </span>
+                              {badge.label !== "PLAYER" && (
+                                <span
+                                  className={`rounded-md px-1.5 py-0.5 text-[9px] uppercase tracking-wider font-extrabold ${badge.badgeClass}`}
+                                  style={badge.badgeStyle}
+                                >
+                                  {badge.label}
+                                </span>
+                              )}
                               {message.pinned && (
                                 <span className="flex items-center gap-0.5 text-amber-400 text-[9px] uppercase font-bold">
                                   <Pin className="w-2.5 h-2.5" /> Pinned

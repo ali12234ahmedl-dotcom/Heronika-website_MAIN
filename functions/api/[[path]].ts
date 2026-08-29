@@ -721,8 +721,9 @@ route("PUT", ["admin", "role-colors"], async (ctx) => {
   for (const [role, c] of Object.entries(body)) {
     const rawStart = String(c?.start || "").trim();
     const rawEnd = String(c?.end || "").trim();
+    const rawName = typeof (c as any)?.name === "string" && (c as any).name.trim() ? (c as any).name.trim() : undefined;
     if (rawStart && rawEnd) {
-      clean[role.trim()] = { start: rawStart, end: rawEnd };
+      clean[role.trim()] = { start: rawStart, end: rawEnd, ...(rawName ? { name: rawName } : {}) };
     }
   }
   const [existing] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);

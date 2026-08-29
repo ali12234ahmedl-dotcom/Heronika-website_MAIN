@@ -56,7 +56,7 @@ function teamGroup(
               </div>
               <h3 className="text-2xl font-display font-bold text-white mb-3">{member.username}</h3>
               <span className="mt-2.5 px-3 py-1 rounded-full text-[10px] font-heading font-black uppercase tracking-widest text-white shadow-lg"
-              style={{ background: `linear-gradient(135deg, ${getGradient(member.role).start}, ${getGradient(member.role).end})` }}>
+              style={{ background: `linear-gradient(135deg, ${g.start}, ${g.end})` }}>
               {getRoleName(member.role)}
             </span>
             </motion.div>
