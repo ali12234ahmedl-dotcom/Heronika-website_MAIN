@@ -350,7 +350,17 @@ route("POST", ["admin", "register"], async (ctx) => {
 route("GET", ["admin", "me"], async (ctx) => {
   const admin = await requireAdmin(ctx);
   if (admin instanceof Response) return admin;
-  return json({ id: admin.id, username: admin.username, role: admin.role });
+  const [row] = await ctx.db.select().from(schema.adminUsersTable).where(eq(schema.adminUsersTable.id, admin.id)).limit(1);
+  if (!row) return error("Admin not found", 404);
+  return json({ 
+    id: row.id, 
+    username: row.username, 
+    role: row.role, 
+    permissions: row.permissions, 
+    roleStartColor: row.roleStartColor, 
+    roleEndColor: row.roleEndColor, 
+    avatarUrl: row.avatarUrl 
+  });
 });
 
 route("GET", ["admin", "public-staff"], async (ctx) => {
@@ -714,7 +724,7 @@ route("GET", ["admin", "role-colors"], async (ctx) => {
 });
 
 route("PUT", ["admin", "role-colors"], async (ctx) => {
-  const adminRes = await requireRoleManager(ctx);
+  const adminRes = await requireAdmin(ctx);
   if (adminRes instanceof Response) return adminRes;
   const body = (ctx.body as Record<string, { start?: unknown; end?: unknown }>) || {};
   const clean: Record<string, { start: string; end: string }> = {};
@@ -2687,6 +2697,7 @@ const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
 };
 
 const LOCAL_PUBLIC_CHAT_MESSAGES: Array<{
