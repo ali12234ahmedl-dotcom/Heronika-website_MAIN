@@ -284,21 +284,13 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
     try {
       const d = await fetch(`${BASE}/api/settings`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null);
       if (d?.serverName) {
-        const customRoleColors = normalizeRoleColorMap(d.roleColors);
         const normPrimary = normalizeThemeColor(d.primaryColor || defaults.primaryColor);
         const normSecondary = normalizeThemeColor(d.secondaryColor || defaults.secondaryColor);
-
         try {
           localStorage.setItem("heronika_theme_colors", JSON.stringify({ primary: normPrimary, secondary: normSecondary }));
         } catch {}
 
         setSettings(prev => {
-          const baseline: Record<string, { start: string; end: string; name?: string }> = {};
-          Object.entries(DEFAULT_ROLE_GRADIENTS).forEach(([k, v]) => {
-            baseline[k] = { ...v, name: k };
-            baseline[k.toLowerCase()] = { ...v, name: k };
-          });
-          const mergedRoles = { ...baseline, ...prev.roleColors, ...customRoleColors };
           return {
             ...prev,
             serverName: d.serverName,
@@ -317,7 +309,7 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
             logoUrl: d.logoUrl ?? "",
             tickerText: d.tickerText || defaults.tickerText,
             partnerAppsOpen: d.partnerAppsOpen ?? true,
-            roleColors: mergedRoles,
+            roleColors: prev.roleColors, // Colors come exclusively from fetchRoleColors()
           };
         });
 

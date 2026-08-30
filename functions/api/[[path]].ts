@@ -1498,7 +1498,10 @@ const SETTINGS_DEFAULTS = {
 
 route("GET", ["settings"], async (ctx) => {
   const [row] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
-  return json(row ?? SETTINGS_DEFAULTS);
+  const data = row ?? SETTINGS_DEFAULTS;
+  // Role colors are served exclusively via GET /api/role-colors to prevent sync conflicts
+  const { roleColors: _rc, ...rest } = data as any;
+  return json(rest);
 });
 
 route("PATCH", ["settings"], async (ctx) => {
