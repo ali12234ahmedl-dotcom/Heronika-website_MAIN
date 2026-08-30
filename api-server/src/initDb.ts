@@ -65,11 +65,13 @@ export async function initDb() {
         discord_url VARCHAR(200) NOT NULL DEFAULT 'https://discord.gg/servername',
         primary_color VARCHAR(50) NOT NULL DEFAULT '0 84% 60%',
         secondary_color VARCHAR(50) NOT NULL DEFAULT '25 95% 53%',
+        discord_webhook_url VARCHAR(500) DEFAULT '',
         updated_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS primary_color VARCHAR(50) NOT NULL DEFAULT '0 84% 60%'`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS secondary_color VARCHAR(50) NOT NULL DEFAULT '25 95% 53%'`);
+    await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS discord_webhook_url VARCHAR(500) DEFAULT ''`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS banner_enabled BOOLEAN DEFAULT false`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS banner_text VARCHAR(300) DEFAULT ''`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS banner_color VARCHAR(50) DEFAULT 'primary'`);
@@ -404,6 +406,23 @@ export async function initDb() {
       );
       console.log("Seeded default admin account — username: admin, password: admin123");
     }
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS public_chat_messages (
+        id SERIAL PRIMARY KEY,
+        author VARCHAR(50) NOT NULL DEFAULT 'Guest',
+        role VARCHAR(20) NOT NULL DEFAULT 'player',
+        text TEXT NOT NULL,
+        recipient VARCHAR(50),
+        reply_to TEXT,
+        reactions TEXT,
+        pinned INTEGER DEFAULT 0,
+        attachment TEXT,
+        edited INTEGER DEFAULT 0,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+    await client.query(`ALTER TABLE public_chat_messages ADD COLUMN IF NOT EXISTS recipient VARCHAR(50)`);
 
     console.log("Database ready.");
   } catch (err) {

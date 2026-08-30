@@ -53,6 +53,7 @@ type ChatMessage = {
   replyTo?: ReplyInfo | null;
   reactions?: Record<string, string[]>;
   pinned?: boolean;
+  recipient?: string | null;
   attachment?: ChatAttachment | null;
   edited?: boolean;
   pending?: boolean;
@@ -1150,6 +1151,8 @@ export function PublicChat() {
                           className={`group/msg rounded-2xl border p-3 transition-all relative ${
                             isHighlighted
                               ? "border-amber-400 ring-2 ring-amber-400/50 bg-amber-500/20 shadow-[0_0_25px_rgba(245,158,11,0.3)]"
+                              : message.recipient
+                              ? "border-violet-500/40 bg-violet-500/[0.07] text-white shadow-[0_0_12px_rgba(139,92,246,0.1)]"
                               : message.pinned
                               ? "border-amber-500/40 bg-amber-500/[0.07] text-white shadow-[0_0_15px_rgba(245,158,11,0.08)]"
                               : badge.cardClass
@@ -1168,9 +1171,25 @@ export function PublicChat() {
                           <div className="flex items-center justify-between gap-2 text-[10px] font-semibold tracking-wider text-muted-foreground mb-1.5">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               {renderRoleIcon(badge.iconType, badge.iconColor)}
-                              <span className={badge.nameClass} style={badge.nameStyle}>
+                              <span
+                                className={`${badge.nameClass} cursor-pointer hover:underline`}
+                                style={badge.nameStyle}
+                                onClick={() => {
+                                  if (!isSystem && message.author !== currentUsername) {
+                                    setDraft(`/msg ${message.author} `);
+                                    inputRef.current?.focus();
+                                  }
+                                }}
+                                title={!isSystem && message.author !== currentUsername ? `Send DM to ${message.author}` : undefined}
+                              >
                                 {message.author}
                               </span>
+                              {message.recipient && (
+                                <span className="flex items-center gap-0.5 text-violet-400 text-[9px] uppercase font-bold">
+                                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-2.5 h-2.5"><path d="M3 12l18-9-9 18-2-7-7-2z"/></svg>
+                                  DM to {message.recipient}
+                                </span>
+                              )}
                               {badge.label !== "PLAYER" && (
                                 <span
                                   className={`rounded-md px-1.5 py-0.5 text-[9px] uppercase tracking-wider font-extrabold ${badge.badgeClass}`}

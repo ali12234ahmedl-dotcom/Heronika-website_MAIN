@@ -3,6 +3,7 @@ import { db } from "../../lib/db/src/index.js";
 import { publicChatMessagesTable } from "../../lib/db/src/schema/index.js";
 import { desc, sql, and, eq } from "drizzle-orm";
 import jwt from "jsonwebtoken";
+import { siteSettingsTable } from "../../lib/db/src/schema/index.js";
 
 const router = Router();
 const SEVEN_DAYS_SECONDS = 7 * 24 * 60 * 60;
@@ -60,16 +61,39 @@ function sanitizeAttachmentUrl(url?: unknown): string | null {
 
 router.get("/", async (req, res) => {
   try {
+    const authHeader = req.headers.authorization;
+    let currentUser = "Guest";
+    if (authHeader?.startsWith("Bearer ")) {
+      try {
+        const decoded: any = jwt.verify(authHeader.slice(7), JWT_SECRET);
+        if (decoded) {
+          currentUser = decoded.minecraftUsername || decoded.username || "Guest";
+        }
+      } catch {}
+    }
+
     const query = typeof req.query.query === "string" ? req.query.query.trim() : "";
 
     let builder = db.select().from(publicChatMessagesTable);
+    
+    // Always filter for public messages OR private messages involving the current user
+    builder = builder.where(
+      sql`(${publicChatMessagesTable.recipient} IS NULL
+        OR LOWER(${publicChatMessagesTable.recipient}) = LOWER(${currentUser})
+        OR LOWER(${publicChatMessagesTable.author}) = LOWER(${currentUser}))`
+    );
 
     if (query) {
       const normalized = `%${query.toLowerCase()}%`;
       builder = builder.where(
-        sql`(LOWER(${publicChatMessagesTable.author}) LIKE ${normalized}
-          OR LOWER(${publicChatMessagesTable.role}) LIKE ${normalized}
-          OR LOWER(${publicChatMessagesTable.text}) LIKE ${normalized})`
+        and(
+          sql`(${publicChatMessagesTable.recipient} IS NULL
+            OR LOWER(${publicChatMessagesTable.recipient}) = LOWER(${currentUser})
+            OR LOWER(${publicChatMessagesTable.author}) = LOWER(${currentUser}))`,
+          sql`(LOWER(${publicChatMessagesTable.author}) LIKE ${normalized}
+            OR LOWER(${publicChatMessagesTable.role}) LIKE ${normalized}
+            OR LOWER(${publicChatMessagesTable.text}) LIKE ${normalized})`
+        )
       );
     }
 
@@ -150,13 +174,25 @@ router.post("/", async (req, res) => {
 
     if (author.length > 30) author = author.slice(0, 30);
     const allowPin = isVerifiedStaff && pinned ? 1 : 0;
+    
+    // Parse /msg command for DMs
+    let recipient: string | null = null;
+    let finalMessageText = rawText;
+    if (rawText.toLowerCase().startsWith("/msg ")) {
+      const parts = rawText.split(" ");
+      if (parts.length > 2) {
+        recipient = parts[1];
+        finalMessageText = parts.slice(2).join(" ");
+      }
+    }
 
     const [created] = await db
       .insert(publicChatMessagesTable)
       .values({
         author,
         role,
-        text: rawText,
+        text: finalMessageText,
+        recipient,
         replyTo: replyTo ? JSON.stringify(replyTo) : null,
         reactions: reactions ? JSON.stringify(reactions) : null,
         pinned: allowPin,
@@ -167,6 +203,34 @@ router.post("/", async (req, res) => {
       .returning();
 
     res.status(201).json({ success: true, message: created });
+
+    // Discord Webhook Logic
+    if (finalMessageText.toLowerCase().includes("@staff")) {
+      const [settings] = await db.select({ webhook: siteSettingsTable.discordWebhookUrl }).from(siteSettingsTable).limit(1);
+      if (settings?.webhook) {
+        try {
+          await fetch(settings.webhook, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              content: null,
+              embeds: [
+                {
+                  title: "New Staff Mention",
+                  description: `**${author}** mentioned @staff in the public chat.`,
+                  color: 16711680,
+                  fields: [{ name: "Message", value: finalMessageText }]
+                }
+              ],
+              username: "Chat Alerts"
+            })
+          });
+        } catch (e) {
+          console.error("Failed to execute discord webhook", e);
+        }
+      }
+    }
+
   } catch (err) {
     console.error("Failed to save chat message:", err);
     res.status(500).json({ error: "Failed to save chat message" });

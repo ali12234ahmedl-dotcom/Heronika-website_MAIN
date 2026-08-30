@@ -13,6 +13,7 @@ const DEFAULTS = {
   serverName: "SERVER NAME",
   serverIp: "servername.net",
   discordUrl: "https://discord.gg/servername",
+  discordWebhookUrl: "",
   primaryColor: "0 84% 60%",
   secondaryColor: "25 95% 53%",
   bannerEnabled: false,
@@ -45,11 +46,13 @@ router.patch("/", requireAuth, requireOwner, async (req: AuthReq, res) => {
       bannerEnabled, bannerText, bannerColor, bannerLink,
       maintenanceMode, maintenanceMessage, maintenanceSubtitle,
       faviconUrl, logoUrl, tickerText, partnerAppsOpen,
+      discordWebhookUrl
     } = req.body;
     const updates: Record<string, unknown> = {};
     if (serverName?.trim()) updates.serverName = serverName.trim();
     if (serverIp?.trim()) updates.serverIp = serverIp.trim();
     if (discordUrl !== undefined) updates.discordUrl = discordUrl.trim();
+    if (discordWebhookUrl !== undefined) updates.discordWebhookUrl = discordWebhookUrl.trim();
     if (primaryColor?.trim()) updates.primaryColor = primaryColor.trim();
     if (secondaryColor?.trim()) updates.secondaryColor = secondaryColor.trim();
     if (bannerEnabled !== undefined) updates.bannerEnabled = bannerEnabled;

@@ -911,7 +911,7 @@ export default function AdminPage() {
 
   
   const [siteForm, setSiteForm] = useState({
-    serverName: "HERONIKA NETWORK", serverIp: "Play.heronika.com", discordUrl: "https://discord.gg/heronika", primaryColor: "265 84% 58%", secondaryColor: "45 97% 54%",
+    serverName: "HERONIKA NETWORK", serverIp: "Play.heronika.com", discordUrl: "https://discord.gg/heronika", discordWebhookUrl: "", primaryColor: "265 84% 58%", secondaryColor: "45 97% 54%",
     bannerEnabled: false, bannerText: "", bannerColor: "primary", bannerLink: "",
     maintenanceMode: false, maintenanceMessage: "We are performing scheduled maintenance.", maintenanceSubtitle: "We'll be back shortly. Follow our Discord for live updates.",
     faviconUrl: "/images/heronika-favicon.png", logoUrl: "/images/heronika-logo.png", tickerText: "",
@@ -1741,6 +1741,7 @@ export default function AdminPage() {
           serverName: d.serverName ?? "",
           serverIp: d.serverIp ?? "",
           discordUrl: d.discordUrl ?? "",
+          discordWebhookUrl: d.discordWebhookUrl ?? "",
           primaryColor: normalizeThemeColor(d.primaryColor ?? "265 84% 58%"),
           secondaryColor: normalizeThemeColor(d.secondaryColor ?? "45 97% 54%"),
           bannerEnabled: d.bannerEnabled ?? false,
@@ -4104,18 +4105,22 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   </p>
                   <form onSubmit={saveSiteSettings} className="space-y-3">
                     {[
-                      { key: "serverName", label: "Server Name", placeholder: "e.g. HERONIKA NETWORK" },
-                      { key: "serverIp", label: "Server IP", placeholder: "e.g. mc.nexcore.net" },
-                      { key: "discordUrl", label: "Discord URL", placeholder: "https://discord.gg/..." },
-                    ].map(({ key, label, placeholder }) => (
+                      { key: "serverName", label: "Server Name", placeholder: "e.g. HERONIKA NETWORK", required: true },
+                      { key: "serverIp", label: "Server IP", placeholder: "e.g. mc.nexcore.net", required: true },
+                      { key: "discordUrl", label: "Discord URL", placeholder: "https://discord.gg/...", required: true },
+                      { key: "discordWebhookUrl", label: "Discord Webhook URL (for @staff alerts)", placeholder: "https://discord.com/api/webhooks/...", required: false },
+                    ].map(({ key, label, placeholder, required }) => (
                       <div key={key}>
                         <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">{label}</label>
                         <input
-                          type="text" required value={(siteForm as unknown as Record<string, string>)[key]}
+                          type="text" required={required} value={(siteForm as unknown as Record<string, string>)[key]}
                           onChange={e => setSiteForm(f => ({ ...f, [key]: e.target.value }))}
                           placeholder={placeholder}
                           className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
                         />
+                        {key === "discordWebhookUrl" && (
+                          <p className="text-muted-foreground text-[11px] mt-1 font-sans">Discord: Server Settings → Integrations → Webhooks → New Webhook → Copy URL</p>
+                        )}
                       </div>
                     ))}
                     {siteError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {siteError}</p>}
