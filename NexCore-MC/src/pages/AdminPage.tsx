@@ -1354,7 +1354,7 @@ export default function AdminPage() {
     if (activeTab === "rules" && hasTabAccess("rules")) fetchRules();
     if (activeTab === "partners" && hasTabAccess("partners")) fetchPartners();
     if (activeTab === "partner-apps" && hasTabAccess("partner-apps")) { fetchPartnerApps(); fetchPartnerAppsStatus(); fetchFormConfig("partner"); }
-    if (activeTab === "settings") { loadSiteSettings(); fetchStaff(); }
+    if (activeTab === "settings") { loadSiteSettings(); fetchStaff(); fetchStaffAppsStatus(); fetchBuilderAppsStatus(); fetchDeveloperAppsStatus(); }
   }, [activeTab, token, admin]);
 
   // ── Auth ─────────────────────────────────────────────────────────────
