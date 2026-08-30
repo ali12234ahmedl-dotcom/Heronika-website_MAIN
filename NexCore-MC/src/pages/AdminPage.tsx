@@ -313,7 +313,8 @@ const resolveRoleColorEntry = (role: string, ...maps: Array<Record<string, { sta
 };
 
 const gradientFor = (role: string, start?: string | null, end?: string | null) => {
-  const def = ROLE_GRADIENTS[role] ?? ROLE_GRADIENTS[String(role || "").toLowerCase()] ?? DEFAULT_GRADIENT;
+  const clean = String(role || "").toLowerCase().trim();
+  const def = ROLE_GRADIENTS[role] ?? ROLE_GRADIENTS[clean] ?? DEFAULT_ROLE_GRADIENTS[clean] ?? DEFAULT_GRADIENT;
   return { start: start || def.start, end: end || def.end };
 };
 
@@ -835,6 +836,7 @@ export default function AdminPage() {
   });
 
   
+  const { roleColors: serverRoleColors, getRoleGradient } = useServerSettings();
   const { announcements, loading: annLoading, refetch } = useAnnouncements();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Announcement | null>(null);
@@ -1647,9 +1649,10 @@ export default function AdminPage() {
   };
 
   const roleGradientFor = (role: string, start?: string | null, end?: string | null) => {
-    const rc = resolveRoleColorEntry(role, roleColorsDraft, roleColors);
+    if (start && end) return { start, end };
+    const rc = resolveRoleColorEntry(role, roleColorsDraft, roleColors, serverRoleColors);
     if (rc?.start && rc?.end) return { start: rc.start, end: rc.end };
-    return gradientFor(role, start, end);
+    return getRoleGradient(role);
   };
 
   
