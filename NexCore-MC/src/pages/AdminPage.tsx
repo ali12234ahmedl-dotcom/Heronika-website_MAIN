@@ -5786,11 +5786,20 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         )}
                       </div>
 
-                      <div className="grid grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
                           <label className="block text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Question Label</label>
                           <input value={field.label} onChange={e => updateDraftField(field.id, { label: e.target.value })}
                             className="w-full bg-card border border-border/50 rounded-lg px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Field Type</label>
+                          <select value={field.type} disabled={field.core} onChange={e => updateDraftField(field.id, { type: e.target.value, options: e.target.value === "select" ? (field.options?.length ? field.options : ["Option 1", "Option 2"]) : undefined })}
+                            className="w-full bg-card border border-border/50 rounded-lg px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60 disabled:opacity-50 cursor-pointer">
+                            <option value="text">Text (Single Line)</option>
+                            <option value="textarea">Textarea (Multi-line)</option>
+                            <option value="select">Select (Dropdown)</option>
+                          </select>
                         </div>
                         {field.type !== "select" && (
                           <div>
