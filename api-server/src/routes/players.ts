@@ -191,8 +191,30 @@ router.post("/reset-password-with-code", async (req, res) => {
   }
 });
 
-router.get("/me", requirePlayer, (req: Request & { player?: PlayerPayload }, res) => {
-  res.json(req.player);
+router.get("/me", requirePlayer, async (req: Request & { player?: PlayerPayload }, res) => {
+  try {
+    const playerId = req.player!.id;
+    const [fresh] = await db.select({
+      id: playersTable.id,
+      username: playersTable.username,
+      minecraftUsername: playersTable.minecraftUsername,
+      email: playersTable.email,
+      role: playersTable.role,
+      suspended: playersTable.suspended,
+    }).from(playersTable).where(eq(playersTable.id, playerId)).limit(1);
+    if (!fresh) {
+      res.status(404).json({ error: "Player not found" });
+      return;
+    }
+    if (fresh.suspended) {
+      res.status(403).json({ error: "Account suspended" });
+      return;
+    }
+    res.json({ ...req.player, ...fresh, role: fresh.role ?? "player" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to fetch profile" });
+  }
 });
 
 const STAFF_ROLES = [

@@ -87,6 +87,12 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
         token: data.token,
       });
       await maybeClaimAdminToken(data.token, data.role ?? "player");
+      // Revoke any existing admin_token if the player no longer has a staff role
+      const roles = String(data.role ?? "").split(",").map((r: string) => r.trim().toLowerCase());
+      if (!roles.some((r: string) => STAFF_ROLES.includes(r))) {
+        localStorage.removeItem("admin_token");
+        window.dispatchEvent(new Event("storage"));
+      }
     } finally {
       setIsLoading(false);
     }
@@ -181,7 +187,14 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
       const d = await res.json();
       const updatedRole = d.role ?? "player";
       persist({ ...player, username: d.username, minecraftUsername: d.minecraftUsername, email: d.email ?? null, role: updatedRole });
-      await maybeClaimAdminToken(player.token, updatedRole);
+      // Refresh or revoke admin token based on current role
+      const hasStaffRole = String(updatedRole).split(",").map(r => r.trim().toLowerCase()).some(r => STAFF_ROLES.includes(r));
+      if (hasStaffRole) {
+        await maybeClaimAdminToken(player.token, updatedRole);
+      } else {
+        localStorage.removeItem("admin_token");
+        window.dispatchEvent(new Event("storage"));
+      }
     } catch {}
   }, [player]);
 
