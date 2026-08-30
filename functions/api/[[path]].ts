@@ -481,6 +481,7 @@ route("GET", ["public-chat"], async (ctx) => {
   const limitParam = parseInt(url.searchParams.get("limit") || "50", 10);
   const limit = Math.min(Math.max(1, isNaN(limitParam) ? 50 : limitParam), 100);
   const beforeParam = url.searchParams.get("before")?.trim();
+  const viewerParam = url.searchParams.get("viewer")?.trim();
 
   if (!ctx.env.TURSO_DATABASE_URL) {
     let list = [...LOCAL_PUBLIC_CHAT_MESSAGES];
@@ -502,10 +503,21 @@ route("GET", ["public-chat"], async (ctx) => {
         });
       }
     }
+    if (viewerParam) {
+      const v = viewerParam.toLowerCase();
+      list = list.filter((m) => !m.recipient || m.recipient.toLowerCase() === v || m.author.toLowerCase() === v);
+    } else {
+      list = list.filter((m) => !m.recipient);
+    }
     return json(list.slice(-limit));
   }
 
   const conditions = [];
+  if (viewerParam) {
+    conditions.push(sql`(${schema.publicChatMessagesTable.recipient} IS NULL OR LOWER(${schema.publicChatMessagesTable.recipient}) = LOWER(${viewerParam}) OR LOWER(${schema.publicChatMessagesTable.author}) = LOWER(${viewerParam}))`);
+  } else {
+    conditions.push(sql`${schema.publicChatMessagesTable.recipient} IS NULL`);
+  }
   if (query) {
     const normalized = `%${query.toLowerCase()}%`;
     conditions.push(sql`(LOWER(${schema.publicChatMessagesTable.author}) LIKE ${normalized}

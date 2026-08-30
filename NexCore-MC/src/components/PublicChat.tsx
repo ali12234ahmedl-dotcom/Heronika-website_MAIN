@@ -495,7 +495,8 @@ export function PublicChat() {
   const fetchMessages = useCallback(async (isInitial = false) => {
     if (isInitial) setLoading(true);
     try {
-      const response = await fetch(getApiUrl("public-chat?limit=50"));
+      const viewerParam = currentUsername ? `&viewer=${encodeURIComponent(currentUsername)}` : "";
+      const response = await fetch(getApiUrl(`public-chat?limit=50${viewerParam}`));
       if (response.ok) {
         setIsOnline(true);
         const data = await response.json();
@@ -549,7 +550,8 @@ export function PublicChat() {
     }
     setLoadingOlder(true);
     try {
-      const res = await fetch(getApiUrl(`public-chat?limit=50&before=${oldestServerMsg.time}`));
+      const viewerParam = currentUsername ? `&viewer=${encodeURIComponent(currentUsername)}` : "";
+      const res = await fetch(getApiUrl(`public-chat?limit=50&before=${oldestServerMsg.time}${viewerParam}`));
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
