@@ -1095,10 +1095,9 @@ export default function AdminPage() {
   };
 
   const isOwner = isExecutive || hasPermission("manage_staff");
-  // Apex, Administrator, Owner, Co-Owner, or anyone with manage_roles permission can manage roles & badges
+  // Only Apex, Administrator, Admin, Owner, and Co-Owner can manage roles & role permissions
   const canManageRoles = Boolean(
-    (admin?.role && ["apex", "administrator", "owner", "co-owner"].includes(admin.role.toLowerCase().trim())) ||
-    hasPermission("manage_roles")
+    admin?.role && ["apex", "administrator", "admin", "owner", "co-owner"].includes(admin.role.toLowerCase().trim())
   );
 
   // Deduplicated custom role names (roles added in Settings that are NOT built-in DEFAULT_ROLES)

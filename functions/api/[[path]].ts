@@ -200,15 +200,13 @@ async function requireOwnerOf(ctx: HandlerCtx): Promise<TokenPayload | Response>
   return error("Executive permission required", 403);
 }
 
-// Owner, Co-Owner, Apex and Administrator can manage roles & badge colors
+// Only Apex, Administrator, Admin, Owner, and Co-Owner can manage roles & role permissions
 async function requireRoleManager(ctx: HandlerCtx): Promise<TokenPayload | Response> {
   const admin = await requireAdmin(ctx);
   if (admin instanceof Response) return admin;
   const role = String(admin.role || "").toLowerCase().trim();
-  if (["apex", "administrator", "owner", "co-owner"].includes(role)) return admin;
-  const perms = await getEffectivePermissions(ctx, admin);
-  if (perms.includes("manage_roles") || perms.includes("*")) return admin;
-  return error("Only Apex, Administrator, Owner or Co-Owner can manage roles", 403);
+  if (["apex", "administrator", "admin", "owner", "co-owner"].includes(role)) return admin;
+  return error("Only Apex, Administrator, Admin, Owner or Co-Owner can manage roles and permissions", 403);
 }
 
 const ADMIN_VALID_ROLES = [
