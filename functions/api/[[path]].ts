@@ -84,6 +84,54 @@ function randomHex(bytes = 32): string {
   return Array.from(arr).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+function sanitizeText(s: unknown, maxLen = 350): string {
+  if (typeof s !== "string") return "";
+  let clean = s.replace(/<[^>]*>/g, ""); // strip all HTML tags
+  clean = clean.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  clean = clean.replace(/\n{3,}/g, "\n\n"); // collapse multiple newlines to max 2
+  clean = clean.trim();
+  if (clean.length > maxLen) {
+    clean = clean.slice(0, maxLen);
+  }
+  return clean;
+}
+
+async function writeAuditLog(
+  ctx: HandlerCtx,
+  action: string,
+  target: string,
+  details?: Record<string, unknown> | null,
+  actorOverride?: { username: string; role?: string }
+): Promise<void> {
+  try {
+    let actor = actorOverride?.username || ctx.admin?.username || "";
+    let actorRole = actorOverride?.role || ctx.admin?.role || "";
+
+    if (!actor) {
+      const authHeader = ctx.request.headers.get("authorization");
+      if (authHeader?.startsWith("Bearer ")) {
+        const payload = await verifyToken(authHeader.slice(7), getSecret(ctx.env));
+        if (payload?.username) {
+          actor = payload.username;
+          actorRole = payload.role || "";
+        }
+      }
+    }
+    if (!actor) actor = "system";
+
+    await ctx.db.insert(schema.auditLogTable).values({
+      action,
+      actor,
+      actorRole,
+      target,
+      details: details ? JSON.stringify(details) : null,
+      createdAt: Date.now(),
+    });
+  } catch (err) {
+    console.error("writeAuditLog error:", err);
+  }
+}
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 async function verifyTurnstile(token: unknown, env: Env): Promise<boolean> {
@@ -430,6 +478,9 @@ route("GET", ["admin", "public-staff"], async (ctx) => {
 route("GET", ["public-chat"], async (ctx) => {
   const url = new URL(ctx.request.url);
   const query = url.searchParams.get("query")?.trim();
+  const limitParam = parseInt(url.searchParams.get("limit") || "50", 10);
+  const limit = Math.min(Math.max(1, isNaN(limitParam) ? 50 : limitParam), 100);
+  const beforeParam = url.searchParams.get("before")?.trim();
 
   if (!ctx.env.TURSO_DATABASE_URL) {
     let list = [...LOCAL_PUBLIC_CHAT_MESSAGES];
@@ -442,7 +493,16 @@ route("GET", ["public-chat"], async (ctx) => {
           m.text.toLowerCase().includes(q)
       );
     }
-    return json(list.slice(-200));
+    if (beforeParam) {
+      const beforeTime = !isNaN(Number(beforeParam)) ? Number(beforeParam) : Date.parse(beforeParam);
+      if (!isNaN(beforeTime)) {
+        list = list.filter((m) => {
+          const t = typeof m.createdAt === "number" ? (m.createdAt > 1e12 ? m.createdAt : m.createdAt * 1000) : Date.parse(String(m.createdAt));
+          return t < beforeTime;
+        });
+      }
+    }
+    return json(list.slice(-limit));
   }
 
   const conditions = [];
@@ -452,13 +512,21 @@ route("GET", ["public-chat"], async (ctx) => {
       OR LOWER(${schema.publicChatMessagesTable.role}) LIKE ${normalized}
       OR LOWER(${schema.publicChatMessagesTable.text}) LIKE ${normalized})`);
   }
+  if (beforeParam) {
+    const beforeTime = !isNaN(Number(beforeParam)) ? Number(beforeParam) : Date.parse(beforeParam);
+    if (!isNaN(beforeTime)) {
+      const beforeDate = new Date(beforeTime);
+      const beforeSec = Math.floor(beforeTime / 1000);
+      conditions.push(sql`(${schema.publicChatMessagesTable.createdAt} < ${beforeDate} OR ${schema.publicChatMessagesTable.createdAt} < ${beforeSec})`);
+    }
+  }
 
   const rows = await ctx.db
     .select()
     .from(schema.publicChatMessagesTable)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(schema.publicChatMessagesTable.createdAt))
-    .limit(200);
+    .orderBy(desc(schema.publicChatMessagesTable.createdAt), desc(schema.publicChatMessagesTable.id))
+    .limit(limit);
 
   return json(rows.reverse());
 });
@@ -516,12 +584,8 @@ function sanitizeAttachmentUrl(url?: unknown): string | null {
 route("POST", ["public-chat"], async (ctx) => {
   const clientIp = ctx.request.headers.get("cf-connecting-ip") || ctx.request.headers.get("x-forwarded-for") || "client";
   const body = ctx.body as any || {};
-  let rawText = String(body.text || "").trim();
+  let rawText = sanitizeText(body.text || "", 350);
   const { replyTo, reactions, pinned = 0, attachment } = body;
-
-  if (rawText.length > 350) {
-    rawText = rawText.slice(0, 350);
-  }
 
   const cleanAttachment = attachment ? sanitizeAttachmentUrl(typeof attachment === "object" ? attachment.url : attachment) : null;
   const attachmentObj = cleanAttachment ? (typeof attachment === "object" ? { ...attachment, url: cleanAttachment } : { type: "image", url: cleanAttachment }) : null;
@@ -556,7 +620,7 @@ route("POST", ["public-chat"], async (ctx) => {
   }
 
   const role = verifiedUsername ? verifiedRole : "player";
-  let author = (verifiedUsername || String(body.author || "Guest")).trim();
+  let author = sanitizeText(verifiedUsername || String(body.author || "Guest"), 30);
 
   if (!isVerifiedStaff) {
     const lower = author.toLowerCase();
@@ -634,7 +698,7 @@ route("PATCH", ["public-chat", ":id"], async (ctx) => {
     const msg = LOCAL_PUBLIC_CHAT_MESSAGES.find((m) => m.id === id);
     if (!msg) return error("Message not found", 404);
     if (text !== undefined) {
-      msg.text = String(text).trim().slice(0, 350);
+      msg.text = sanitizeText(text, 350);
       msg.edited = 1;
     }
     if (reactions !== undefined) {
@@ -649,7 +713,7 @@ route("PATCH", ["public-chat", ":id"], async (ctx) => {
   try {
     const updates: Record<string, any> = {};
     if (text !== undefined) {
-      updates.text = String(text).trim().slice(0, 350);
+      updates.text = sanitizeText(text, 350);
       updates.edited = 1;
     }
     if (reactions !== undefined) {
@@ -708,15 +772,19 @@ route("DELETE", ["public-chat", ":id"], async (ctx) => {
   if (!ctx.env.TURSO_DATABASE_URL) {
     const idx = LOCAL_PUBLIC_CHAT_MESSAGES.findIndex((m) => m.id === id);
     if (idx !== -1) {
+      const removed = LOCAL_PUBLIC_CHAT_MESSAGES[idx];
       LOCAL_PUBLIC_CHAT_MESSAGES.splice(idx, 1);
+      await writeAuditLog(ctx, "delete_chat_message", `Chat message #${id} (${removed?.author || "unknown"})`, { id, text: removed?.text });
     }
     return json({ success: true, localOnly: true });
   }
 
   try {
+    const [existing] = await ctx.db.select().from(schema.publicChatMessagesTable).where(eq(schema.publicChatMessagesTable.id, id)).limit(1);
     await ctx.db
       .delete(schema.publicChatMessagesTable)
       .where(eq(schema.publicChatMessagesTable.id, id));
+    await writeAuditLog(ctx, "delete_chat_message", `Chat message #${id} (${existing?.author || "unknown"})`, { id, text: existing?.text });
     return json({ success: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -734,15 +802,19 @@ route("DELETE", ["admin", "public-chat", ":id"], async (ctx) => {
   if (!ctx.env.TURSO_DATABASE_URL) {
     const idx = LOCAL_PUBLIC_CHAT_MESSAGES.findIndex((m) => m.id === id);
     if (idx !== -1) {
+      const removed = LOCAL_PUBLIC_CHAT_MESSAGES[idx];
       LOCAL_PUBLIC_CHAT_MESSAGES.splice(idx, 1);
+      await writeAuditLog(ctx, "delete_chat_message", `Chat message #${id} (${removed?.author || "unknown"})`, { id, text: removed?.text });
     }
     return json({ success: true, localOnly: true });
   }
 
   try {
+    const [existing] = await ctx.db.select().from(schema.publicChatMessagesTable).where(eq(schema.publicChatMessagesTable.id, id)).limit(1);
     await ctx.db
       .delete(schema.publicChatMessagesTable)
       .where(eq(schema.publicChatMessagesTable.id, id));
+    await writeAuditLog(ctx, "delete_chat_message", `Chat message #${id} (${existing?.author || "unknown"})`, { id, text: existing?.text });
     return json({ success: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -795,6 +867,7 @@ route("PUT", ["admin", "role-colors"], async (ctx) => {
       roleColors: JSON.stringify(clean),
     });
   }
+  await writeAuditLog(ctx, "update_role_colors", "Role Colors & Permissions", { roleCount: Object.keys(clean).length });
   return json(clean);
 });
 
@@ -848,6 +921,7 @@ const id = Number(ctx.pathParams.id);
       roleEndColor: schema.adminUsersTable.roleEndColor,
     });
   if (!updated) return error("User not found", 404);
+  await writeAuditLog(ctx, "update_admin_user", `Admin User #${id} (${updated.username})`, { updatedFields: Object.keys(updates) });
   return json(updated);
 });
 
@@ -859,9 +933,49 @@ route("DELETE", ["admin", "users", ":id"], async (ctx) => {
   const [deleted] = await ctx.db
     .delete(schema.adminUsersTable)
     .where(eq(schema.adminUsersTable.id, id))
-    .returning({ id: schema.adminUsersTable.id });
+    .returning({ id: schema.adminUsersTable.id, username: schema.adminUsersTable.username });
   if (!deleted) return error("User not found", 404);
+  await writeAuditLog(ctx, "delete_admin_user", `Admin User #${id} (${deleted.username || ""})`, { id });
   return json({ success: true });
+});
+
+route("GET", ["admin", "audit-log"], async (ctx) => {
+  const adminRes = await requireOwnerOf(ctx);
+  if (adminRes instanceof Response) return adminRes;
+
+  const url = new URL(ctx.request.url);
+  const limitParam = parseInt(url.searchParams.get("limit") || "50", 10);
+  const offsetParam = parseInt(url.searchParams.get("offset") || "0", 10);
+  const limit = Math.min(Math.max(1, isNaN(limitParam) ? 50 : limitParam), 100);
+  const offset = Math.max(0, isNaN(offsetParam) ? 0 : offsetParam);
+  const actionFilter = url.searchParams.get("action")?.trim();
+
+  const conditions = [];
+  if (actionFilter) {
+    conditions.push(eq(schema.auditLogTable.action, actionFilter));
+  }
+
+  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+  const [totalRow] = await ctx.db
+    .select({ count: sql<number>`count(*)` })
+    .from(schema.auditLogTable)
+    .where(whereClause);
+
+  const logs = await ctx.db
+    .select()
+    .from(schema.auditLogTable)
+    .where(whereClause)
+    .orderBy(desc(schema.auditLogTable.createdAt), desc(schema.auditLogTable.id))
+    .limit(limit)
+    .offset(offset);
+
+  return json({
+    total: totalRow?.count || 0,
+    limit,
+    offset,
+    logs,
+  });
 });
 
 route("POST", ["admin", "change-password"], async (ctx) => {
@@ -880,6 +994,7 @@ route("POST", ["admin", "change-password"], async (ctx) => {
   if (!valid) return error("Current password is incorrect", 401);
   const hash = await hashPassword(String(newPassword));
   await ctx.db.update(schema.adminUsersTable).set({ passwordHash: hash }).where(eq(schema.adminUsersTable.id, admin.id));
+  await writeAuditLog(ctx, "change_admin_password", `Admin User #${admin.id} (${user.username})`, null);
   return json({ success: true });
 });
 
@@ -1352,6 +1467,7 @@ route("PATCH", ["players", ":id", "role"], async (ctx) => {
       createdAt: schema.playersTable.createdAt,
     });
   if (!updated) return error("Player not found", 404);
+  await writeAuditLog(ctx, "change_player_role", `Player: ${updated.username} (${updated.minecraftUsername})`, { newRole: normalizedRole });
   return json(updated);
 });
 
@@ -1382,6 +1498,7 @@ route("PATCH", ["players", ":id"], async (ctx) => {
       createdAt: schema.playersTable.createdAt,
     });
   if (!updated) return error("Player not found", 404);
+  await writeAuditLog(ctx, updates.passwordHash ? "reset_player_password" : "update_player", `Player: ${updated.username} (${updated.minecraftUsername})`, { fields: Object.keys(updates) });
   return json(updated);
 });
 
@@ -1390,7 +1507,7 @@ route("PATCH", ["players", ":id", "suspend"], async (ctx) => {
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
   const [current] = await ctx.db
-    .select({ suspended: schema.playersTable.suspended })
+    .select({ suspended: schema.playersTable.suspended, username: schema.playersTable.username, minecraftUsername: schema.playersTable.minecraftUsername })
     .from(schema.playersTable)
     .where(eq(schema.playersTable.id, id))
     .limit(1);
@@ -1408,6 +1525,8 @@ route("PATCH", ["players", ":id", "suspend"], async (ctx) => {
       role: schema.playersTable.role,
       createdAt: schema.playersTable.createdAt,
     });
+  if (!updated) return error("Player not found", 404);
+  await writeAuditLog(ctx, updated.suspended ? "suspend_player" : "unsuspend_player", `Player: ${updated.username} (${updated.minecraftUsername})`, { suspended: !!updated.suspended });
   return json(updated);
 });
 
@@ -1418,8 +1537,9 @@ route("DELETE", ["players", ":id"], async (ctx) => {
   const [deleted] = await ctx.db
     .delete(schema.playersTable)
     .where(eq(schema.playersTable.id, id))
-    .returning({ id: schema.playersTable.id });
+    .returning({ id: schema.playersTable.id, username: schema.playersTable.username });
   if (!deleted) return error("Player not found", 404);
+  await writeAuditLog(ctx, "delete_player", `Player #${id} (${deleted.username || ""})`, { id });
   return json({ success: true });
 });
 
@@ -1581,6 +1701,7 @@ route("PATCH", ["settings"], async (ctx) => {
   } else {
     [result] = await ctx.db.insert(schema.siteSettingsTable).values({ ...SETTINGS_DEFAULTS, ...updates }).returning();
   }
+  await writeAuditLog(ctx, "update_site_settings", "Site Settings", { updatedFields: Object.keys(updates) });
   return json(result);
 });
 
@@ -2085,13 +2206,13 @@ function registerTeamApplicationRoutes(
     const username = url.searchParams.get("username")?.trim();
     if (!username) return error("Username required", 400);
     const [row] = await ctx.db
-      .select({ id: table.id, status: table.status, submittedAt: table.submittedAt })
+      .select({ id: table.id, status: table.status, submittedAt: table.submittedAt, adminNotes: table.adminNotes })
       .from(table)
       .where(sql`LOWER(${table.minecraftUsername}) = LOWER(${username})`)
       .orderBy(desc(table.submittedAt))
       .limit(1);
     if (!row) return json({ found: false });
-    return json({ found: true, status: row.status, submittedAt: row.submittedAt });
+    return json({ found: true, status: row.status, submittedAt: row.submittedAt, reviewNote: row.adminNotes || "" });
   });
 
   route("POST", [prefix], async (ctx) => {
@@ -2148,6 +2269,10 @@ function registerTeamApplicationRoutes(
     if (status !== undefined) updates.status = status;
     if (adminNotes !== undefined) updates.adminNotes = adminNotes;
     const rows = (await ctx.db.update(table).set(updates).where(eq(table.id, id)).returning()) as any[];
+    if (rows[0]) {
+      const actionName = status === "accepted" ? `approve_${teamLabel.toLowerCase()}_application` : status === "rejected" ? `deny_${teamLabel.toLowerCase()}_application` : `update_${teamLabel.toLowerCase()}_application`;
+      await writeAuditLog(ctx, actionName, `${teamLabel} App #${id} (${rows[0].minecraftUsername || ""})`, { status: rows[0].status, adminNotes: rows[0].adminNotes });
+    }
     return json(rows[0]);
   });
 
@@ -2208,13 +2333,13 @@ route("GET", ["staff-applications", "check"], async (ctx) => {
   const username = url.searchParams.get("username")?.trim();
   if (!username) return error("Username required", 400);
   const [row] = await ctx.db
-    .select({ id: schema.staffApplicationsTable.id, status: schema.staffApplicationsTable.status, submittedAt: schema.staffApplicationsTable.submittedAt })
+    .select({ id: schema.staffApplicationsTable.id, status: schema.staffApplicationsTable.status, submittedAt: schema.staffApplicationsTable.submittedAt, adminNotes: schema.staffApplicationsTable.adminNotes })
     .from(schema.staffApplicationsTable)
     .where(sql`LOWER(${schema.staffApplicationsTable.minecraftUsername}) = LOWER(${username})`)
     .orderBy(desc(schema.staffApplicationsTable.submittedAt))
     .limit(1);
   if (!row) return json({ found: false });
-  return json({ found: true, status: row.status, submittedAt: row.submittedAt });
+  return json({ found: true, status: row.status, submittedAt: row.submittedAt, reviewNote: row.adminNotes || "" });
 });
 
 route("GET", ["staff-applications", "form"], async (ctx) => {
@@ -2309,6 +2434,10 @@ route("PATCH", ["staff-applications", ":id"], async (ctx) => {
   if (status !== undefined) updates.status = status;
   if (adminNotes !== undefined) updates.adminNotes = adminNotes;
   const [row] = await ctx.db.update(schema.staffApplicationsTable).set(updates).where(eq(schema.staffApplicationsTable.id, id)).returning();
+  if (row) {
+    const actionName = status === "accepted" ? "approve_staff_application" : status === "rejected" ? "deny_staff_application" : "update_staff_application";
+    await writeAuditLog(ctx, actionName, `Staff App #${id} (${row.minecraftUsername})`, { status: row.status, adminNotes: row.adminNotes });
+  }
   return json(row);
 });
 
@@ -2343,13 +2472,13 @@ route("GET", ["ban-appeals", "check"], async (ctx) => {
   const username = url.searchParams.get("username")?.trim();
   if (!username) return error("Username required", 400);
   const [row] = await ctx.db
-    .select({ id: schema.banAppealsTable.id, status: schema.banAppealsTable.status, submittedAt: schema.banAppealsTable.submittedAt })
+    .select({ id: schema.banAppealsTable.id, status: schema.banAppealsTable.status, submittedAt: schema.banAppealsTable.submittedAt, adminNotes: schema.banAppealsTable.adminNotes })
     .from(schema.banAppealsTable)
     .where(sql`LOWER(${schema.banAppealsTable.minecraftUsername}) = LOWER(${username})`)
     .orderBy(desc(schema.banAppealsTable.submittedAt))
     .limit(1);
   if (!row) return json({ found: false });
-  return json({ found: true, status: row.status, submittedAt: row.submittedAt });
+  return json({ found: true, status: row.status, submittedAt: row.submittedAt, reviewNote: row.adminNotes || "" });
 });
 
 route("POST", ["ban-appeals"], async (ctx) => {
@@ -2400,6 +2529,10 @@ route("PATCH", ["ban-appeals", ":id"], async (ctx) => {
   if (status !== undefined) updates.status = status;
   if (adminNotes !== undefined) updates.adminNotes = adminNotes;
   const [row] = await ctx.db.update(schema.banAppealsTable).set(updates).where(eq(schema.banAppealsTable.id, id)).returning();
+  if (row) {
+    const actionName = status === "accepted" ? "approve_ban_appeal" : status === "rejected" ? "deny_ban_appeal" : "update_ban_appeal";
+    await writeAuditLog(ctx, actionName, `Ban Appeal #${id} (${row.minecraftUsername})`, { status: row.status, adminNotes: row.adminNotes });
+  }
   return json(row);
 });
 
@@ -2618,7 +2751,23 @@ route("PATCH", ["partners", "applications", ":id"], async (ctx) => {
   if (adminNotes !== undefined) updates.adminNotes = adminNotes;
   const [row] = await ctx.db.update(schema.partnerApplicationsTable).set(updates).where(eq(schema.partnerApplicationsTable.id, id)).returning();
   if (!row) return error("Not found", 404);
+  const actionName = status === "accepted" ? "approve_partner_application" : status === "rejected" ? "deny_partner_application" : "update_partner_application";
+  await writeAuditLog(ctx, actionName, `Partner App #${id} (${row.name})`, { status: row.status, adminNotes: row.adminNotes });
   return json(row);
+});
+
+route("GET", ["partners", "applications", "check"], async (ctx) => {
+  const url = new URL(ctx.request.url);
+  const name = url.searchParams.get("name")?.trim() || url.searchParams.get("username")?.trim();
+  if (!name) return error("Name required", 400);
+  const [row] = await ctx.db
+    .select({ id: schema.partnerApplicationsTable.id, status: schema.partnerApplicationsTable.status, submittedAt: schema.partnerApplicationsTable.submittedAt, adminNotes: schema.partnerApplicationsTable.adminNotes })
+    .from(schema.partnerApplicationsTable)
+    .where(sql`LOWER(${schema.partnerApplicationsTable.name}) = LOWER(${name})`)
+    .orderBy(desc(schema.partnerApplicationsTable.submittedAt))
+    .limit(1);
+  if (!row) return json({ found: false });
+  return json({ found: true, status: row.status, submittedAt: row.submittedAt, reviewNote: row.adminNotes || "" });
 });
 
 route("GET", ["support", "stats"], async (ctx) => {
@@ -2730,6 +2879,7 @@ route("POST", ["admin", "tier-tests"], async (ctx) => {
       createdAt: Date.now(),
     })
     .returning();
+  await writeAuditLog(ctx, "add_tier_test", `Tier Test: ${row.ign} (${row.tier})`, { tester: row.tester, tier: row.tier });
   return json(row, 201);
 });
 
@@ -2737,8 +2887,9 @@ route("DELETE", ["admin", "tier-tests", ":id"], async (ctx) => {
   const adminRes = await requireAdmin(ctx);
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
-  const [row] = await ctx.db.delete(schema.tierTestsTable).where(eq(schema.tierTestsTable.id, id)).returning({ id: schema.tierTestsTable.id });
+  const [row] = await ctx.db.delete(schema.tierTestsTable).where(eq(schema.tierTestsTable.id, id)).returning({ id: schema.tierTestsTable.id, ign: schema.tierTestsTable.ign });
   if (!row) return error("Not found", 404);
+  await writeAuditLog(ctx, "delete_tier_test", `Tier Test #${id} (${row.ign || ""})`, { id });
   return json({ success: true });
 });
 

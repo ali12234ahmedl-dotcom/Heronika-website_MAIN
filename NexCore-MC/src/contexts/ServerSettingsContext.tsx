@@ -304,7 +304,7 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
           localStorage.setItem("heronika_theme_colors", JSON.stringify({ primary: normPrimary, secondary: normSecondary }));
         } catch {}
 
-        let updatedRoleColors = prev.roleColors;
+        let parsedRoleColors: Record<string, { start: string; end: string; name?: string; permissions?: string[] }> | null = null;
         if (d.roleColors && typeof d.roleColors === "object" && Object.keys(d.roleColors).length > 0) {
           const parsed = normalizeRoleColorMap(d.roleColors);
           const baseline: Record<string, { start: string; end: string; name?: string; permissions?: string[] }> = {};
@@ -312,13 +312,14 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
             baseline[k] = { ...v, name: k };
             baseline[k.toLowerCase()] = { ...v, name: k };
           });
-          updatedRoleColors = { ...baseline, ...parsed };
+          parsedRoleColors = { ...baseline, ...parsed };
           try {
-            localStorage.setItem("heronika_role_colors", JSON.stringify(updatedRoleColors));
+            localStorage.setItem("heronika_role_colors", JSON.stringify(parsedRoleColors));
           } catch {}
         }
 
         setSettings(prev => {
+          const updatedRoleColors = parsedRoleColors ?? prev.roleColors;
           return {
             ...prev,
             serverName: d.serverName,

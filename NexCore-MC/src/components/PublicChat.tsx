@@ -26,6 +26,7 @@ import {
   Swords,
   Flame,
   Skull,
+  Loader2,
 } from "lucide-react";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
@@ -313,6 +314,8 @@ export function PublicChat() {
   const [draft, setDraft] = useState("");
   const [hydrated, setHydrated] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [hasMoreOlder, setHasMoreOlder] = useState(true);
   const [unreadCount, setUnreadCount] = useState(0);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
@@ -487,15 +490,16 @@ export function PublicChat() {
     } catch {}
   }, [visible]);
 
-  // Fetch messages from backend
+  // Fetch messages from backend (loads latest 50)
   const fetchMessages = useCallback(async (isInitial = false) => {
     if (isInitial) setLoading(true);
     try {
-      const response = await fetch(getApiUrl("public-chat"));
+      const response = await fetch(getApiUrl("public-chat?limit=50"));
       if (response.ok) {
         setIsOnline(true);
         const data = await response.json();
         if (Array.isArray(data)) {
+          if (data.length < 50) setHasMoreOlder(false);
           const serverMessages = data.map(normalizeServerMessage).sort((a, b) => a.time - b.time);
 
           setMessages((current) => {
@@ -533,6 +537,38 @@ export function PublicChat() {
       if (isInitial) setLoading(false);
     }
   }, [open]);
+
+  // Fetch older messages (pagination)
+  const fetchOlderMessages = async () => {
+    if (loadingOlder) return;
+    const oldestServerMsg = messages.find((m) => !m.id.startsWith("local-") && m.role !== "system");
+    if (!oldestServerMsg) {
+      setHasMoreOlder(false);
+      return;
+    }
+    setLoadingOlder(true);
+    try {
+      const res = await fetch(getApiUrl(`public-chat?limit=50&before=${oldestServerMsg.time}`));
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          if (data.length < 50) setHasMoreOlder(false);
+          if (data.length > 0) {
+            const older = data.map(normalizeServerMessage);
+            setMessages((prev) => {
+              const existingIds = new Set(prev.map((m) => m.id));
+              const newOlder = older.filter((m) => !existingIds.has(m.id));
+              return [...newOlder, ...prev].sort((a, b) => a.time - b.time);
+            });
+          }
+        }
+      }
+    } catch (e) {
+      console.error("Failed to load older messages", e);
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
 
   // Polling: every 3s when open, 20s when closed
   useEffect(() => {
@@ -588,7 +624,9 @@ export function PublicChat() {
 
   // Send or Edit message handler
   const handleSend = async () => {
-    const trimmed = draft.trim();
+    // Strip HTML/script tags on frontend & collapse whitespace
+    const sanitizedDraft = draft.replace(/<[^>]*>/g, "").replace(/\n{3,}/g, "\n\n");
+    const trimmed = sanitizedDraft.trim();
     if (!trimmed && !selectedAttachment) return;
     if (cooldown > 0 && !editingMessage) {
       showNotification(`Please wait ${cooldown}s before sending another message.`);
@@ -1045,8 +1083,20 @@ export function PublicChat() {
                   className="flex-1 overflow-y-auto space-y-3 rounded-2xl border border-white/5 bg-[#09090f]/80 p-3 shadow-[inset_0_0_20px_rgba(0,0,0,0.4)] scrollbar-thin"
                 >
                   {loading && messages.length === 0 ? (
-                    <div className="flex h-36 flex-col items-center justify-center text-center text-xs text-muted-foreground">
-                      <p>Loading messages...</p>
+                    <div className="space-y-2.5 py-1">
+                      {[1, 2, 3, 4, 5].map((i) => (
+                        <div key={i} className="animate-pulse rounded-2xl border border-white/5 bg-white/[0.03] p-3 flex gap-2.5 items-start">
+                          <div className="h-8 w-8 rounded-full bg-white/10 shrink-0" />
+                          <div className="flex-1 space-y-2">
+                            <div className="flex items-center gap-2">
+                              <div className="h-3.5 w-20 bg-white/10 rounded" />
+                              <div className="h-3 w-12 bg-white/10 rounded-full" />
+                            </div>
+                            <div className="h-3 w-3/4 bg-white/10 rounded" />
+                            {i % 2 === 0 && <div className="h-3 w-1/2 bg-white/10 rounded" />}
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   ) : messages.length === 0 ? (
                     <div className="flex h-36 flex-col items-center justify-center text-center text-xs text-muted-foreground">
@@ -1054,7 +1104,27 @@ export function PublicChat() {
                       <p>Send a message to start the conversation!</p>
                     </div>
                   ) : (
-                    messages.map((message) => {
+                    <>
+                      {hasMoreOlder && messages.some(m => !m.id.startsWith("local-") && m.role !== "system") && (
+                        <div className="flex justify-center pb-1">
+                          <button
+                            type="button"
+                            onClick={fetchOlderMessages}
+                            disabled={loadingOlder}
+                            className="text-[11px] font-medium text-white/60 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg px-3 py-1 transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer shadow-sm"
+                          >
+                            {loadingOlder ? (
+                              <>
+                                <Loader2 className="h-3 w-3 animate-spin text-primary" />
+                                <span>Loading older messages...</span>
+                              </>
+                            ) : (
+                              <span>Load older messages</span>
+                            )}
+                          </button>
+                        </div>
+                      )}
+                      {messages.map((message) => {
                       const isSystem = message.role === "system";
                       const deletable = canDeleteMessage(message);
                       const editable = canEditMessage(message);
@@ -1261,7 +1331,8 @@ export function PublicChat() {
                           )}
                         </motion.div>
                       );
-                    })
+                    })}
+                  </>
                   )}
                 </div>
 

@@ -10,7 +10,7 @@ import {
   TrendingUp, Package, Megaphone, UserCheck, Edit2, Ban, KeySquare, Save, ChevronLeft, ImageIcon,
   Swords, Store, ExternalLink, Palette, Globe, HelpCircle, Ticket, Tag, Wrench,
   ToggleLeft, ToggleRight, Star, ClipboardList, BookOpen, Send, FileText, Trophy, Upload, ImageOff,
-  Hammer, Code2, MessageCircle, MessageCircleMore, Flag, Sparkles, MessageSquareText,
+  Hammer, Code2, MessageCircle, MessageCircleMore, Flag, Sparkles, MessageSquareText, ScrollText, ChevronDown, Gavel,
 } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -40,7 +40,7 @@ interface Stats {
   recentOrders: Order[]; recentPlayers: PlayerAccount[];
 }
 
-type TabId = "dashboard" | "announcements" | "orders" | "players" | "public-chat" | "store" | "gamemodes" | "vote-sites" | "faq" | "coupons" | "staff" | "settings" | "staff-apps" | "builder-apps" | "developer-apps" | "rules" | "ban-appeals" | "mute-appeals" | "reports" | "suggestions" | "feedback" | "partners" | "partner-apps" | "tier-tests";
+type TabId = "dashboard" | "announcements" | "orders" | "players" | "public-chat" | "store" | "gamemodes" | "vote-sites" | "faq" | "coupons" | "staff" | "settings" | "staff-apps" | "builder-apps" | "developer-apps" | "rules" | "ban-appeals" | "mute-appeals" | "reports" | "suggestions" | "feedback" | "partners" | "partner-apps" | "tier-tests" | "logs";
 
 interface Partner {
   id: number; name: string; platform: string; channelUrl: string;
@@ -137,6 +137,7 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode; ownerOnly?: boole
   { id: "partner-apps",  label: "Partner Apps",   icon: <Send className="w-4 h-4" />, ownerOnly: true },
   { id: "tier-tests",    label: "Tier Tests",     icon: <Trophy className="w-4 h-4" />, ownerOnly: true },
   { id: "settings",      label: "Settings",       icon: <Settings className="w-4 h-4" /> },
+  { id: "logs",          label: "Audit Logs",     icon: <ScrollText className="w-4 h-4" />, ownerOnly: true },
 ];
 
 
@@ -199,6 +200,7 @@ const TAB_PERMISSIONS: Record<TabId, string> = {
   "partner-apps": "manage_appeals",
   "tier-tests": "manage_tier_tests",
   settings: "manage_staff",
+  logs: "*",
 };
 
 const PERMISSION_DEFINITIONS = [
@@ -317,7 +319,7 @@ const resolveRoleColorEntry = (role: string, ...maps: Array<Record<string, { sta
 
 const gradientFor = (role: string, start?: string | null, end?: string | null) => {
   const clean = String(role || "").toLowerCase().trim();
-  const def = ROLE_GRADIENTS[role] ?? ROLE_GRADIENTS[clean] ?? DEFAULT_ROLE_GRADIENTS[clean] ?? DEFAULT_GRADIENT;
+  const def = ROLE_GRADIENTS[role] ?? ROLE_GRADIENTS[clean] ?? DEFAULT_GRADIENT;
   return { start: start || def.start, end: end || def.end };
 };
 
@@ -580,7 +582,7 @@ function TeamAppReviewModal({ app, status, notes, saving, teamLabel, onStatus, o
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-3">
             <div>
               <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Status</label>
               <select value={status} onChange={e => onStatus(e.target.value)}
@@ -591,9 +593,11 @@ function TeamAppReviewModal({ app, status, notes, saving, teamLabel, onStatus, o
               </select>
             </div>
             <div>
-              <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Admin Notes</label>
-              <input value={notes} onChange={e => onNotes(e.target.value)} placeholder="Internal notes..."
-                className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+              <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1">Review Note</label>
+              <p className="text-[11px] text-muted-foreground/60 font-sans mb-1.5">This note will be shown to the applicant when they check their status</p>
+              <textarea value={notes} onChange={e => onNotes(e.target.value)} rows={3}
+                placeholder="Optional note visible to the applicant..."
+                className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
             </div>
           </div>
 
@@ -1049,7 +1053,16 @@ export default function AdminPage() {
   const [formSaving, setFormSaving] = useState(false);
   const [builderTarget, setBuilderTarget] = useState<"staff" | "ban" | "partner" | "builder" | "developer">("staff");
 
-  
+  // ── Audit log state
+  const [auditLogs, setAuditLogs] = useState<{ id: number; action: string; actor: string; actorRole: string; target?: string; details?: string; createdAt: string }[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditHasMore, setAuditHasMore] = useState(false);
+  const [auditFilter, setAuditFilter] = useState("");
+  const [auditExpandedId, setAuditExpandedId] = useState<number | null>(null);
+  const AUDIT_PAGE_SIZE = 25;
+
+  // ── Extra UI states
   const [colorSaving, setColorSaving] = useState(false);
   const [colorSuccess, setColorSuccess] = useState("");
 
@@ -1143,6 +1156,23 @@ export default function AdminPage() {
       const r = await fetch(`${BASE}/api/stats`, { headers: { Authorization: `Bearer ${token}` } });
       if (r.ok) setStats(await r.json());
     } finally { setStatsLoading(false); }
+  }, [token]);
+
+  const fetchAuditLogs = useCallback(async (page = 1, actionFilter = "") => {
+    if (!token) return;
+    setAuditLoading(true);
+    try {
+      const params = new URLSearchParams({ limit: String(AUDIT_PAGE_SIZE), offset: String((page - 1) * AUDIT_PAGE_SIZE) });
+      if (actionFilter) params.set("action", actionFilter);
+      const r = await fetch(`${BASE}/api/admin/audit-log?${params}`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.status === 401) { logout(); return; }
+      if (r.ok) {
+        const data = await r.json();
+        setAuditLogs(data);
+        setAuditHasMore(data.length === AUDIT_PAGE_SIZE);
+        setAuditPage(page);
+      }
+    } finally { setAuditLoading(false); }
   }, [token]);
 
   const fetchOrders = useCallback(async () => {
@@ -1370,6 +1400,7 @@ export default function AdminPage() {
     if (activeTab === "partners" && hasTabAccess("partners")) fetchPartners();
     if (activeTab === "partner-apps" && hasTabAccess("partner-apps")) { fetchPartnerApps(); fetchPartnerAppsStatus(); fetchFormConfig("partner"); }
     if (activeTab === "settings") { loadSiteSettings(); fetchStaff(); fetchStaffAppsStatus(); fetchBuilderAppsStatus(); fetchDeveloperAppsStatus(); }
+    if (activeTab === "logs" && isExecutive) { fetchAuditLogs(1, auditFilter); }
   }, [activeTab, token, admin]);
 
   // ── Auth ─────────────────────────────────────────────────────────────
@@ -1404,6 +1435,15 @@ export default function AdminPage() {
   };
 
   const logout = () => { localStorage.removeItem("admin_token"); setToken(null); setAdmin(null); };
+
+  // Authenticated fetch — auto-logout on 401
+  const apiFetch = async (url: string, options: RequestInit = {}): Promise<Response> => {
+    const headers: Record<string, string> = { ...(options.headers as Record<string, string> || {}) };
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+    const res = await fetch(url, { ...options, headers });
+    if (res.status === 401) { logout(); }
+    return res;
+  };
 
   
   const openCreate = () => { setEditing(null); setForm({ title: "", body: "", type: "update", pinned: false }); setSaveError(""); setShowForm(true); };
@@ -5133,9 +5173,10 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           </select>
                         </div>
                         <div>
-                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Admin Notes (internal)</label>
+                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1">Review Note</label>
+                          <p className="text-[11px] text-muted-foreground/60 font-sans mb-1.5">This note will be shown to the applicant when they check their status</p>
                           <textarea value={partnerAppNotes} onChange={e => setPartnerAppNotes(e.target.value)} rows={3}
-                            placeholder="Internal notes..."
+                            placeholder="Optional note visible to the applicant..."
                             className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
                         </div>
                         <button onClick={() => updatePartnerApp(selectedPartnerApp.id, partnerAppStatus, partnerAppNotes)} disabled={appealSaving}
@@ -5212,6 +5253,130 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             <TierTestsSection token={token} />
           )}
 
+          {/* ── Audit Logs ──────────────────────────────────── */}
+          {activeTab === "logs" && isExecutive && (
+            <div className="space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Audit Logs</h1>
+                  <p className="text-muted-foreground text-sm font-sans">Administrative action history — visible to executive roles only</p>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <select value={auditFilter} onChange={e => { setAuditFilter(e.target.value); fetchAuditLogs(1, e.target.value); }}
+                    className="bg-background border border-border/50 rounded-xl px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                    <option value="">All Actions</option>
+                    <option value="player_suspend">Player Suspend</option>
+                    <option value="player_unsuspend">Player Unsuspend</option>
+                    <option value="player_role">Player Role Change</option>
+                    <option value="player_update">Player Update</option>
+                    <option value="player_delete">Player Delete</option>
+                    <option value="chat_delete">Chat Delete</option>
+                    <option value="staff_app_review">Staff App Review</option>
+                    <option value="builder_app_review">Builder App Review</option>
+                    <option value="developer_app_review">Developer App Review</option>
+                    <option value="ban_appeal_review">Ban Appeal Review</option>
+                    <option value="partner_app_review">Partner App Review</option>
+                    <option value="settings_update">Settings Update</option>
+                    <option value="role_colors_update">Role Colors Update</option>
+                    <option value="admin_update">Admin Update</option>
+                    <option value="admin_delete">Admin Delete</option>
+                  </select>
+                  <button onClick={() => fetchAuditLogs(auditPage, auditFilter)} disabled={auditLoading}
+                    className="flex items-center gap-2 px-3 py-2 rounded-xl bg-primary/10 border border-primary/30 text-primary font-heading font-bold text-sm hover:bg-primary/20 transition-colors disabled:opacity-50">
+                    {auditLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                    Refresh
+                  </button>
+                </div>
+              </div>
+
+              {auditLoading ? (
+                <div className="flex items-center justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
+              ) : auditLogs.length === 0 ? (
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
+                  <ScrollText className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                  <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">No audit log entries yet</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {auditLogs.map(log => {
+                    const isDel = /delete|suspend|reject/.test(log.action);
+                    const isGood = /unsuspend|accept|approv/.test(log.action);
+                    const isSys = /settings|role|password|color/.test(log.action);
+                    const severityColor = isDel
+                      ? "border-red-500/30 bg-red-500/5"
+                      : isGood
+                      ? "border-green-500/30 bg-green-500/5"
+                      : isSys
+                      ? "border-violet-500/30 bg-violet-500/5"
+                      : "border-border/40 bg-card";
+                    const dotColor = isDel ? "bg-red-500" : isGood ? "bg-green-500" : isSys ? "bg-violet-500" : "bg-blue-400";
+                    const isExpanded = auditExpandedId === log.id;
+                    let parsedDetails: Record<string, unknown> | null = null;
+                    if (log.details) {
+                      try { parsedDetails = JSON.parse(log.details); } catch {}
+                    }
+                    const actorG = roleGradientFor(log.actorRole);
+                    return (
+                      <div key={log.id} className={`border rounded-xl overflow-hidden transition-all ${severityColor}`}>
+                        <div className="flex items-start gap-3 p-4">
+                          <div className={`w-2 h-2 rounded-full mt-2 shrink-0 ${dotColor}`} />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-start justify-between gap-2 flex-wrap">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-white font-heading font-bold text-sm uppercase tracking-wider">
+                                  {log.action.replace(/_/g, " ")}
+                                </span>
+                                {log.target && (
+                                  <span className="text-xs font-sans text-muted-foreground/80 truncate max-w-[200px]">→ {log.target}</span>
+                                )}
+                              </div>
+                              <span className="text-[11px] text-muted-foreground/50 font-sans shrink-0">
+                                {new Date(log.createdAt).toLocaleString()}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 mt-1.5">
+                              <span className="inline-block text-[11px] font-heading font-black text-white uppercase tracking-wider px-2 py-0.5 rounded-full"
+                                style={{ background: `linear-gradient(135deg, ${actorG.start}, ${actorG.end})` }}>
+                                {log.actorRole}
+                              </span>
+                              <span className="text-xs text-white/70 font-sans">{log.actor}</span>
+                            </div>
+                          </div>
+                          {parsedDetails && (
+                            <button onClick={() => setAuditExpandedId(isExpanded ? null : log.id)}
+                              className="shrink-0 p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/10 transition-colors">
+                              <ChevronDown className={`w-4 h-4 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
+                            </button>
+                          )}
+                        </div>
+                        {isExpanded && parsedDetails && (
+                          <div className="border-t border-white/5 bg-black/20 px-4 py-3">
+                            <pre className="text-[11px] font-mono text-muted-foreground whitespace-pre-wrap break-all max-h-40 overflow-y-auto">
+                              {JSON.stringify(parsedDetails, null, 2)}
+                            </pre>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Pagination */}
+              <div className="flex items-center justify-between pt-2">
+                <button onClick={() => fetchAuditLogs(auditPage - 1, auditFilter)} disabled={auditPage <= 1 || auditLoading}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl border border-border/50 text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold text-sm transition-all disabled:opacity-30">
+                  <ChevronLeft className="w-4 h-4" /> Previous
+                </button>
+                <span className="text-xs font-heading text-muted-foreground uppercase tracking-wider">Page {auditPage}</span>
+                <button onClick={() => fetchAuditLogs(auditPage + 1, auditFilter)} disabled={!auditHasMore || auditLoading}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl border border-border/50 text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold text-sm transition-all disabled:opacity-30">
+                  Next <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
         </div>
       </main>
 
@@ -5281,7 +5446,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   );
                 })()}
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-3">
                   <div>
                     <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Status</label>
                     <select value={appStatus} onChange={e => setAppStatus(e.target.value)}
@@ -5292,9 +5457,11 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Admin Notes</label>
-                    <input value={appNotes} onChange={e => setAppNotes(e.target.value)} placeholder="Internal notes..."
-                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1">Review Note</label>
+                    <p className="text-[11px] text-muted-foreground/60 font-sans mb-1.5">This note will be shown to the applicant when they check their status</p>
+                    <textarea value={appNotes} onChange={e => setAppNotes(e.target.value)} rows={3}
+                      placeholder="Optional note visible to the applicant..."
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
                   </div>
                 </div>
 
@@ -5443,7 +5610,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   );
                 })()}
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-3">
                   <div>
                     <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Decision</label>
                     <select value={appealStatus} onChange={e => setAppealStatus(e.target.value)}
@@ -5454,9 +5621,11 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Admin Notes</label>
-                    <input value={appealNotes} onChange={e => setAppealNotes(e.target.value)} placeholder="Internal notes..."
-                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1">Review Note</label>
+                    <p className="text-[11px] text-muted-foreground/60 font-sans mb-1.5">This note will be shown to the applicant when they check their status</p>
+                    <textarea value={appealNotes} onChange={e => setAppealNotes(e.target.value)} rows={3}
+                      placeholder="Optional note visible to the applicant..."
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
                   </div>
                 </div>
 

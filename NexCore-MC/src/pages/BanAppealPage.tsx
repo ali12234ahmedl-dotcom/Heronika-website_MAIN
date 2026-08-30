@@ -10,14 +10,14 @@ import { useEffect, useState } from "react";
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const LS_KEY = "nexcore_ban_appeal_ign";
 
-interface StatusResult { found: boolean; status: string; submittedAt?: string; }
+interface StatusResult { found: boolean; status: string; submittedAt?: string; reviewNote?: string; }
 interface FormField {
   id: string; label: string; type: "text" | "textarea" | "select";
   placeholder: string; required: boolean; active: boolean; core?: boolean; options?: string[];
 }
 
 
-function StatusBadge({ status, ign, submittedAt }: { status: string; ign: string; submittedAt?: string }) {
+function StatusBadge({ status, ign, submittedAt, reviewNote }: { status: string; ign: string; submittedAt?: string; reviewNote?: string }) {
   const cfg = {
     pending:  {
       border: "border-amber-500/30", bar: "from-amber-500 to-yellow-400",
@@ -50,7 +50,7 @@ function StatusBadge({ status, ign, submittedAt }: { status: string; ign: string
   return (
     <div className={`bg-card border ${cfg.border} rounded-2xl overflow-hidden`}>
       <div className={`h-1 bg-gradient-to-r ${cfg.bar}`} />
-      <div className="p-10 text-center space-y-4">
+      <div className="p-8 sm:p-10 text-center space-y-4">
         {cfg.icon}
         <div>
           <span className={`inline-block text-xs font-heading font-bold uppercase tracking-widest px-3 py-1 rounded-full border mb-3 ${cfg.badge}`}>
@@ -64,6 +64,18 @@ function StatusBadge({ status, ign, submittedAt }: { status: string; ign: string
           )}
         </div>
         <p className="text-muted-foreground font-sans text-sm max-w-md mx-auto">{cfg.body}</p>
+
+        {reviewNote && (
+          <div className="mt-4 p-4 rounded-xl bg-white/[0.04] border border-white/10 text-left max-w-md mx-auto shadow-sm">
+            <p className="text-[11px] font-heading uppercase tracking-wider font-bold text-amber-400 mb-1">
+              Review Note:
+            </p>
+            <p className="text-sm font-sans text-white/90 whitespace-pre-wrap leading-relaxed">
+              {reviewNote}
+            </p>
+          </div>
+        )}
+
         <p className="text-xs text-muted-foreground/40 font-sans pt-1">
           Appeal for: <span className="text-white/60 font-semibold">{ign}</span>
         </p>
@@ -108,7 +120,7 @@ function LookupBox() {
       {result && (
         <div className="mt-4">
           {result.found
-            ? <StatusBadge status={result.status} ign={result.ign} submittedAt={result.submittedAt} />
+            ? <StatusBadge status={result.status} ign={result.ign} submittedAt={result.submittedAt} reviewNote={result.reviewNote} />
             : <div className="bg-background border border-border/40 rounded-xl p-4 text-center">
                 <p className="text-muted-foreground text-sm font-sans">No appeal found for <span className="text-white font-semibold">{result.ign}</span>.</p>
               </div>

@@ -266,6 +266,17 @@ const DDL: string[] = [
     active INTEGER NOT NULL DEFAULT 1,
     created_at INTEGER
   )`,
+  `CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    action TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    actor_role TEXT NOT NULL DEFAULT '',
+    target TEXT,
+    details TEXT,
+    created_at INTEGER
+  )`,
+  `CREATE INDEX IF NOT EXISTS audit_log_created_at_idx ON audit_log (created_at)`,
+  `CREATE INDEX IF NOT EXISTS audit_log_action_idx ON audit_log (action)`,
 ];
 
 const DEFAULT_FAQS = [
@@ -375,6 +386,18 @@ export async function initDb(client: Client, db: Db): Promise<void> {
   }
   if (!chatColNames.includes("edited")) {
     await client.execute(`ALTER TABLE public_chat_messages ADD COLUMN edited INTEGER DEFAULT 0`);
+  }
+
+  const auditCols = await client.execute(`PRAGMA table_info("audit_log")`);
+  const auditColNames = auditCols.rows.map((r: any) => r.name);
+  if (!auditColNames.includes("actor_role")) {
+    try { await client.execute(`ALTER TABLE audit_log ADD COLUMN actor_role TEXT NOT NULL DEFAULT ''`); } catch {}
+  }
+  if (!auditColNames.includes("target")) {
+    try { await client.execute(`ALTER TABLE audit_log ADD COLUMN target TEXT`); } catch {}
+  }
+  if (!auditColNames.includes("details")) {
+    try { await client.execute(`ALTER TABLE audit_log ADD COLUMN details TEXT`); } catch {}
   }
 
   const settings = await db.select().from(siteSettingsTable).limit(1);

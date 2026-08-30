@@ -177,12 +177,23 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const logout = useCallback(() => {
+    setPlayer(null);
+    localStorage.removeItem("server_player");
+    localStorage.removeItem("admin_token");
+    window.dispatchEvent(new Event("storage"));
+  }, []);
+
   const refreshProfile = useCallback(async () => {
     if (!player?.token) return;
     try {
       const res = await fetch(`${BASE}/api/players/me`, {
         headers: { Authorization: `Bearer ${player.token}` },
       });
+      if (res.status === 401) {
+        logout();
+        return;
+      }
       if (!res.ok) return;
       const d = await res.json();
       const updatedRole = d.role ?? "player";
@@ -196,7 +207,7 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
         window.dispatchEvent(new Event("storage"));
       }
     } catch {}
-  }, [player]);
+  }, [player, logout]);
 
   useEffect(() => {
     if (player?.token) {
@@ -213,13 +224,17 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${player.token}` },
         body: JSON.stringify(data),
       });
+      if (res.status === 401) {
+        logout();
+        throw new Error("Session expired. Please log in again.");
+      }
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "Update failed");
       persist({ ...player, id: d.id ?? player.id, username: d.username, minecraftUsername: d.minecraftUsername, email: d.email ?? null, role: d.role ?? "player", token: d.token });
     } finally {
       setIsLoading(false);
     }
-  }, [player]);
+  }, [player, logout]);
 
   const changePassword = useCallback(async (args: { via: "current" | "code"; currentPassword?: string; email?: string; code?: string; newPassword: string }) => {
     if (!player?.token) throw new Error("Not signed in");
@@ -230,12 +245,16 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${player.token}` },
         body: JSON.stringify(args),
       });
+      if (res.status === 401) {
+        logout();
+        throw new Error("Session expired. Please log in again.");
+      }
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "Password change failed");
     } finally {
       setIsLoading(false);
     }
-  }, [player]);
+  }, [player, logout]);
 
   const sendAccountCode = useCallback(async (turnstile?: string) => {
     if (!player?.token) throw new Error("Not signed in");
@@ -246,12 +265,16 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${player.token}` },
         body: JSON.stringify({ mode: "reset", turnstile }),
       });
+      if (res.status === 401) {
+        logout();
+        throw new Error("Session expired. Please log in again.");
+      }
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "Failed to send the code");
     } finally {
       setIsLoading(false);
     }
-  }, [player]);
+  }, [player, logout]);
 
   const deleteAccount = useCallback(async () => {
     if (!player?.token) throw new Error("Not signed in");
@@ -261,6 +284,10 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
         method: "DELETE",
         headers: { Authorization: `Bearer ${player.token}` },
       });
+      if (res.status === 401) {
+        logout();
+        throw new Error("Session expired. Please log in again.");
+      }
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || "Failed to delete account");
       localStorage.removeItem("server_player");
@@ -270,14 +297,7 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  }, [player]);
-
-  const logout = useCallback(() => {
-    setPlayer(null);
-    localStorage.removeItem("server_player");
-    localStorage.removeItem("admin_token");
-    window.dispatchEvent(new Event("storage"));
-  }, []);
+  }, [player, logout]);
 
   return (
     <PlayerAuthContext.Provider value={{ player, login, register, sendRegisterCode, sendForgotPasswordCode, resetPasswordWithCode, refreshProfile, updateProfile, changePassword, sendAccountCode, deleteAccount, logout, isLoading }}>

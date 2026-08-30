@@ -19,3 +19,4 @@ export * from "./rules";
 export * from "./emailCodes";
 export * from "./tierTests";
 export * from "./publicChatMessages";
+export * from "./auditLog";
