@@ -331,8 +331,8 @@ route("POST", ["admin", "register"], async (ctx) => {
   if (adminRes instanceof Response) return adminRes;
   const { username, password, role = "staff", roleStartColor, roleEndColor } = ctx.body as any || {};
   if (!username || !password) return error("username and password required", 400);
-  const validRoles = ADMIN_VALID_ROLES;
-  if (!validRoles.includes(String(role).toLowerCase())) return error("Invalid role", 400);
+  const roleClean = String(role).trim();
+  if (!roleClean || !/^[\w\s+\-.]+$/i.test(roleClean)) return error("Invalid role name. Use letters, numbers, spaces, +, - only.", 400);
   const hash = await hashPassword(String(password));
   try {
     const [created] = await ctx.db
@@ -774,8 +774,7 @@ route("PATCH", ["admin", "users", ":id"], async (ctx) => {
 const id = Number(ctx.pathParams.id);
   const body = ctx.body as any || {};
   const { role, password, username, roleStartColor, roleEndColor } = body;
-  const validRoles = ADMIN_VALID_ROLES;
-  if (role && !validRoles.includes(String(role).toLowerCase())) return error("Invalid role", 400);
+  if (role && !/^[\w\s+\-.]+$/i.test(String(role).trim())) return error("Invalid role name. Use letters, numbers, spaces, +, - only.", 400);
   const updates: Record<string, unknown> = {};
   if (role !== undefined) updates.role = role;
   if (username !== undefined) {
@@ -1284,10 +1283,9 @@ route("PATCH", ["players", ":id", "role"], async (ctx) => {
     rolesArr = String(role).split(",").map(r => r.trim().toLowerCase()).filter(Boolean);
   }
 
-  const valid = ALL_PLAYER_ROLES;
   for (const r of rolesArr) {
-    if (!valid.includes(r)) {
-      return error(`Invalid role '${r}'. Allowed: ${valid.join(", ")}`, 400);
+    if (!r || !/^[\w\s+\-.]+$/i.test(r)) {
+      return error(`Invalid role name '${r}'. Use letters, numbers, spaces, +, - only.`, 400);
     }
   }
   if (rolesArr.length === 0) rolesArr = ["player"];
