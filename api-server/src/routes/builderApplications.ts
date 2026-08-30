@@ -178,7 +178,10 @@ router.post("/toggle", requireAuth, requireOwner, async (req, res) => {
   const client = await pool.connect();
   try {
     const { open } = req.body;
-    await client.query("UPDATE site_settings SET builder_apps_open = $1", [!!open]);
+    const result = await client.query("UPDATE site_settings SET builder_apps_open = $1", [!!open]);
+    if (result.rowCount === 0) {
+      await client.query("INSERT INTO site_settings (builder_apps_open) VALUES ($1)", [!!open]);
+    }
     res.json({ ok: true, open: !!open });
   } catch (err) {
     console.error(err);
