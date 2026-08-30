@@ -683,12 +683,13 @@ route("POST", ["public-chat"], async (ctx) => {
       })
       .returning();
 
-    // Trigger Discord webhook for @staff mentions (don't block the response if it fails)
+    // Trigger Discord webhook for @staff mentions
     if (finalMessageText.toLowerCase().includes("@staff")) {
-      ctx.db.select().from(schema.siteSettingsTable).limit(1).then(([settings]) => {
+      try {
+        const [settings] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
         const webhookUrl = settings?.discordWebhookUrl;
         if (webhookUrl) {
-          fetch(webhookUrl, {
+          await fetch(webhookUrl, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -701,9 +702,11 @@ route("POST", ["public-chat"], async (ctx) => {
               }],
               username: "Heronika Chat Alert"
             })
-          }).catch(console.error); // Fire and forget
+          });
         }
-      }).catch(console.error);
+      } catch (err) {
+        console.error("Discord webhook failed", err);
+      }
     }
 
     return json({ success: true, message: { ...created, recipient } }, 201);
