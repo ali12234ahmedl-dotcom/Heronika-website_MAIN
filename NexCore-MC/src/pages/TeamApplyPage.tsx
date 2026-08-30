@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { useServerSettings } from "@/contexts/ServerSettingsContext";
+
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -172,13 +172,9 @@ function LookupBox({ endpoint, label }: { endpoint: string; label: string }) {
 
 export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
   const meta = TEAM_META[kind];
-  const { appsOpen: contextAppsOpen } = useServerSettings();
   const [appsOpen, setAppsOpen] = useState<boolean | null>(null);
   const [formConfig, setFormConfig] = useState<FormConfig | null>(null);
   
-  // Use context appsOpen as override (admin-controlled via Settings tab)
-  const effectiveOpen = contextAppsOpen?.[kind] ?? appsOpen;
-
   
   const [myIgn, setMyIgn] = useState<string | null>(null);
   const [myStatus, setMyStatus] = useState<StatusResult | null>(null);
@@ -341,7 +337,7 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
               <motion.div key="no-app" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
 
                 {}
-                {!effectiveOpen && (
+                {!appsOpen && (
                   <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
                     <XCircle className="w-12 h-12 text-red-400 mx-auto mb-4" />
                     <h2 className="font-display font-black text-white text-2xl uppercase mb-2">Applications Closed</h2>
@@ -364,7 +360,7 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
                 )}
 
                 {}
-                {effectiveOpen && (
+                {appsOpen && (
                   <>
                     {formConfig ? (
                       <form onSubmit={handleSubmit}
