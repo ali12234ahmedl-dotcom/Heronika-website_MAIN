@@ -635,12 +635,23 @@ route("POST", ["public-chat"], async (ctx) => {
   if (author.length > 30) author = author.slice(0, 30);
   const allowPin = isVerifiedStaff && pinned ? 1 : 0;
 
+  let recipient: string | null = null;
+  let finalMessageText = rawText;
+  if (rawText.toLowerCase().startsWith("/msg ")) {
+    const parts = rawText.split(" ");
+    if (parts.length > 2) {
+      recipient = parts[1];
+      finalMessageText = parts.slice(2).join(" ");
+    }
+  }
+
   if (!ctx.env.TURSO_DATABASE_URL) {
     const message = {
       id: Date.now() + Math.floor(Math.random() * 1000),
       author,
       role,
-      text: rawText,
+      text: finalMessageText,
+      recipient,
       replyTo: replyTo ? (typeof replyTo === "string" ? replyTo : JSON.stringify(replyTo)) : null,
       reactions: reactions ? (typeof reactions === "string" ? reactions : JSON.stringify(reactions)) : null,
       pinned: allowPin,
@@ -661,7 +672,8 @@ route("POST", ["public-chat"], async (ctx) => {
       .values({
         author,
         role,
-        text: rawText,
+        text: finalMessageText,
+        recipient,
         replyTo: replyTo ? (typeof replyTo === "string" ? replyTo : JSON.stringify(replyTo)) : null,
         reactions: reactions ? (typeof reactions === "string" ? reactions : JSON.stringify(reactions)) : null,
         pinned: allowPin,
@@ -670,7 +682,31 @@ route("POST", ["public-chat"], async (ctx) => {
         createdAt: new Date(),
       })
       .returning();
-    return json({ success: true, message: created }, 201);
+
+    // Trigger Discord webhook for @staff mentions (don't block the response if it fails)
+    if (finalMessageText.toLowerCase().includes("@staff")) {
+      ctx.db.select().from(schema.siteSettingsTable).limit(1).then(([settings]) => {
+        const webhookUrl = settings?.discordWebhookUrl;
+        if (webhookUrl) {
+          fetch(webhookUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              embeds: [{
+                title: "🔔 Staff Mention in Chat",
+                description: `**${author}** mentioned \`@staff\` in the public chat.\n\n**Message:**\n${finalMessageText}`,
+                color: 16724787,
+                timestamp: new Date().toISOString(),
+                footer: { text: "Heronika Chat Alerts" }
+              }],
+              username: "Heronika Chat Alert"
+            })
+          }).catch(console.error); // Fire and forget
+        }
+      }).catch(console.error);
+    }
+
+    return json({ success: true, message: { ...created, recipient } }, 201);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("Public chat insert failed:", message);
@@ -1694,6 +1730,7 @@ route("PATCH", ["settings"], async (ctx) => {
   if (body.logoUrl !== undefined) updates.logoUrl = body.logoUrl;
   if (body.tickerText !== undefined) updates.tickerText = body.tickerText;
   if (body.partnerAppsOpen !== undefined) updates.partnerAppsOpen = body.partnerAppsOpen;
+  if (body.discordWebhookUrl !== undefined) updates.discordWebhookUrl = body.discordWebhookUrl;
   const [existing] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
   let result;
   if (existing) {
@@ -1705,6 +1742,41 @@ route("PATCH", ["settings"], async (ctx) => {
   return json(result);
 });
 
+route("POST", ["settings", "test-webhook"], async (ctx) => {
+  const adminRes = await requireOwnerOf(ctx);
+  if (adminRes instanceof Response) return adminRes;
+  
+  const [settings] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
+  const webhookUrl = settings?.discordWebhookUrl ?? null;
+  
+  if (!webhookUrl) {
+    return error("No Discord Webhook URL saved. Please save the URL in Server Settings first.", 400);
+  }
+
+  try {
+    const response = await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        embeds: [{
+          title: "✅ Test Alert — Heronika Chat",
+          description: "Your Discord webhook is working! Staff alerts will be sent here when someone types `@staff` in the chat.",
+          color: 5763719,
+          footer: { text: "Heronika Chat Alerts" }
+        }],
+        username: "Heronika Chat"
+      })
+    });
+
+    if (!response.ok) {
+      const txt = await response.text();
+      return error(`Discord rejected the webhook: ${txt}`, 400);
+    }
+    return json({ ok: true, message: "Test message sent! Check your Discord channel." });
+  } catch (err: any) {
+    return error(err?.message || "Failed to send test message", 500);
+  }
+});
 
 route("GET", ["store-items"], async (ctx) => {
   const items = await ctx.db
