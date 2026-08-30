@@ -1179,7 +1179,7 @@ export default function AdminPage() {
 
   const fetchRoleColors = useCallback(async () => {
     try {
-      const rc = await fetch(`${BASE}/api/role-colors`).then(r => r.ok ? r.json() : null);
+      const rc = await fetch(`${BASE}/api/role-colors`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null);
       const merged = buildRoleColorBaseline(rc && typeof rc === "object" ? rc : {});
       setRoleColors(merged);
       setRoleColorsDraft(merged);
@@ -1196,7 +1196,7 @@ export default function AdminPage() {
     try {
       const r = await fetch(`${BASE}/api/admin/users`, { headers: { Authorization: `Bearer ${token}` } });
       if (r.ok) setStaffList(await r.json());
-      const rc = await fetch(`${BASE}/api/admin/role-colors`, { headers: { Authorization: `Bearer ${token}` } });
+      const rc = await fetch(`${BASE}/api/admin/role-colors`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
       if (rc.ok) {
         const data = await rc.json();
         const merged = buildRoleColorBaseline(data && typeof data === "object" ? data : {});
