@@ -2115,9 +2115,9 @@ registerTeamApplicationRoutes(
   "builder-applications",
   schema.builderApplicationsTable,
   schema.siteSettingsTable.builderAppsOpen,
-  "builder_apps_open",
+  "builderAppsOpen",
   schema.siteSettingsTable.builderFormConfig,
-  "builder_form_config",
+  "builderFormConfig",
   BUILDER_FORM_CONFIG,
   "Builder",
 );
@@ -2126,9 +2126,9 @@ registerTeamApplicationRoutes(
   "developer-applications",
   schema.developerApplicationsTable,
   schema.siteSettingsTable.developerAppsOpen,
-  "developer_apps_open",
+  "developerAppsOpen",
   schema.siteSettingsTable.developerFormConfig,
-  "developer_form_config",
+  "developerFormConfig",
   DEVELOPER_FORM_CONFIG,
   "Developer",
 );
