@@ -347,6 +347,9 @@ export async function initDb(client: Client, db: Db): Promise<void> {
   if (!settingsNames.includes("role_colors")) {
     await client.execute(`ALTER TABLE site_settings ADD COLUMN role_colors TEXT`);
   }
+  if (!settingsNames.includes("discord_webhook_url")) {
+    await client.execute(`ALTER TABLE site_settings ADD COLUMN discord_webhook_url TEXT DEFAULT ''`);
+  }
 
   const adminCols = await client.execute(`PRAGMA table_info("admin_users")`);
   const adminNames = adminCols.rows.map((r: any) => r.name);
@@ -377,6 +380,9 @@ export async function initDb(client: Client, db: Db): Promise<void> {
   }
   if (!chatColNames.includes("reactions")) {
     await client.execute(`ALTER TABLE public_chat_messages ADD COLUMN reactions TEXT`);
+  }
+  if (!chatColNames.includes("recipient")) {
+    await client.execute(`ALTER TABLE public_chat_messages ADD COLUMN recipient TEXT`);
   }
   if (!chatColNames.includes("pinned")) {
     await client.execute(`ALTER TABLE public_chat_messages ADD COLUMN pinned INTEGER DEFAULT 0`);

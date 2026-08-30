@@ -5,6 +5,7 @@ export const siteSettingsTable = sqliteTable("site_settings", {
   serverName: text("server_name").notNull().default("SERVER NAME"),
   serverIp: text("server_ip").notNull().default("servername.net"),
   discordUrl: text("discord_url").notNull().default("https://discord.gg/servername"),
+  discordWebhookUrl: text("discord_webhook_url").default(""),
   primaryColor: text("primary_color").notNull().default("0 84% 60%"),
   secondaryColor: text("secondary_color").notNull().default("25 95% 53%"),
   bannerEnabled: integer("banner_enabled", { mode: "boolean" }).default(false),
