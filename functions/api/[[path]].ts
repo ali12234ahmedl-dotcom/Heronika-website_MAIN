@@ -221,13 +221,33 @@ const ALL_PLAYER_ROLES = [
   "developer", "developer+", "builder", "staff",
 ];
 
-function parseRoleColors(raw: string | null): Record<string, { start: string; end: string; name?: string; permissions?: string[] }> {
+function parseRoleColors(raw: unknown): Record<string, { start: string; end: string; name?: string; permissions?: string[] }> {
   if (!raw) return {};
-  try {
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object") return parsed as Record<string, { start: string; end: string; name?: string; permissions?: string[] }>;
-  } catch {}
-  return {};
+  let parsed: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+  if (!parsed || typeof parsed !== "object") return {};
+  const out: Record<string, { start: string; end: string; name?: string; permissions?: string[] }> = {};
+  for (const [key, val] of Object.entries(parsed as Record<string, any>)) {
+    if (!key || typeof val !== "object" || val === null) continue;
+    const trimmed = String(key).trim();
+    if (!trimmed) continue;
+    const start = String((val as any).start || "#64748b");
+    const end = String((val as any).end || "#334155");
+    const name = typeof (val as any).name === "string" && (val as any).name.trim() ? (val as any).name.trim() : trimmed;
+    const permissions = Array.isArray((val as any).permissions)
+      ? (val as any).permissions.map((p: any) => String(p).trim()).filter(Boolean)
+      : undefined;
+    const entry = { start, end, name, ...(permissions && permissions.length > 0 ? { permissions } : {}) };
+    out[trimmed] = entry;
+    out[trimmed.toLowerCase()] = entry;
+  }
+  return out;
 }
 
 async function requirePlayer(ctx: HandlerCtx): Promise<TokenPayload | Response> {

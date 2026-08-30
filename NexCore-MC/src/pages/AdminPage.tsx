@@ -309,8 +309,8 @@ const resolveRoleColorEntry = (role: string, ...maps: Array<Record<string, { sta
   const lowerKey = key.toLowerCase();
   for (const map of maps) {
     if (!map) continue;
-    if (map[key]) return map[key];
-    if (map[lowerKey]) return map[lowerKey];
+    const entry = map[lowerKey] || map[key];
+    if (entry?.start && entry?.end) return entry;
   }
   return undefined;
 };

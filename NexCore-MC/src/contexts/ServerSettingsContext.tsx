@@ -418,18 +418,17 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
   const getRoleGradient = useCallback((role: string) => {
     const clean = String(role || "").toLowerCase().trim();
     const key = String(role || "").trim();
-    return (
-      settings.roleColors[key] ??
-      settings.roleColors[clean] ??
-      DEFAULT_ROLE_GRADIENTS[clean] ??
-      DEFAULT_ROLE_GRADIENTS[key] ?? { start: "#64748b", end: "#334155" }
-    );
+    const found = settings.roleColors[clean] || settings.roleColors[key];
+    if (found?.start && found?.end) {
+      return { start: found.start, end: found.end };
+    }
+    return DEFAULT_ROLE_GRADIENTS[clean] ?? DEFAULT_ROLE_GRADIENTS[key] ?? { start: "#64748b", end: "#334155" };
   }, [settings.roleColors]);
 
   const getRoleName = useCallback((role: string) => {
     const clean = String(role || "").toLowerCase().trim();
     const key = String(role || "").trim();
-    const c = settings.roleColors[key] ?? settings.roleColors[clean];
+    const c = settings.roleColors[clean] ?? settings.roleColors[key];
     return c?.name || role;
   }, [settings.roleColors]);
 
