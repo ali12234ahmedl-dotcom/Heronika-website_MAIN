@@ -96,6 +96,51 @@ router.patch("/", requireAuth, requireOwner, async (req: AuthReq, res) => {
   }
 });
 
+// Test Discord webhook — fires a test embed to confirm the URL works
+router.post("/test-webhook", requireAuth, requireOwner, async (_req, res) => {
+  try {
+    const { pool } = await import("../../lib/db/src/index.js");
+
+    // Ensure column exists
+    try {
+      await pool.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS discord_webhook_url VARCHAR(500) DEFAULT ''`);
+    } catch {}
+
+    const result = await pool.query("SELECT discord_webhook_url FROM site_settings LIMIT 1");
+    const webhookUrl = result.rows[0]?.discord_webhook_url ?? null;
+
+    if (!webhookUrl) {
+      res.status(400).json({ error: "No Discord Webhook URL saved. Please save the URL in Server Settings first." });
+      return;
+    }
+
+    const response = await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        embeds: [{
+          title: "✅ Test Alert — Heronika Chat",
+          description: "Your Discord webhook is working! Staff alerts will be sent here when someone types `@staff` in the chat.",
+          color: 5763719,
+          footer: { text: "Heronika Chat Alerts" }
+        }],
+        username: "Heronika Chat"
+      })
+    });
+
+    if (!response.ok) {
+      const txt = await response.text();
+      res.status(400).json({ error: `Discord rejected the webhook: ${txt}` });
+      return;
+    }
+
+    res.json({ ok: true, message: "Test message sent! Check your Discord channel." });
+  } catch (err: any) {
+    console.error("Test webhook error:", err);
+    res.status(500).json({ error: err?.message || "Failed to send test message" });
+  }
+});
+
 router.get("/role-colors", async (_req, res) => {
   try {
     const [row] = await db.select({ roleColors: siteSettingsTable.roleColors }).from(siteSettingsTable).limit(1);

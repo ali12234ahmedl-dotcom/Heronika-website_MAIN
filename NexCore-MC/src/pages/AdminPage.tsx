@@ -957,6 +957,8 @@ export default function AdminPage() {
   const [siteError, setSiteError] = useState("");
   const [siteSuccess, setSiteSuccess] = useState("");
   const [avatarSuccess, setAvatarSuccess] = useState("");
+  const [webhookTestLoading, setWebhookTestLoading] = useState(false);
+  const [webhookTestResult, setWebhookTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
   
   const [stats, setStats] = useState<Stats | null>(null);
@@ -4119,7 +4121,35 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
                         />
                         {key === "discordWebhookUrl" && (
-                          <p className="text-muted-foreground text-[11px] mt-1 font-sans">Discord: Server Settings → Integrations → Webhooks → New Webhook → Copy URL</p>
+                          <>
+                            <p className="text-muted-foreground text-[11px] mt-1 font-sans">Discord: Server Settings → Integrations → Webhooks → New Webhook → Copy URL</p>
+                            <button
+                              type="button"
+                              disabled={webhookTestLoading || !(siteForm as any).discordWebhookUrl}
+                              onClick={async () => {
+                                setWebhookTestLoading(true);
+                                setWebhookTestResult(null);
+                                try {
+                                  const r = await fetch(`${BASE}/api/settings/test-webhook`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+                                  const d = await r.json();
+                                  setWebhookTestResult({ ok: r.ok, msg: d.message || d.error || "Unknown response" });
+                                } catch {
+                                  setWebhookTestResult({ ok: false, msg: "Network error — could not reach the server" });
+                                } finally {
+                                  setWebhookTestLoading(false);
+                                }
+                              }}
+                              className="mt-2 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider bg-violet-500/15 border border-violet-500/40 text-violet-400 hover:bg-violet-500/25 transition-all disabled:opacity-50"
+                            >
+                              {webhookTestLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <span>📡</span>}
+                              {webhookTestLoading ? "Sending..." : "Test Webhook"}
+                            </button>
+                            {webhookTestResult && (
+                              <p className={`text-[11px] mt-1 font-sans ${webhookTestResult.ok ? "text-green-400" : "text-red-400"}`}>
+                                {webhookTestResult.ok ? "✓" : "✗"} {webhookTestResult.msg}
+                              </p>
+                            )}
+                          </>
                         )}
                       </div>
                     ))}
