@@ -71,12 +71,24 @@ router.patch("/", requireAuth, requireOwner, async (req: AuthReq, res) => {
     }
 
     const [existing] = await db.select().from(siteSettingsTable).limit(1);
+    // Remove discordWebhookUrl from Drizzle update (handled via raw SQL below)
+    const { discordWebhookUrl: _dwh, ...drizzleUpdates } = updates as any;
     let result;
     if (existing) {
-      [result] = await db.update(siteSettingsTable).set({ ...updates, updatedAt: new Date() }).returning();
+      [result] = await db.update(siteSettingsTable).set({ ...drizzleUpdates, updatedAt: new Date() }).returning();
     } else {
-      [result] = await db.insert(siteSettingsTable).values({ ...DEFAULTS, ...updates }).returning();
+      [result] = await db.insert(siteSettingsTable).values({ ...DEFAULTS, ...drizzleUpdates }).returning();
     }
+
+    // Save discordWebhookUrl via raw SQL (column may be new, won't crash if not yet migrated)
+    if (discordWebhookUrl !== undefined && result?.id) {
+      try {
+        const { pool } = await import("../../lib/db/src/index.js");
+        await pool.query("UPDATE site_settings SET discord_webhook_url = $1 WHERE id = $2", [discordWebhookUrl.trim(), result.id]);
+        result = { ...result, discordWebhookUrl: discordWebhookUrl.trim() };
+      } catch { /* column not migrated yet */ }
+    }
+
     res.json(result);
   } catch (err) {
     console.error(err);

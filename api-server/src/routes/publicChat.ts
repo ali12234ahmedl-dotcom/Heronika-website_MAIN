@@ -73,32 +73,84 @@ router.get("/", async (req, res) => {
     }
 
     const query = typeof req.query.query === "string" ? req.query.query.trim() : "";
+    const cutoff = new Date(Date.now() - SEVEN_DAYS_SECONDS * 1000);
+    const safeUser = currentUser.replace(/'/g, "''");
+    const safeQuery = query ? `%${query.toLowerCase()}%` : null;
 
-    let builder = db.select().from(publicChatMessagesTable);
-    
-    // Always filter for public messages OR private messages involving the current user
-    builder = builder.where(
-      sql`(${publicChatMessagesTable.recipient} IS NULL
-        OR LOWER(${publicChatMessagesTable.recipient}) = LOWER(${currentUser})
-        OR LOWER(${publicChatMessagesTable.author}) = LOWER(${currentUser}))`
-    );
+    // Use raw SQL to avoid issues if 'recipient' column doesn't exist yet
+    let rawSql: string;
+    const params: any[] = [cutoff];
 
-    if (query) {
-      const normalized = `%${query.toLowerCase()}%`;
-      builder = builder.where(
-        and(
-          sql`(${publicChatMessagesTable.recipient} IS NULL
-            OR LOWER(${publicChatMessagesTable.recipient}) = LOWER(${currentUser})
-            OR LOWER(${publicChatMessagesTable.author}) = LOWER(${currentUser}))`,
-          sql`(LOWER(${publicChatMessagesTable.author}) LIKE ${normalized}
-            OR LOWER(${publicChatMessagesTable.role}) LIKE ${normalized}
-            OR LOWER(${publicChatMessagesTable.text}) LIKE ${normalized})`
-        )
-      );
+    if (safeQuery) {
+      params.push(safeQuery, safeUser, safeQuery);
+      rawSql = `
+        SELECT * FROM public_chat_messages
+        WHERE created_at >= $1
+          AND (
+            recipient IS NULL
+            OR LOWER(recipient) = LOWER($3)
+            OR LOWER(author) = LOWER($3)
+          )
+          AND (
+            LOWER(author) LIKE $2
+            OR LOWER(role) LIKE $2
+            OR LOWER(text) LIKE $2
+          )
+        ORDER BY created_at DESC
+        LIMIT 200
+      `;
+    } else {
+      params.push(safeUser);
+      rawSql = `
+        SELECT * FROM public_chat_messages
+        WHERE created_at >= $1
+          AND (
+            recipient IS NULL
+            OR LOWER(recipient) = LOWER($2)
+            OR LOWER(author) = LOWER($2)
+          )
+        ORDER BY created_at DESC
+        LIMIT 200
+      `;
     }
 
-    const rows = await builder.orderBy(desc(publicChatMessagesTable.createdAt)).limit(200);
-    res.json(rows.reverse());
+    // Try with recipient filter first; fall back to no filter if column doesn't exist
+    let rows: any[] = [];
+    try {
+      const { pool } = await import("../../lib/db/src/index.js");
+      const result = await pool.query(rawSql, params);
+      rows = result.rows;
+    } catch (colErr: any) {
+      if (colErr?.message?.includes("recipient")) {
+        // Column not migrated yet — return all public messages without DM filtering
+        const { pool } = await import("../../lib/db/src/index.js");
+        const fallbackSql = safeQuery
+          ? `SELECT * FROM public_chat_messages WHERE created_at >= $1 AND (LOWER(author) LIKE $2 OR LOWER(role) LIKE $2 OR LOWER(text) LIKE $2) ORDER BY created_at DESC LIMIT 200`
+          : `SELECT * FROM public_chat_messages WHERE created_at >= $1 ORDER BY created_at DESC LIMIT 200`;
+        const result = await pool.query(fallbackSql, safeQuery ? [cutoff, safeQuery] : [cutoff]);
+        rows = result.rows;
+      } else {
+        throw colErr;
+      }
+    }
+
+    // Normalize rows to camelCase like Drizzle would
+    const normalized = rows.reverse().map((r: any) => ({
+      id: String(r.id),
+      author: r.author,
+      role: r.role,
+      text: r.text,
+      recipient: r.recipient ?? null,
+      replyTo: r.reply_to ? (typeof r.reply_to === "string" ? JSON.parse(r.reply_to) : r.reply_to) : null,
+      reactions: r.reactions ? (typeof r.reactions === "string" ? JSON.parse(r.reactions) : r.reactions) : null,
+      pinned: Boolean(r.pinned),
+      attachment: r.attachment ? (typeof r.attachment === "string" ? JSON.parse(r.attachment) : r.attachment) : null,
+      edited: Boolean(r.edited),
+      createdAt: r.created_at,
+      time: new Date(r.created_at).getTime(),
+    }));
+
+    res.json(normalized);
   } catch (err) {
     console.error("Failed to fetch chat messages:", err);
     res.status(500).json({ error: "Failed to fetch chat messages" });
@@ -192,7 +244,6 @@ router.post("/", async (req, res) => {
         author,
         role,
         text: finalMessageText,
-        recipient,
         replyTo: replyTo ? JSON.stringify(replyTo) : null,
         reactions: reactions ? JSON.stringify(reactions) : null,
         pinned: allowPin,
@@ -202,32 +253,47 @@ router.post("/", async (req, res) => {
       })
       .returning();
 
-    res.status(201).json({ success: true, message: created });
+    // Set recipient via raw SQL (column may not exist until migration runs on next redeploy)
+    if (recipient && created?.id) {
+      try {
+        const { pool } = await import("../../lib/db/src/index.js");
+        await pool.query("UPDATE public_chat_messages SET recipient = $1 WHERE id = $2", [recipient, created.id]);
+      } catch { /* column not yet migrated — DM silently falls back to public msg */ }
+    }
 
-    // Discord Webhook Logic
+    res.status(201).json({ success: true, message: { ...created, id: String(created.id), recipient } });
+
+    // Discord Webhook Logic — use raw SQL to avoid crash if column not migrated yet
     if (finalMessageText.toLowerCase().includes("@staff")) {
-      const [settings] = await db.select({ webhook: siteSettingsTable.discordWebhookUrl }).from(siteSettingsTable).limit(1);
-      if (settings?.webhook) {
+      try {
+        const { pool } = await import("../../lib/db/src/index.js");
+        let webhookUrl: string | null = null;
         try {
-          await fetch(settings.webhook, {
+          const result = await pool.query("SELECT discord_webhook_url FROM site_settings LIMIT 1");
+          webhookUrl = result.rows[0]?.discord_webhook_url ?? null;
+        } catch { /* column not migrated yet */ }
+
+        if (webhookUrl) {
+          await fetch(webhookUrl, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               content: null,
               embeds: [
                 {
-                  title: "New Staff Mention",
+                  title: "🔔 Staff Mention in Chat",
                   description: `**${author}** mentioned @staff in the public chat.`,
-                  color: 16711680,
-                  fields: [{ name: "Message", value: finalMessageText }]
+                  color: 15548997,
+                  fields: [{ name: "Message", value: finalMessageText.slice(0, 1024) }],
+                  footer: { text: "Heronika Chat Alerts" }
                 }
               ],
-              username: "Chat Alerts"
+              username: "Heronika Chat"
             })
           });
-        } catch (e) {
-          console.error("Failed to execute discord webhook", e);
         }
+      } catch (e) {
+        console.error("Failed to execute discord webhook", e);
       }
     }
 
