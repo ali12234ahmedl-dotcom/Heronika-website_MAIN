@@ -1168,8 +1168,9 @@ export default function AdminPage() {
       if (r.status === 401) { logout(); return; }
       if (r.ok) {
         const data = await r.json();
-        setAuditLogs(data);
-        setAuditHasMore(data.length === AUDIT_PAGE_SIZE);
+        const logsArray = Array.isArray(data) ? data : (data.logs || []);
+        setAuditLogs(logsArray);
+        setAuditHasMore(logsArray.length === AUDIT_PAGE_SIZE);
         setAuditPage(page);
       }
     } finally { setAuditLoading(false); }
