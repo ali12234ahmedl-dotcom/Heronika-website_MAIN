@@ -294,6 +294,20 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
           localStorage.setItem("heronika_theme_colors", JSON.stringify({ primary: normPrimary, secondary: normSecondary }));
         } catch {}
 
+        let updatedRoleColors = prev.roleColors;
+        if (d.roleColors && typeof d.roleColors === "object" && Object.keys(d.roleColors).length > 0) {
+          const parsed = normalizeRoleColorMap(d.roleColors);
+          const baseline: Record<string, { start: string; end: string; name?: string; permissions?: string[] }> = {};
+          Object.entries(DEFAULT_ROLE_GRADIENTS).forEach(([k, v]) => {
+            baseline[k] = { ...v, name: k };
+            baseline[k.toLowerCase()] = { ...v, name: k };
+          });
+          updatedRoleColors = { ...baseline, ...parsed };
+          try {
+            localStorage.setItem("heronika_role_colors", JSON.stringify(updatedRoleColors));
+          } catch {}
+        }
+
         setSettings(prev => {
           return {
             ...prev,
@@ -313,7 +327,7 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
             logoUrl: d.logoUrl ?? "",
             tickerText: d.tickerText || defaults.tickerText,
             partnerAppsOpen: d.partnerAppsOpen ?? true,
-            roleColors: prev.roleColors, // Colors come exclusively from fetchRoleColors()
+            roleColors: updatedRoleColors,
           };
         });
 

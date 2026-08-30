@@ -3748,7 +3748,14 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             <input
                               type="text"
                               value={c.name || role}
-                              onChange={e => setRoleColorsDraft(d => ({ ...d, [role]: { ...(d[role] ?? c), name: e.target.value } }))}
+                              onChange={e => {
+                                const nextName = e.target.value;
+                                setRoleColorsDraft(d => {
+                                  const cur = d[role] ?? d[role.toLowerCase()] ?? c;
+                                  const updated = { ...cur, name: nextName };
+                                  return { ...d, [role]: updated, [role.toLowerCase()]: updated };
+                                });
+                              }}
                               placeholder="Leave blank for default"
                               className="w-full bg-background border border-border/50 rounded-lg px-3 py-1.5 text-white font-sans text-xs focus:outline-none focus:border-primary/60"
                             />
@@ -3756,8 +3763,20 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           <GradientPicker
                             start={c.start}
                             end={c.end}
-                            onStart={v => setRoleColorsDraft(d => ({ ...d, [role]: { ...(d[role] ?? c), start: v } }))}
-                            onEnd={v => setRoleColorsDraft(d => ({ ...d, [role]: { ...(d[role] ?? c), end: v } }))}
+                            onStart={v => {
+                              setRoleColorsDraft(d => {
+                                const cur = d[role] ?? d[role.toLowerCase()] ?? c;
+                                const updated = { ...cur, start: v };
+                                return { ...d, [role]: updated, [role.toLowerCase()]: updated };
+                              });
+                            }}
+                            onEnd={v => {
+                              setRoleColorsDraft(d => {
+                                const cur = d[role] ?? d[role.toLowerCase()] ?? c;
+                                const updated = { ...cur, end: v };
+                                return { ...d, [role]: updated, [role.toLowerCase()]: updated };
+                              });
+                            }}
                           />
 
                           {/* Role-Level Permissions */}
