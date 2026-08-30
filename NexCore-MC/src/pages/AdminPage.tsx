@@ -1884,12 +1884,14 @@ export default function AdminPage() {
     if (!token) return;
     setStaffAppsToggling(true);
     try {
-      await fetch(`${BASE}/api/staff-applications/toggle`, {
+      const r = await fetch(`${BASE}/api/staff-applications/toggle`, {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ open }),
       });
-      setStaffAppsOpen(open);
-    } finally { setStaffAppsToggling(false); }
+      if (r.ok) { setStaffAppsOpen(open); }
+      else { const d = await r.json().catch(() => ({})); alert(`Failed to toggle Staff Apps: ${d.error || r.status}`); }
+    } catch (err) { alert(`Network error toggling Staff Apps: ${err}`); }
+    finally { setStaffAppsToggling(false); }
   };
 
   const updateApp = async (id: number, status: string, notes: string) => {
@@ -1926,12 +1928,14 @@ export default function AdminPage() {
     if (!token) return;
     setBuilderAppsToggling(true);
     try {
-      await fetch(`${BASE}/api/builder-applications/toggle`, {
+      const r = await fetch(`${BASE}/api/builder-applications/toggle`, {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ open }),
       });
-      setBuilderAppsOpen(open);
-    } finally { setBuilderAppsToggling(false); }
+      if (r.ok) { setBuilderAppsOpen(open); }
+      else { const d = await r.json().catch(() => ({})); alert(`Failed to toggle Builder Apps: ${d.error || r.status}`); }
+    } catch (err) { alert(`Network error toggling Builder Apps: ${err}`); }
+    finally { setBuilderAppsToggling(false); }
   };
 
   const updateBuilderApp = async (id: number, status: string, notes: string) => {
@@ -1967,12 +1971,14 @@ export default function AdminPage() {
     if (!token) return;
     setDeveloperAppsToggling(true);
     try {
-      await fetch(`${BASE}/api/developer-applications/toggle`, {
+      const r = await fetch(`${BASE}/api/developer-applications/toggle`, {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ open }),
       });
-      setDeveloperAppsOpen(open);
-    } finally { setDeveloperAppsToggling(false); }
+      if (r.ok) { setDeveloperAppsOpen(open); }
+      else { const d = await r.json().catch(() => ({})); alert(`Failed to toggle Developer Apps: ${d.error || r.status}`); }
+    } catch (err) { alert(`Network error toggling Developer Apps: ${err}`); }
+    finally { setDeveloperAppsToggling(false); }
   };
 
   const updateDeveloperApp = async (id: number, status: string, notes: string) => {
@@ -3758,41 +3764,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 </div>
               )}
 
-              {/* Application Open/Close Toggles */}
-              {(isOwner || hasPermission("manage_content")) && (
-                <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
-                  <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-1 flex items-center gap-2">
-                    <ToggleRight className="w-4 h-4 text-primary" /> Application Status
-                  </h3>
-                  <p className="text-muted-foreground text-xs font-sans mb-4">
-                    Control which applications are currently open to the public.
-                  </p>
-                  <div className="space-y-3">
-                    {([
-                      { key: "staff" as const, label: "Staff Applications", isOpen: staffAppsOpen, toggle: toggleStaffApps },
-                      { key: "builder" as const, label: "Builder Applications", isOpen: builderAppsOpen, toggle: toggleBuilderApps },
-                      { key: "developer" as const, label: "Developer Applications", isOpen: developerAppsOpen, toggle: toggleDeveloperApps },
-                    ] as const).map(({ key, label, isOpen, toggle }) => {
-                      return (
-                        <div key={key} className="flex items-center justify-between p-3 rounded-xl bg-background border border-border/50">
-                          <span className="text-white font-heading font-bold text-sm">{label}</span>
-                          <div className="flex items-center gap-3">
-                            <span className={`text-xs font-heading font-bold px-2.5 py-1 rounded-full border ${isOpen ? "text-green-400 bg-green-500/10 border-green-500/30" : "text-red-400 bg-red-500/10 border-red-500/30"}`}>
-                              {isOpen ? "Open" : "Closed"}
-                            </span>
-                            <button
-                              onClick={() => toggle(!isOpen)}
-                              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl font-heading font-bold text-xs transition-all ${isOpen ? "border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20" : "bg-gradient-to-r from-green-500 to-emerald-600 text-white hover:scale-105"}`}>
-                              {isOpen ? <ToggleRight className="w-3.5 h-3.5" /> : <ToggleLeft className="w-3.5 h-3.5" />}
-                              {isOpen ? "Close" : "Open"}
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+
 
               {/* Why Choose Us Editor */}
               {(isOwner || hasPermission("manage_content")) && (
