@@ -265,7 +265,7 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
 
   const fetchRoleColors = useCallback(async () => {
     try {
-      const rc = await fetch(`${BASE}/api/settings/role-colors`).then(r => r.ok ? r.json() : null);
+      const rc = await fetch(`${BASE}/api/role-colors`).then(r => r.ok ? r.json() : null);
       const baseline: Record<string, { start: string; end: string; name?: string }> = {};
       Object.entries(DEFAULT_ROLE_GRADIENTS).forEach(([k, v]) => {
         baseline[k] = { ...v, name: k };
