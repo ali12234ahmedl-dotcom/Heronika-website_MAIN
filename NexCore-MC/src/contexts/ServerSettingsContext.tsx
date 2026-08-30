@@ -90,6 +90,16 @@ export function normalizeThemeColor(value: string | null | undefined): string {
 export function applyColors(primary: string, secondary: string) {
   const normP = normalizeThemeColor(primary);
   const normS = normalizeThemeColor(secondary);
+  // Set directly on documentElement for maximum cross-browser compatibility.
+  // Injecting a <style> tag can be stripped by aggressive browser caching,
+  // CSP policies, or Safari-specific quirks. Inline style on :root always wins.
+  const root = document.documentElement;
+  root.style.setProperty("--primary", normP);
+  root.style.setProperty("--secondary", normS);
+  root.style.setProperty("--accent", normS);
+  root.style.setProperty("--ring", normP);
+  // Also keep the style tag as a fallback for environments where inline style
+  // on :root is not immediately reflected (e.g. some SSR hydration scenarios).
   let style = document.getElementById("theme-color-vars");
   if (!style) {
     style = document.createElement("style");
@@ -402,16 +412,29 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
       }
     };
 
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        // Re-apply colors when the tab becomes visible again.
+        // Some browsers strip dynamically injected styles when a tab is backgrounded/suspended.
+        setSettings(prev => {
+          applyColors(prev.primaryColor, prev.secondaryColor);
+          return prev;
+        });
+      }
+    };
+
     window.addEventListener("role-colors-updated", handleRoleColorsUpdated);
     window.addEventListener("theme-colors-updated", handleThemeColorsUpdated);
     window.addEventListener("server-settings-updated", handleServerSettingsUpdated);
     window.addEventListener("storage", handleStorage);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       window.removeEventListener("role-colors-updated", handleRoleColorsUpdated);
       window.removeEventListener("theme-colors-updated", handleThemeColorsUpdated);
       window.removeEventListener("server-settings-updated", handleServerSettingsUpdated);
       window.removeEventListener("storage", handleStorage);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [loadSettings, fetchRoleColors, updateThemeColors]);
 
