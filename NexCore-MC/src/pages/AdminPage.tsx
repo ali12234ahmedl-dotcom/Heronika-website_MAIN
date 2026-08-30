@@ -275,7 +275,7 @@ const ROLE_GRADIENTS: Record<string, { start: string; end: string }> = {
 const DEFAULT_GRADIENT = { start: "#94a3b8", end: "#64748b" };
 
 const normalizeRoleColorMap = (input: Record<string, any> | string | null | undefined) => {
-  const next: Record<string, { start: string; end: string; name?: string }> = {};
+  const next: Record<string, { start: string; end: string; name?: string; permissions?: string[] }> = {};
   if (typeof input === "string") {
     try {
       const parsed = JSON.parse(input);
@@ -292,7 +292,10 @@ const normalizeRoleColorMap = (input: Record<string, any> | string | null | unde
     const start = String((rawValue as any).start || "#64748b");
     const end = String((rawValue as any).end || "#334155");
     const name = typeof (rawValue as any).name === "string" && (rawValue as any).name.trim() ? (rawValue as any).name.trim() : key;
-    const entry = { start, end, name };
+    const permissions = Array.isArray((rawValue as any).permissions)
+      ? (rawValue as any).permissions.map((p: any) => String(p).trim()).filter(Boolean)
+      : undefined;
+    const entry = { start, end, name, ...(permissions && permissions.length > 0 ? { permissions } : {}) };
     next[key] = entry;
     next[key.toLowerCase()] = entry;
   });
@@ -300,7 +303,7 @@ const normalizeRoleColorMap = (input: Record<string, any> | string | null | unde
   return next;
 };
 
-const resolveRoleColorEntry = (role: string, ...maps: Array<Record<string, { start: string; end: string; name?: string }> | undefined>) => {
+const resolveRoleColorEntry = (role: string, ...maps: Array<Record<string, { start: string; end: string; name?: string; permissions?: string[] }> | undefined>) => {
   const key = String(role || "").trim();
   if (!key) return undefined;
   const lowerKey = key.toLowerCase();
@@ -883,8 +886,8 @@ export default function AdminPage() {
   const [staffEditPassword, setStaffEditPassword] = useState("");
   const [staffEditPermissions, setStaffEditPermissions] = useState<string[]>([]);
   const [deleteStaffConfirm, setDeleteStaffConfirm] = useState<number | null>(null);
-  const [roleColors, setRoleColors] = useState<Record<string, { start: string; end: string; name?: string }>>({});
-  const [roleColorsDraft, setRoleColorsDraft] = useState<Record<string, { start: string; end: string; name?: string }>>({});
+  const [roleColors, setRoleColors] = useState<Record<string, { start: string; end: string; name?: string; permissions?: string[] }>>({});
+  const [roleColorsDraft, setRoleColorsDraft] = useState<Record<string, { start: string; end: string; name?: string; permissions?: string[] }>>({});
   const [roleColorsSaving, setRoleColorsSaving] = useState(false);
   const [newRoleName, setNewRoleName] = useState("");
   const [newRoleStart, setNewRoleStart] = useState("#38bdf8");
@@ -1053,15 +1056,28 @@ export default function AdminPage() {
   const isExecutive = Boolean(admin?.role && ["apex", "administrator", "admin", "owner", "co-owner"].includes(admin.role.toLowerCase().trim()));
   
   const adminPerms: string[] = (() => {
-    if (!admin) return [];
-    if (Array.isArray(admin.permissions)) return admin.permissions;
-    if (typeof admin.permissions === "string") {
-      try {
-        const parsed = JSON.parse(admin.permissions);
-        if (Array.isArray(parsed)) return parsed;
-      } catch {}
+    let perms: string[] = [];
+    if (admin) {
+      if (Array.isArray(admin.permissions)) perms = [...admin.permissions];
+      else if (typeof admin.permissions === "string") {
+        try {
+          const parsed = JSON.parse(admin.permissions);
+          if (Array.isArray(parsed)) perms = [...parsed];
+        } catch {}
+      }
     }
-    return [];
+    const adminRoleKey = String(admin?.role || "").trim();
+    const roleConfig =
+      roleColorsDraft[adminRoleKey] ||
+      roleColorsDraft[adminRoleKey.toLowerCase()] ||
+      roleColors[adminRoleKey] ||
+      roleColors[adminRoleKey.toLowerCase()] ||
+      serverRoleColors[adminRoleKey] ||
+      serverRoleColors[adminRoleKey.toLowerCase()];
+    if (roleConfig?.permissions && Array.isArray(roleConfig.permissions)) {
+      perms = Array.from(new Set([...perms, ...roleConfig.permissions]));
+    }
+    return perms;
   })();
 
   const hasPermission = (permKey: string) => {
@@ -1169,7 +1185,7 @@ export default function AdminPage() {
   }, [token]);
 
   const buildRoleColorBaseline = (savedColors: Record<string, any> = {}) => {
-    const baseline: Record<string, { start: string; end: string; name?: string }> = {};
+    const baseline: Record<string, { start: string; end: string; name?: string; permissions?: string[] }> = {};
     for (const role of DEFAULT_ROLES) {
       const g = ROLE_GRADIENTS[role] ?? DEFAULT_GRADIENT;
       baseline[role] = { ...g, name: role };
@@ -3744,6 +3760,62 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             onStart={v => setRoleColorsDraft(d => ({ ...d, [role]: { ...(d[role] ?? c), start: v } }))}
                             onEnd={v => setRoleColorsDraft(d => ({ ...d, [role]: { ...(d[role] ?? c), end: v } }))}
                           />
+
+                          {/* Role-Level Permissions */}
+                          <div className="mt-3 pt-3 border-t border-border/30">
+                            <div className="flex items-center justify-between mb-2">
+                              <span className="text-[10px] font-heading font-bold uppercase text-muted-foreground tracking-wider flex items-center gap-1.5">
+                                <Shield className="w-3 h-3 text-primary" /> Role Permissions
+                              </span>
+                              {c.permissions && c.permissions.length > 0 ? (
+                                <span className="text-[9px] font-mono text-primary bg-primary/10 px-1.5 py-0.5 rounded border border-primary/20">
+                                  {c.permissions.length} granted
+                                </span>
+                              ) : (
+                                <span className="text-[9px] font-mono text-muted-foreground/60">No permissions</span>
+                              )}
+                            </div>
+                            <div className="grid grid-cols-1 gap-1.5 max-h-36 overflow-y-auto pr-1">
+                              {PERMISSION_DEFINITIONS.map(perm => {
+                                const isChecked = Boolean(c.permissions?.includes(perm.key));
+                                return (
+                                  <label
+                                    key={perm.key}
+                                    className={`flex items-start gap-2 p-1.5 rounded-lg border cursor-pointer transition-all ${
+                                      isChecked
+                                        ? "bg-primary/10 border-primary/40 text-white"
+                                        : "bg-background/40 border-border/30 text-muted-foreground hover:border-border/60 hover:text-white"
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      onChange={() => {
+                                        const currentPerms = c.permissions || [];
+                                        const nextPerms = isChecked
+                                          ? currentPerms.filter(p => p !== perm.key)
+                                          : [...currentPerms, perm.key];
+                                        setRoleColorsDraft(d => {
+                                          const currentEntry = d[role] ?? c;
+                                          const updated = { ...currentEntry, permissions: nextPerms };
+                                          return {
+                                            ...d,
+                                            [role]: updated,
+                                            [role.toLowerCase()]: updated,
+                                          };
+                                        });
+                                      }}
+                                      className="mt-0.5 rounded border-border/50 bg-background accent-primary"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <div className="font-heading font-semibold text-[11px] leading-tight">{perm.label}</div>
+                                      <div className="text-[9px] text-muted-foreground/80 font-sans truncate">{perm.desc}</div>
+                                    </div>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </div>
                         </div>
                       );
                     })}

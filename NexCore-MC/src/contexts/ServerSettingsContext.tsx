@@ -113,8 +113,8 @@ export function applyFavicon(url: string) {
   document.head.appendChild(apple);
 }
 
-export function normalizeRoleColorMap(raw: unknown): Record<string, { start: string; end: string; name?: string }> {
-  const next: Record<string, { start: string; end: string; name?: string }> = {};
+export function normalizeRoleColorMap(raw: unknown): Record<string, { start: string; end: string; name?: string; permissions?: string[] }> {
+  const next: Record<string, { start: string; end: string; name?: string; permissions?: string[] }> = {};
   if (typeof raw === "string") {
     try {
       const parsed = JSON.parse(raw);
@@ -128,10 +128,14 @@ export function normalizeRoleColorMap(raw: unknown): Record<string, { start: str
     if (!rawKey || typeof value !== "object" || value === null) return;
     const key = String(rawKey).trim();
     if (!key) return;
+    const permissions = Array.isArray((value as any).permissions)
+      ? (value as any).permissions.map((p: any) => String(p).trim()).filter(Boolean)
+      : undefined;
     const entry = {
       start: String((value as any).start || "#64748b"),
       end: String((value as any).end || "#334155"),
       name: typeof (value as any).name === "string" && (value as any).name.trim() ? (value as any).name.trim() : key,
+      ...(permissions && permissions.length > 0 ? { permissions } : {}),
     };
     next[key] = entry;
     next[key.toLowerCase()] = entry;
@@ -161,13 +165,13 @@ export interface ServerSettings {
   storeCategories: { id: string; label: string; icon: string; color: string }[];
   whyChooseUs: { icon: string; title: string; description: string }[];
   rules: { category: string; icon: string; items: string[] }[];
-  roleColors: Record<string, { start: string; end: string; name?: string }>;
+  roleColors: Record<string, { start: string; end: string; name?: string; permissions?: string[] }>;
   getRoleGradient: (role: string) => { start: string; end: string };
   getRoleName: (role: string) => string;
   refreshRoleColors: () => Promise<void>;
   refreshSettings: () => Promise<void>;
   updateThemeColors: (primary: string, secondary: string) => void;
-  updateRoleColors: (newColors: Record<string, { start: string; end: string; name?: string }>) => void;
+  updateRoleColors: (newColors: Record<string, { start: string; end: string; name?: string; permissions?: string[] }>) => void;
   saveExtraSettings: (newSettings: Partial<ServerSettings>) => void;
 }
 

@@ -164,6 +164,28 @@ async function requireAdmin(ctx: HandlerCtx): Promise<TokenPayload | Response> {
   return payload;
 }
 
+async function getEffectivePermissions(ctx: HandlerCtx, admin: TokenPayload): Promise<string[]> {
+  let perms: string[] = [];
+  if (Array.isArray((admin as any).permissions)) {
+    perms = [...(admin as any).permissions];
+  } else if (typeof (admin as any).permissions === "string") {
+    try {
+      const parsed = JSON.parse((admin as any).permissions);
+      if (Array.isArray(parsed)) perms = [...parsed];
+    } catch {}
+  }
+  const role = String(admin.role || "").toLowerCase().trim();
+  try {
+    const [settings] = await ctx.db.select({ roleColors: schema.siteSettingsTable.roleColors }).from(schema.siteSettingsTable).limit(1);
+    const rc = parseRoleColors(settings?.roleColors ?? null);
+    const roleConfig = rc[admin.role || ""] || rc[role];
+    if (roleConfig?.permissions && Array.isArray(roleConfig.permissions)) {
+      perms = Array.from(new Set([...perms, ...roleConfig.permissions]));
+    }
+  } catch {}
+  return perms;
+}
+
 async function requireOwnerOf(ctx: HandlerCtx): Promise<TokenPayload | Response> {
   const admin = await requireAdmin(ctx);
   if (admin instanceof Response) return admin;
@@ -171,8 +193,8 @@ async function requireOwnerOf(ctx: HandlerCtx): Promise<TokenPayload | Response>
   if (["apex", "administrator", "admin", "owner", "co-owner"].includes(role)) {
     return admin;
   }
-  const perms = (admin as any).permissions;
-  if (Array.isArray(perms) && (perms.includes("manage_staff") || perms.includes("manage_roles") || perms.includes("*"))) {
+  const perms = await getEffectivePermissions(ctx, admin);
+  if (perms.includes("manage_staff") || perms.includes("manage_roles") || perms.includes("*")) {
     return admin;
   }
   return error("Executive permission required", 403);
@@ -184,8 +206,8 @@ async function requireRoleManager(ctx: HandlerCtx): Promise<TokenPayload | Respo
   if (admin instanceof Response) return admin;
   const role = String(admin.role || "").toLowerCase().trim();
   if (["apex", "administrator", "owner", "co-owner"].includes(role)) return admin;
-  const perms = (admin as any).permissions;
-  if (Array.isArray(perms) && (perms.includes("manage_roles") || perms.includes("*"))) return admin;
+  const perms = await getEffectivePermissions(ctx, admin);
+  if (perms.includes("manage_roles") || perms.includes("*")) return admin;
   return error("Only Apex, Administrator, Owner or Co-Owner can manage roles", 403);
 }
 
@@ -197,15 +219,15 @@ const ADMIN_VALID_ROLES = [
 const ALL_PLAYER_ROLES = [
   "player",
   "apex", "administrator", "admin", "supervisor", "associate", "tier test coordinator", "tier test manager", "apprentice",
-  "rogue", "knight", "titan", "divine", "reaper", "sovereign",
+  "rogue", "knight", "titan", "divine", "reaper", "soVEREIGN".toLowerCase(),
   "developer", "developer+", "builder", "staff",
 ];
 
-function parseRoleColors(raw: string | null): Record<string, { start: string; end: string }> {
+function parseRoleColors(raw: string | null): Record<string, { start: string; end: string; name?: string; permissions?: string[] }> {
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object") return parsed as Record<string, { start: string; end: string }>;
+    if (parsed && typeof parsed === "object") return parsed as Record<string, { start: string; end: string; name?: string; permissions?: string[] }>;
   } catch {}
   return {};
 }
@@ -724,27 +746,34 @@ route("GET", ["admin", "role-colors"], async (ctx) => {
 });
 
 route("PUT", ["admin", "role-colors"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requireRoleManager(ctx);
   if (adminRes instanceof Response) return adminRes;
-  const body = (ctx.body as Record<string, { start?: unknown; end?: unknown }>) || {};
-  const clean: Record<string, { start: string; end: string }> = {};
+  const body = (ctx.body as Record<string, any>) || {};
+  const clean: Record<string, { start: string; end: string; name?: string; permissions?: string[] }> = {};
   for (const [role, c] of Object.entries(body)) {
     const rawStart = String(c?.start || "").trim();
     const rawEnd = String(c?.end || "").trim();
-    const rawName = typeof (c as any)?.name === "string" && (c as any).name.trim() ? (c as any).name.trim() : undefined;
+    const rawName = typeof c?.name === "string" && c.name.trim() ? c.name.trim() : undefined;
+    const rawPerms = Array.isArray(c?.permissions)
+      ? c.permissions.map((p: any) => String(p).trim()).filter(Boolean)
+      : undefined;
     if (rawStart && rawEnd) {
-      clean[role.trim()] = { start: rawStart, end: rawEnd, ...(rawName ? { name: rawName } : {}) };
+      clean[role.trim()] = {
+        start: rawStart,
+        end: rawEnd,
+        ...(rawName ? { name: rawName } : {}),
+        ...(rawPerms && rawPerms.length > 0 ? { permissions: rawPerms } : {}),
+      };
     }
   }
   const [existing] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
   if (existing) {
     await ctx.db
       .update(schema.siteSettingsTable)
-      .set({ roleColors: JSON.stringify(clean), updatedAt: new Date() })
+      .set({ roleColors: JSON.stringify(clean) })
       .where(eq(schema.siteSettingsTable.id, existing.id));
   } else {
     await ctx.db.insert(schema.siteSettingsTable).values({
-      ...SETTINGS_DEFAULTS,
       roleColors: JSON.stringify(clean),
     });
   }
