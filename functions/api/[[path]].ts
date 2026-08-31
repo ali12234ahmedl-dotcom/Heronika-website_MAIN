@@ -1,5 +1,5 @@
 import type { Client } from "@libsql/client/web";
-import { eq, desc, asc, count, sql, and, gt } from "drizzle-orm";
+import { eq, desc, asc, count, sql, and, gt, or } from "drizzle-orm";
 import * as schema from "../../api-server/lib/db/src/schema";
 import { createDb, type Db } from "../lib/db";
 import { initDb } from "../lib/init";
@@ -16,6 +16,7 @@ interface Env {
   BREVO_SENDER_NAME?: string;
   DISCORD_BOT_TOKEN?: string;
   DISCORD_GUILD_ID?: string;
+  DISCORD_PUBLIC_KEY?: string;
 }
 
 interface HandlerCtx {
@@ -24,6 +25,7 @@ interface HandlerCtx {
   params: string[];
   pathParams: Record<string, string>;
   body: any;
+  rawBody: string;
   db: Db;
   admin?: TokenPayload;
   player?: TokenPayload;
@@ -40,6 +42,47 @@ interface Route {
 
 const JWT_FALLBACK_SECRET = "nexcore-admin-secret-2025";
 const getSecret = (env: Env) => env.JWT_SECRET || JWT_FALLBACK_SECRET;
+
+const STAFF_REQUEST_COOLDOWN_MS = 2 * 60 * 1000;
+const STAFF_IGNORE_TIMEOUT_MS = 5 * 60 * 1000;
+
+function encodeStaffRequest(messageId: number, requester: string, action: string): string {
+  return `staff:${action}:${btoa(JSON.stringify({ messageId, requester }))}`;
+}
+
+function decodeStaffRequest(customId: string): { messageId: number; requester: string } | null {
+  if (!customId.startsWith("staff:")) return null;
+  try {
+    const value = JSON.parse(atob(customId.split(":").slice(2).join(":")));
+    if (!Number.isInteger(value.messageId) || typeof value.requester !== "string" || !value.requester) return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+async function verifyDiscordInteraction(request: Request, rawBody: string, publicKey: string): Promise<boolean> {
+  const signature = request.headers.get("x-signature-ed25519");
+  const timestamp = request.headers.get("x-signature-timestamp");
+  if (!signature || !timestamp) return false;
+  try {
+    const key = await crypto.subtle.importKey(
+      "raw",
+      Uint8Array.from(publicKey.match(/.{1,2}/g) || [], (part) => parseInt(part, 16)),
+      { name: "Ed25519" },
+      false,
+      ["verify"],
+    );
+    return await crypto.subtle.verify(
+      "Ed25519",
+      key,
+      Uint8Array.from(signature.match(/.{1,2}/g) || [], (part) => parseInt(part, 16)),
+      new TextEncoder().encode(timestamp + rawBody),
+    );
+  } catch {
+    return false;
+  }
+}
 
 
 
@@ -318,6 +361,75 @@ function route(method: string, pattern: string[], handler: Handler, needsDb = tr
 
 
 route("GET", ["healthz"], () => json({ status: "ok" }), false);
+
+route("POST", ["discord-interactions"], async (ctx) => {
+  if (!ctx.env.DISCORD_PUBLIC_KEY || !(await verifyDiscordInteraction(ctx.request, ctx.rawBody, ctx.env.DISCORD_PUBLIC_KEY))) {
+    return error("Invalid Discord signature", 401);
+  }
+
+  const interaction = ctx.body as any;
+  if (interaction.type === 1) return json({ type: 1 });
+  if (interaction.type !== 3) return error("Unsupported interaction", 400);
+
+  const customId = String(interaction.data?.custom_id || "");
+  const request = decodeStaffRequest(customId);
+  if (!request) return error("Invalid staff request", 400);
+
+  const [settings] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
+  const staffRoleId = settings?.discordStaffRoleId;
+  const memberRoles = Array.isArray(interaction.member?.roles) ? interaction.member.roles.map(String) : [];
+  if (!staffRoleId || !memberRoles.includes(staffRoleId)) {
+    return json({ type: 4, data: { content: "You are not authorized to manage staff requests.", flags: 64 } });
+  }
+
+  const action = customId.split(":")[1];
+  const now = new Date();
+  const [staffRequest] = await ctx.db
+    .select()
+    .from(schema.chatStaffRequestsTable)
+    .where(and(eq(schema.chatStaffRequestsTable.messageId, request.messageId), eq(schema.chatStaffRequestsTable.requester, request.requester)))
+    .limit(1);
+
+  if (!staffRequest || staffRequest.status !== "pending" || staffRequest.expiresAt.getTime() <= now.getTime()) {
+    return json({ type: 4, data: { content: "This staff request has expired or was already handled.", flags: 64 } });
+  }
+
+  if (action === "help" || action === "resolved") {
+    await ctx.db.update(schema.chatStaffRequestsTable)
+      .set({ status: action })
+      .where(eq(schema.chatStaffRequestsTable.id, staffRequest.id));
+  } else if (action === "ignore") {
+    await ctx.db.update(schema.chatStaffRequestsTable)
+      .set({ status: "ignored", expiresAt: new Date(Date.now() + STAFF_IGNORE_TIMEOUT_MS) })
+      .where(eq(schema.chatStaffRequestsTable.id, staffRequest.id));
+    await ctx.db.delete(schema.publicChatMessagesTable).where(eq(schema.publicChatMessagesTable.id, request.messageId));
+  } else {
+    return error("Invalid staff action", 400);
+  }
+
+  if (action === "help") {
+    await ctx.db.insert(schema.publicChatMessagesTable).values({
+      author: "Heronika Network",
+      role: "system",
+      text: "A staff member has taken your request and will help you shortly.",
+      recipient: request.requester,
+      createdAt: new Date(),
+    });
+  }
+
+  const responseText = action === "help"
+    ? `Request accepted for ${request.requester}.`
+    : action === "ignore"
+      ? `Request ignored and ${request.requester} timed out for 5 minutes.`
+      : `Request for ${request.requester} marked as resolved.`;
+  return json({
+    type: 7,
+    data: {
+      content: responseText,
+      components: [],
+    },
+  });
+});
 
 
 route("GET", ["discord-stats"], async (ctx) => {
@@ -657,6 +769,25 @@ route("POST", ["public-chat"], async (ctx) => {
     }
   }
 
+  const isStaffRequest = finalMessageText.toLowerCase().includes("@staff") && !isVerifiedStaff;
+  if (isStaffRequest) {
+    const activeRequest = await ctx.db
+      .select()
+      .from(schema.chatStaffRequestsTable)
+      .where(and(
+        eq(schema.chatStaffRequestsTable.requester, author),
+        gt(schema.chatStaffRequestsTable.expiresAt, new Date()),
+        or(
+          eq(schema.chatStaffRequestsTable.status, "pending"),
+          eq(schema.chatStaffRequestsTable.status, "ignored"),
+        ),
+      ))
+      .limit(1);
+    if (activeRequest.length > 0) {
+      return error("Your staff request is already active. Please wait for staff to respond.", 429);
+    }
+  }
+
   if (!ctx.env.TURSO_DATABASE_URL) {
     const message = {
       id: Date.now() + Math.floor(Math.random() * 1000),
@@ -695,15 +826,29 @@ route("POST", ["public-chat"], async (ctx) => {
       })
       .returning();
 
-    // Trigger Discord webhook for @staff mentions
-    if (finalMessageText.toLowerCase().includes("@staff")) {
+    if (isStaffRequest) {
+      await ctx.db.insert(schema.chatStaffRequestsTable).values({
+        messageId: created.id,
+        requester: author,
+        expiresAt: new Date(Date.now() + STAFF_REQUEST_COOLDOWN_MS),
+      });
+
+      // Discord interactions require a bot/application webhook, not an incoming webhook.
       try {
         const [settings] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
         const webhookUrl = settings?.discordWebhookUrl;
-        if (webhookUrl) {
-          await fetch(webhookUrl, {
+        const botToken = settings?.discordBotToken || ctx.env.DISCORD_BOT_TOKEN;
+        const channelId = settings?.discordChannelId;
+        const alertUrl = botToken && channelId
+          ? `https://discord.com/api/v10/channels/${encodeURIComponent(channelId)}/messages`
+          : webhookUrl;
+        if (alertUrl) {
+          await fetch(alertUrl, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              ...(botToken && channelId ? { Authorization: `Bot ${botToken}` } : {}),
+            },
             body: JSON.stringify({
               embeds: [{
                 title: "🔔 Staff Mention in Chat",
@@ -711,6 +856,14 @@ route("POST", ["public-chat"], async (ctx) => {
                 color: 16724787,
                 timestamp: new Date().toISOString(),
                 footer: { text: "Heronika Chat Alerts" }
+              }],
+              components: [{
+                type: 1,
+                components: [
+                  { type: 2, style: 3, label: "Help user", custom_id: encodeStaffRequest(created.id, author, "help") },
+                  { type: 2, style: 4, label: "Ignore user", custom_id: encodeStaffRequest(created.id, author, "ignore") },
+                  { type: 2, style: 2, label: "Mark resolved", custom_id: encodeStaffRequest(created.id, author, "resolved") },
+                ],
               }],
               username: "Heronika Chat Alert"
             })
@@ -3034,11 +3187,11 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
   const path = segments;
 
   let body: any = {};
+  let rawBody = "";
   if (request.method !== "GET" && request.method !== "HEAD") {
-    try {
-      body = await request.json();
-    } catch {
-      body = {};
+    rawBody = await request.text();
+    if (rawBody) {
+      try { body = JSON.parse(rawBody); } catch { body = {}; }
     }
   }
 
@@ -3075,7 +3228,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
   }
 
   try {
-    const result = await matched.route.handler({ request, env, params: path, pathParams: matched.pathParams, body, db: db as Db });
+    const result = await matched.route.handler({ request, env, params: path, pathParams: matched.pathParams, body, rawBody, db: db as Db });
     const headers = new Headers(result.headers);
     for (const [k, v] of Object.entries(CORS_HEADERS)) {
       if (!headers.has(k)) headers.set(k, v);

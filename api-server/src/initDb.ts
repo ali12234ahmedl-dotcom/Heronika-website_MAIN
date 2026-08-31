@@ -434,6 +434,16 @@ export async function initDb() {
       )
     `);
     await client.query(`ALTER TABLE public_chat_messages ADD COLUMN IF NOT EXISTS recipient VARCHAR(50)`);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS chat_staff_requests (
+        id SERIAL PRIMARY KEY,
+        message_id INTEGER NOT NULL,
+        requester VARCHAR(50) NOT NULL,
+        status VARCHAR(20) NOT NULL DEFAULT 'pending',
+        expires_at TIMESTAMPTZ NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
 
     console.log("Database ready.");
   } catch (err) {

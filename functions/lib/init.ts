@@ -184,6 +184,14 @@ const DDL: string[] = [
     edited INTEGER DEFAULT 0,
     created_at INTEGER NOT NULL DEFAULT (strftime('%s','now'))
   )`,
+  `CREATE TABLE IF NOT EXISTS chat_staff_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_id INTEGER NOT NULL,
+    requester TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER
+   )`,
   `CREATE TABLE IF NOT EXISTS vote_sites (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
