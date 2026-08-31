@@ -759,6 +759,19 @@ route("POST", ["public-chat"], async (ctx) => {
   if (author.length > 30) author = author.slice(0, 30);
   const allowPin = isVerifiedStaff && pinned ? 1 : 0;
 
+  const activeTimeout = await ctx.db
+    .select()
+    .from(schema.chatStaffRequestsTable)
+    .where(and(
+      eq(schema.chatStaffRequestsTable.requester, author),
+      eq(schema.chatStaffRequestsTable.status, "ignored"),
+      gt(schema.chatStaffRequestsTable.expiresAt, new Date()),
+    ))
+    .limit(1);
+  if (activeTimeout.length > 0) {
+    return error("You are timed out from chat for 5 minutes.", 429);
+  }
+
   let recipient: string | null = null;
   let finalMessageText = rawText;
   if (rawText.toLowerCase().startsWith("/msg ")) {
