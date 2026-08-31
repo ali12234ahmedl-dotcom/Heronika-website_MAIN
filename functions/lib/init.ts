@@ -64,6 +64,11 @@ const DDL: string[] = [
     server_name TEXT NOT NULL DEFAULT 'HERONIKA NETWORK',
     server_ip TEXT NOT NULL DEFAULT 'Play.heronika.com',
     discord_url TEXT NOT NULL DEFAULT 'https://discord.gg/heronika',
+    discord_webhook_url TEXT NOT NULL DEFAULT '',
+    discord_bot_token TEXT NOT NULL DEFAULT '',
+    discord_guild_id TEXT NOT NULL DEFAULT '',
+    discord_channel_id TEXT NOT NULL DEFAULT '',
+    discord_staff_role_id TEXT NOT NULL DEFAULT '',
     primary_color TEXT NOT NULL DEFAULT '265 84% 58%',
     secondary_color TEXT NOT NULL DEFAULT '45 97% 54%',
     banner_enabled INTEGER NOT NULL DEFAULT 0,
@@ -171,6 +176,12 @@ const DDL: string[] = [
     author TEXT NOT NULL DEFAULT 'Guest',
     role TEXT NOT NULL DEFAULT 'player',
     text TEXT NOT NULL,
+    reply_to TEXT,
+    reactions TEXT,
+    recipient TEXT,
+    pinned INTEGER DEFAULT 0,
+    attachment TEXT,
+    edited INTEGER DEFAULT 0,
     created_at INTEGER NOT NULL DEFAULT (strftime('%s','now'))
   )`,
   `CREATE TABLE IF NOT EXISTS vote_sites (
@@ -349,6 +360,18 @@ export async function initDb(client: Client, db: Db): Promise<void> {
   }
   if (!settingsNames.includes("discord_webhook_url")) {
     await client.execute(`ALTER TABLE site_settings ADD COLUMN discord_webhook_url TEXT DEFAULT ''`);
+  }
+  if (!settingsNames.includes("discord_bot_token")) {
+    await client.execute(`ALTER TABLE site_settings ADD COLUMN discord_bot_token TEXT DEFAULT ''`);
+  }
+  if (!settingsNames.includes("discord_guild_id")) {
+    await client.execute(`ALTER TABLE site_settings ADD COLUMN discord_guild_id TEXT DEFAULT ''`);
+  }
+  if (!settingsNames.includes("discord_channel_id")) {
+    await client.execute(`ALTER TABLE site_settings ADD COLUMN discord_channel_id TEXT DEFAULT ''`);
+  }
+  if (!settingsNames.includes("discord_staff_role_id")) {
+    await client.execute(`ALTER TABLE site_settings ADD COLUMN discord_staff_role_id TEXT DEFAULT ''`);
   }
 
   const adminCols = await client.execute(`PRAGMA table_info("admin_users")`);

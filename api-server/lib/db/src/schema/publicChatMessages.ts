@@ -7,6 +7,7 @@ export const publicChatMessagesTable = sqliteTable("public_chat_messages", {
   text: text("text").notNull(),
   replyTo: text("reply_to"),
   reactions: text("reactions"),
+  recipient: text("recipient"),
   pinned: integer("pinned").default(0),
   attachment: text("attachment"),
   edited: integer("edited").default(0),

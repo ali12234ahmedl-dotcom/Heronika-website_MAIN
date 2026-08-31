@@ -2995,6 +2995,7 @@ const LOCAL_PUBLIC_CHAT_MESSAGES: Array<{
   text: string;
   replyTo?: string | null;
   reactions?: string | null;
+  recipient?: string | null;
   pinned?: number;
   attachment?: string | null;
   edited?: number;
