@@ -911,7 +911,7 @@ export default function AdminPage() {
 
   
   const [siteForm, setSiteForm] = useState({
-    serverName: "HERONIKA NETWORK", serverIp: "Play.heronika.com", discordUrl: "https://discord.gg/heronika", discordWebhookUrl: "", primaryColor: "265 84% 58%", secondaryColor: "45 97% 54%",
+    serverName: "HERONIKA NETWORK", serverIp: "Play.heronika.com", discordUrl: "https://discord.gg/heronika", discordWebhookUrl: "", discordBotToken: "", discordGuildId: "", discordChannelId: "", discordStaffRoleId: "", primaryColor: "265 84% 58%", secondaryColor: "45 97% 54%",
     bannerEnabled: false, bannerText: "", bannerColor: "primary", bannerLink: "",
     maintenanceMode: false, maintenanceMessage: "We are performing scheduled maintenance.", maintenanceSubtitle: "We'll be back shortly. Follow our Discord for live updates.",
     faviconUrl: "/images/heronika-favicon.png", logoUrl: "/images/heronika-logo.png", tickerText: "",
@@ -1744,6 +1744,10 @@ export default function AdminPage() {
           serverIp: d.serverIp ?? "",
           discordUrl: d.discordUrl ?? "",
           discordWebhookUrl: d.discordWebhookUrl ?? "",
+          discordBotToken: d.discordBotToken ?? "",
+          discordGuildId: d.discordGuildId ?? "",
+          discordChannelId: d.discordChannelId ?? "",
+          discordStaffRoleId: d.discordStaffRoleId ?? "",
           primaryColor: normalizeThemeColor(d.primaryColor ?? "265 84% 58%"),
           secondaryColor: normalizeThemeColor(d.secondaryColor ?? "45 97% 54%"),
           bannerEnabled: d.bannerEnabled ?? false,
@@ -4110,7 +4114,11 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       { key: "serverName", label: "Server Name", placeholder: "e.g. HERONIKA NETWORK", required: true },
                       { key: "serverIp", label: "Server IP", placeholder: "e.g. mc.nexcore.net", required: true },
                       { key: "discordUrl", label: "Discord URL", placeholder: "https://discord.gg/...", required: true },
-                      { key: "discordWebhookUrl", label: "Discord Webhook URL (for @staff alerts)", placeholder: "https://discord.com/api/webhooks/...", required: false },
+                      { key: "discordWebhookUrl", label: "Legacy Discord Webhook URL (Fallback)", placeholder: "https://discord.com/api/webhooks/...", required: false },
+                      { key: "discordBotToken", label: "Discord Bot Token (Required for @staff ping)", placeholder: "MTEz...", required: false },
+                      { key: "discordGuildId", label: "Discord Server (Guild) ID", placeholder: "123456789...", required: false },
+                      { key: "discordChannelId", label: "Discord Channel ID (Where to ping)", placeholder: "123456789...", required: false },
+                      { key: "discordStaffRoleId", label: "Discord Staff Role ID (Who to ping)", placeholder: "123456789...", required: false },
                     ].map(({ key, label, placeholder, required }) => (
                       <div key={key}>
                         <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">{label}</label>
@@ -4121,7 +4129,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
                         />
                         {key === "discordWebhookUrl" && (
-                          <>
+                          <div className="flex items-start gap-2">
                             <p className="text-muted-foreground text-[11px] mt-1 font-sans">Discord: Server Settings → Integrations → Webhooks → New Webhook → Copy URL</p>
                             <button
                               type="button"
@@ -4149,7 +4157,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                                 {webhookTestResult.ok ? "✓" : "✗"} {webhookTestResult.msg}
                               </p>
                             )}
-                          </>
+                          </div>
                         )}
                       </div>
                     ))}

@@ -4,6 +4,7 @@ import { publicChatMessagesTable } from "../../lib/db/src/schema/index.js";
 import { desc, sql, and, eq } from "drizzle-orm";
 import jwt from "jsonwebtoken";
 import { siteSettingsTable } from "../../lib/db/src/schema/index.js";
+import { pingRandomOnlineStaff } from "../lib/discordBot.js";
 
 const router = Router();
 const SEVEN_DAYS_SECONDS = 7 * 24 * 60 * 60;
@@ -263,37 +264,12 @@ router.post("/", async (req, res) => {
 
     res.status(201).json({ success: true, message: { ...created, id: String(created.id), recipient } });
 
-    // Discord Webhook Logic — use raw SQL to avoid crash if column not migrated yet
+    // Discord Bot Logic - Ping a random online staff member
     if (finalMessageText.toLowerCase().includes("@staff")) {
       try {
-        const { pool } = await import("../../lib/db/src/index.js");
-        let webhookUrl: string | null = null;
-        try {
-          const result = await pool.query("SELECT discord_webhook_url FROM site_settings LIMIT 1");
-          webhookUrl = result.rows[0]?.discord_webhook_url ?? null;
-        } catch { /* column not migrated yet */ }
-
-        if (webhookUrl) {
-          await fetch(webhookUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              content: null,
-              embeds: [
-                {
-                  title: "🔔 Staff Mention in Chat",
-                  description: `**${author}** mentioned @staff in the public chat.`,
-                  color: 15548997,
-                  fields: [{ name: "Message", value: finalMessageText.slice(0, 1024) }],
-                  footer: { text: "Heronika Chat Alerts" }
-                }
-              ],
-              username: "Heronika Chat"
-            })
-          });
-        }
+        await pingRandomOnlineStaff(author, finalMessageText);
       } catch (e) {
-        console.error("Failed to execute discord webhook", e);
+        console.error("Failed to ping staff via Discord Bot", e);
       }
     }
 

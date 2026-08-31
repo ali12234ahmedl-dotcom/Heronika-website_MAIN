@@ -14,6 +14,10 @@ const DEFAULTS = {
   serverIp: "servername.net",
   discordUrl: "https://discord.gg/servername",
   discordWebhookUrl: "",
+  discordBotToken: "",
+  discordGuildId: "",
+  discordChannelId: "",
+  discordStaffRoleId: "",
   primaryColor: "0 84% 60%",
   secondaryColor: "25 95% 53%",
   bannerEnabled: false,
@@ -46,13 +50,17 @@ router.patch("/", requireAuth, requireOwner, async (req: AuthReq, res) => {
       bannerEnabled, bannerText, bannerColor, bannerLink,
       maintenanceMode, maintenanceMessage, maintenanceSubtitle,
       faviconUrl, logoUrl, tickerText, partnerAppsOpen,
-      discordWebhookUrl
+      discordWebhookUrl, discordBotToken, discordGuildId, discordChannelId, discordStaffRoleId
     } = req.body;
     const updates: Record<string, unknown> = {};
     if (serverName?.trim()) updates.serverName = serverName.trim();
     if (serverIp?.trim()) updates.serverIp = serverIp.trim();
     if (discordUrl !== undefined) updates.discordUrl = discordUrl.trim();
     if (discordWebhookUrl !== undefined) updates.discordWebhookUrl = discordWebhookUrl.trim();
+    if (discordBotToken !== undefined) updates.discordBotToken = discordBotToken.trim();
+    if (discordGuildId !== undefined) updates.discordGuildId = discordGuildId.trim();
+    if (discordChannelId !== undefined) updates.discordChannelId = discordChannelId.trim();
+    if (discordStaffRoleId !== undefined) updates.discordStaffRoleId = discordStaffRoleId.trim();
     if (primaryColor?.trim()) updates.primaryColor = primaryColor.trim();
     if (secondaryColor?.trim()) updates.secondaryColor = secondaryColor.trim();
     if (bannerEnabled !== undefined) updates.bannerEnabled = bannerEnabled;

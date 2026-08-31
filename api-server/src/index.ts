@@ -1,6 +1,7 @@
 import "dotenv/config";
 import app from "./app";
 import { initDb } from "./initDb";
+import { initDiscordBot } from "./lib/discordBot.js";
 
 const rawPort = process.env["PORT"];
 const jwtSecret = process.env["JWT_SECRET"];
@@ -25,6 +26,7 @@ if (Number.isNaN(port) || port <= 0) {
 
 initDb()
   .then(() => {
+    initDiscordBot();
     app.listen(port, () => {
       console.log(`Server listening on port ${port}`);
     });

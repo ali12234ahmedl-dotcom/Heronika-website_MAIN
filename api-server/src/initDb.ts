@@ -66,12 +66,20 @@ export async function initDb() {
         primary_color VARCHAR(50) NOT NULL DEFAULT '0 84% 60%',
         secondary_color VARCHAR(50) NOT NULL DEFAULT '25 95% 53%',
         discord_webhook_url VARCHAR(500) DEFAULT '',
+        discord_bot_token VARCHAR(500) DEFAULT '',
+        discord_guild_id VARCHAR(50) DEFAULT '',
+        discord_channel_id VARCHAR(50) DEFAULT '',
+        discord_staff_role_id VARCHAR(50) DEFAULT '',
         updated_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS primary_color VARCHAR(50) NOT NULL DEFAULT '0 84% 60%'`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS secondary_color VARCHAR(50) NOT NULL DEFAULT '25 95% 53%'`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS discord_webhook_url VARCHAR(500) DEFAULT ''`);
+    await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS discord_bot_token VARCHAR(500) DEFAULT ''`);
+    await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS discord_guild_id VARCHAR(50) DEFAULT ''`);
+    await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS discord_channel_id VARCHAR(50) DEFAULT ''`);
+    await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS discord_staff_role_id VARCHAR(50) DEFAULT ''`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS banner_enabled BOOLEAN DEFAULT false`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS banner_text VARCHAR(300) DEFAULT ''`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS banner_color VARCHAR(50) DEFAULT 'primary'`);
