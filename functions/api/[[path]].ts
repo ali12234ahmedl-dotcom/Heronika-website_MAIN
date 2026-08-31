@@ -782,7 +782,7 @@ route("POST", ["public-chat"], async (ctx) => {
     }
   }
 
-  const isStaffRequest = finalMessageText.toLowerCase().includes("@staff") && !isVerifiedStaff;
+  const isStaffRequest = finalMessageText.toLowerCase().includes("@staff");
   if (isStaffRequest) {
     const activeRequest = await ctx.db
       .select()
@@ -856,31 +856,39 @@ route("POST", ["public-chat"], async (ctx) => {
           ? `https://discord.com/api/v10/channels/${encodeURIComponent(channelId)}/messages`
           : webhookUrl;
         if (alertUrl) {
-          await fetch(alertUrl, {
+          const discordPayload: Record<string, unknown> = {
+            embeds: [{
+              title: "🔔 Staff Mention in Chat",
+              description: `**${author}** mentioned \`@staff\` in the public chat.\n\n**Message:**\n${finalMessageText}`,
+              color: 16724787,
+              timestamp: new Date().toISOString(),
+              footer: { text: "Heronika Chat Alerts" }
+            }],
+            username: "Heronika Chat Alert",
+          };
+          if (botToken && channelId) {
+            discordPayload.components = [{
+              type: 1,
+              components: [
+                { type: 2, style: 3, label: "Help user", custom_id: encodeStaffRequest(created.id, author, "help") },
+                { type: 2, style: 4, label: "Ignore user", custom_id: encodeStaffRequest(created.id, author, "ignore") },
+                { type: 2, style: 2, label: "Mark resolved", custom_id: encodeStaffRequest(created.id, author, "resolved") },
+              ],
+            }];
+          }
+
+          const discordResponse = await fetch(alertUrl, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
               ...(botToken && channelId ? { Authorization: `Bot ${botToken}` } : {}),
             },
-            body: JSON.stringify({
-              embeds: [{
-                title: "🔔 Staff Mention in Chat",
-                description: `**${author}** mentioned \`@staff\` in the public chat.\n\n**Message:**\n${finalMessageText}`,
-                color: 16724787,
-                timestamp: new Date().toISOString(),
-                footer: { text: "Heronika Chat Alerts" }
-              }],
-              components: [{
-                type: 1,
-                components: [
-                  { type: 2, style: 3, label: "Help user", custom_id: encodeStaffRequest(created.id, author, "help") },
-                  { type: 2, style: 4, label: "Ignore user", custom_id: encodeStaffRequest(created.id, author, "ignore") },
-                  { type: 2, style: 2, label: "Mark resolved", custom_id: encodeStaffRequest(created.id, author, "resolved") },
-                ],
-              }],
-              username: "Heronika Chat Alert"
-            })
+            body: JSON.stringify(discordPayload)
           });
+          if (!discordResponse.ok) {
+            const discordError = await discordResponse.text();
+            console.error("Discord staff alert rejected:", discordResponse.status, discordError);
+          }
         }
       } catch (err) {
         console.error("Discord webhook failed", err);
