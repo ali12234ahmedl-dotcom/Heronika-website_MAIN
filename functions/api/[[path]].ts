@@ -854,7 +854,9 @@ route("POST", ["public-chat"], async (ctx) => {
         const channelId = settings?.discordChannelId;
         const alertUrl = botToken && channelId
           ? `https://discord.com/api/v10/channels/${encodeURIComponent(channelId)}/messages`
-          : webhookUrl;
+          : webhookUrl
+            ? `${webhookUrl}${webhookUrl.includes("?") ? "&" : "?"}with_components=true`
+            : null;
         if (alertUrl) {
           const discordPayload: Record<string, unknown> = {
             embeds: [{
