@@ -94,10 +94,13 @@ export async function initDb() {
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS developer_apps_open BOOLEAN DEFAULT false`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS developer_form_config TEXT`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS ban_appeals_open BOOLEAN DEFAULT false`);
+    await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS ban_form_config TEXT`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS favicon_url VARCHAR(500) DEFAULT ''`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS logo_url VARCHAR(500) DEFAULT ''`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS ticker_text VARCHAR(1000) DEFAULT ''`);
+    await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS role_colors TEXT`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS partner_apps_open BOOLEAN DEFAULT false`);
+    await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS partner_form_config TEXT`);
     await client.query(`
       CREATE TABLE IF NOT EXISTS partners (
         id SERIAL PRIMARY KEY,
