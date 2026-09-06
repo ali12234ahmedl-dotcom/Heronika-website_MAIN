@@ -283,21 +283,6 @@ export default function BanAppealPage() {
                     </button>
                   </div>
                 )}
-                <div className="mt-4 text-center">
-                  <button onClick={() => setShowLookup(v => !v)}
-                    className="inline-flex items-center gap-1.5 text-xs font-heading uppercase tracking-wider text-muted-foreground/60 hover:text-muted-foreground transition-colors">
-                    <Search className="w-3 h-3" />
-                    Check a different IGN
-                    {showLookup ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                  </button>
-                </div>
-                <AnimatePresence>
-                  {showLookup && (
-                    <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
-                      <LookupBox />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
               </motion.div>
             )}
 
