@@ -3,11 +3,11 @@ import { Footer } from "@/components/Footer";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Shield, Hammer, Code2, Loader2, CheckCircle, XCircle, Send,
-  Clock, Search, PartyPopper, ChevronDown, ChevronUp,
+  Clock, PartyPopper,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-
+import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -135,86 +135,46 @@ function StatusBadge({ status, ign, submittedAt, reviewNote, meta }: { status: s
 }
 
 
-function LookupBox({ endpoint, label, meta }: { endpoint: string; label: string; meta: (typeof TEAM_META)["staff"] }) {
-  const [ign, setIgn] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<(StatusResult & { ign: string }) | null>(null);
-  const [err, setErr] = useState("");
-
-  const check = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!ign.trim()) return;
-    setLoading(true); setErr(""); setResult(null);
-    try {
-      const r = await fetch(`${BASE}/api/${endpoint}/check?username=${encodeURIComponent(ign.trim())}`);
-      const d = await r.json();
-      if (!r.ok) { setErr(d.error || "Failed to check."); return; }
-      setResult({ ...d, ign: ign.trim() });
-    } catch { setErr("Network error. Please try again."); }
-    finally { setLoading(false); }
-  };
-
-  return (
-    <div className="bg-card border border-border/40 rounded-2xl p-6 mt-4">
-      <p className="text-muted-foreground text-xs font-heading uppercase tracking-wider mb-3">{label}</p>
-      <form onSubmit={check} className="flex gap-3">
-        <input value={ign} onChange={e => setIgn(e.target.value)} placeholder="Enter Minecraft username..."
-          className="flex-1 bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
-        <button type="submit" disabled={loading || !ign.trim()}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-50">
-          {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-          Check
-        </button>
-      </form>
-      {err && <p className="text-red-400 text-xs font-sans mt-2">{err}</p>}
-      {result && (
-        <div className="mt-4">
-          {result.found
-            ? <StatusBadge status={result.status} ign={result.ign} submittedAt={result.submittedAt} reviewNote={result.reviewNote || result.adminNotes} meta={meta} />
-            : <div className="bg-background border border-border/40 rounded-xl p-4 text-center">
-                <p className="text-muted-foreground text-sm font-sans">No application found for <span className="text-white font-semibold">{result.ign}</span>.</p>
-              </div>
-          }
-        </div>
-      )}
-    </div>
-  );
-}
-
-
 export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
   const meta = TEAM_META[kind];
+  const { player } = usePlayerAuth();
   const [appsOpen, setAppsOpen] = useState<boolean | null>(null);
   const [formConfig, setFormConfig] = useState<FormConfig | null>(null);
-  
   
   const [myIgn, setMyIgn] = useState<string | null>(null);
   const [myStatus, setMyStatus] = useState<StatusResult | null>(null);
 
-  const [showLookup, setShowLookup] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [pageReady, setPageReady] = useState(false);
 
+  const currentUserIgn = player?.minecraftUsername || player?.username || null;
+
   useEffect(() => {
-    const savedIgn = localStorage.getItem(meta.lsKey);
+    if (currentUserIgn) {
+      setAnswers(a => a.minecraftUsername ? a : { ...a, minecraftUsername: currentUserIgn });
+    }
+
     Promise.all([
       fetch(`${BASE}/api/${meta.endpoint}/status`).then(r => r.json()).catch(() => ({ open: false })),
       fetch(`${BASE}/api/${meta.endpoint}/form`).then(r => r.json()).catch(() => null),
-      savedIgn
-        ? fetch(`${BASE}/api/${meta.endpoint}/check?username=${encodeURIComponent(savedIgn)}`).then(r => r.json()).catch(() => null)
+      currentUserIgn
+        ? fetch(`${BASE}/api/${meta.endpoint}/check?username=${encodeURIComponent(currentUserIgn)}`).then(r => r.json()).catch(() => null)
         : Promise.resolve(null),
     ]).then(([status, config, checkData]) => {
       if (config?.fields) setFormConfig(config);
       setAppsOpen(status.open ?? false);
-      if (savedIgn && checkData?.found) {
-        setMyIgn(savedIgn);
+      if (currentUserIgn && checkData?.found) {
+        setMyIgn(currentUserIgn);
         setMyStatus(checkData);
+      } else {
+        setMyIgn(null);
+        setMyStatus(null);
       }
       setPageReady(true);
     });
-  }, [meta.endpoint, meta.lsKey]);
+  }, [meta.endpoint, currentUserIgn]);
 
   const set = (id: string, v: string) => setAnswers(a => ({ ...a, [id]: v }));
 
@@ -237,7 +197,6 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
       if (!r.ok) { setError(d.error || "Failed to submit."); return; }
 
       
-      localStorage.setItem(meta.lsKey, ign);
       setMyIgn(ign);
       setMyStatus({ found: true, status: "pending", submittedAt: new Date().toISOString() });
     } catch { setError("Network error. Please try again."); }

@@ -3,12 +3,12 @@ import { Footer } from "@/components/Footer";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Gavel, Loader2, XCircle, Send, Clock,
-  CheckCircle, Search, ChevronDown, ChevronUp, PartyPopper,
+  CheckCircle, PartyPopper,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
-const LS_KEY = "nexcore_ban_appeal_ign";
 
 interface StatusResult { found: boolean; status: string; submittedAt?: string; reviewNote?: string; adminNotes?: string; }
 interface FormField {
@@ -85,60 +85,14 @@ function StatusBadge({ status, ign, submittedAt, reviewNote }: { status: string;
 }
 
 
-function LookupBox() {
-  const [ign, setIgn] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<(StatusResult & { ign: string }) | null>(null);
-  const [err, setErr] = useState("");
-
-  const check = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!ign.trim()) return;
-    setLoading(true); setErr(""); setResult(null);
-    try {
-      const r = await fetch(`${BASE}/api/ban-appeals/check?username=${encodeURIComponent(ign.trim())}`);
-      const d = await r.json();
-      if (!r.ok) { setErr(d.error || "Failed to check."); return; }
-      setResult({ ...d, ign: ign.trim() });
-    } catch { setErr("Network error. Please try again."); }
-    finally { setLoading(false); }
-  };
-
-  return (
-    <div className="bg-card border border-border/40 rounded-2xl p-6 mt-4">
-      <p className="text-muted-foreground text-xs font-heading uppercase tracking-wider mb-3">Check Appeal Status by IGN</p>
-      <form onSubmit={check} className="flex gap-3">
-        <input value={ign} onChange={e => setIgn(e.target.value)} placeholder="Enter Minecraft username..."
-          className="flex-1 bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
-        <button type="submit" disabled={loading || !ign.trim()}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-50">
-          {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-          Check
-        </button>
-      </form>
-      {err && <p className="text-red-400 text-xs font-sans mt-2">{err}</p>}
-      {result && (
-        <div className="mt-4">
-          {result.found
-            ? <StatusBadge status={result.status} ign={result.ign} submittedAt={result.submittedAt} reviewNote={result.reviewNote || result.adminNotes} />
-            : <div className="bg-background border border-border/40 rounded-xl p-4 text-center">
-                <p className="text-muted-foreground text-sm font-sans">No appeal found for <span className="text-white font-semibold">{result.ign}</span>.</p>
-              </div>
-          }
-        </div>
-      )}
-    </div>
-  );
-}
-
 const inputCls = "w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60";
 
 
 export default function BanAppealPage() {
+  const { player } = usePlayerAuth();
   const [appealsOpen, setAppealsOpen] = useState<boolean | null>(null);
   const [myIgn, setMyIgn] = useState<string | null>(null);
   const [myStatus, setMyStatus] = useState<StatusResult | null>(null);
-  const [showLookup, setShowLookup] = useState(false);
   const [pageReady, setPageReady] = useState(false);
 
   const [formConfig, setFormConfig] = useState<{ fields: FormField[] } | null>(null);
@@ -146,26 +100,34 @@ export default function BanAppealPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const currentUserIgn = player?.minecraftUsername || player?.username || null;
+
   const set = (id: string, v: string) => setAnswers(a => ({ ...a, [id]: v }));
 
   useEffect(() => {
-    const savedIgn = localStorage.getItem(LS_KEY);
+    if (currentUserIgn) {
+      setAnswers(a => a.minecraftUsername ? a : { ...a, minecraftUsername: currentUserIgn });
+    }
+
     Promise.all([
       fetch(`${BASE}/api/ban-appeals/status`).then(r => r.json()).catch(() => ({ open: false })),
       fetch(`${BASE}/api/ban-appeals/form`).then(r => r.json()).catch(() => null),
-      savedIgn
-        ? fetch(`${BASE}/api/ban-appeals/check?username=${encodeURIComponent(savedIgn)}`).then(r => r.json()).catch(() => null)
+      currentUserIgn
+        ? fetch(`${BASE}/api/ban-appeals/check?username=${encodeURIComponent(currentUserIgn)}`).then(r => r.json()).catch(() => null)
         : Promise.resolve(null),
     ]).then(([status, config, checkData]) => {
       if (config?.fields) setFormConfig(config);
       setAppealsOpen(status.open ?? false);
-      if (savedIgn && checkData?.found) {
-        setMyIgn(savedIgn);
+      if (currentUserIgn && checkData?.found) {
+        setMyIgn(currentUserIgn);
         setMyStatus(checkData);
+      } else {
+        setMyIgn(null);
+        setMyStatus(null);
       }
       setPageReady(true);
     });
-  }, []);
+  }, [currentUserIgn]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -183,8 +145,6 @@ export default function BanAppealPage() {
         setError(d.error || "An active appeal for this Minecraft username already exists.");
         return;
       }
-      if (!r.ok) { setError(d.error || "Failed to submit."); return; }
-      localStorage.setItem(LS_KEY, ign);
       setMyIgn(ign);
       setMyStatus({ found: true, status: "pending", submittedAt: new Date().toISOString() });
     } catch { setError("Network error. Please try again."); }
