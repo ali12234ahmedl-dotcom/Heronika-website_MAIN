@@ -309,24 +309,9 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
                     <XCircle className="w-12 h-12 text-red-400 mx-auto mb-4" />
                     <h2 className="font-display font-black text-white text-2xl uppercase mb-2">Applications Closed</h2>
                     <p className="text-muted-foreground font-sans">{meta.teamTag} applications are currently closed. Check back later or follow our Discord for updates.</p>
-                    <div className="mt-6">
-                      <button onClick={() => setShowLookup(v => !v)}
-                        className="inline-flex items-center gap-1.5 text-xs font-heading uppercase tracking-wider text-muted-foreground/60 hover:text-muted-foreground transition-colors">
-                        <Search className="w-3 h-3" /> Already applied? Check your status
-                        {showLookup ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                      </button>
-                    </div>
-                    <AnimatePresence>
-                      {showLookup && (
-                        <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
-                          <LookupBox endpoint={meta.endpoint} label={`Check ${meta.teamTag} Application Status by IGN`} meta={meta} />
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
                   </div>
                 )}
 
-                {}
                 {appsOpen && (
                   <>
                     {formConfig ? (
@@ -355,21 +340,6 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
                         <Loader2 className="w-8 h-8 animate-spin text-primary" />
                       </div>
                     )}
-
-                    <div className="mt-4 text-center">
-                      <button onClick={() => setShowLookup(v => !v)}
-                        className="inline-flex items-center gap-1.5 text-xs font-heading uppercase tracking-wider text-muted-foreground/60 hover:text-muted-foreground transition-colors">
-                        <Search className="w-3 h-3" /> Already applied? Check your status
-                        {showLookup ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                      </button>
-                    </div>
-                    <AnimatePresence>
-                      {showLookup && (
-                        <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
-                          <LookupBox endpoint={meta.endpoint} label={`Check ${meta.teamTag} Application Status by IGN`} meta={meta} />
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
                   </>
                 )}
 
