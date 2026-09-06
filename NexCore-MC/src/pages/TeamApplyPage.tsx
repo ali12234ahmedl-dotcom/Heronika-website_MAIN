@@ -64,7 +64,7 @@ interface FormField {
   placeholder: string; required: boolean; active: boolean; core?: boolean; options?: string[];
 }
 interface FormConfig { fields: FormField[]; }
-interface StatusResult { found: boolean; status: string; submittedAt?: string; reviewNote?: string; }
+interface StatusResult { found: boolean; status: string; submittedAt?: string; reviewNote?: string; adminNotes?: string; }
 
 
 function StatusBadge({ status, ign, submittedAt, reviewNote, meta }: { status: string; ign: string; submittedAt?: string; reviewNote?: string; meta: (typeof TEAM_META)["staff"] }) {
@@ -135,7 +135,7 @@ function StatusBadge({ status, ign, submittedAt, reviewNote, meta }: { status: s
 }
 
 
-function LookupBox({ endpoint, label }: { endpoint: string; label: string }) {
+function LookupBox({ endpoint, label, meta }: { endpoint: string; label: string; meta: (typeof TEAM_META)["staff"] }) {
   const [ign, setIgn] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<(StatusResult & { ign: string }) | null>(null);
@@ -170,7 +170,7 @@ function LookupBox({ endpoint, label }: { endpoint: string; label: string }) {
       {result && (
         <div className="mt-4">
           {result.found
-            ? <StatusBadge status={result.status} ign={result.ign} submittedAt={result.submittedAt} reviewNote={result.reviewNote} meta={TEAM_META.staff} />
+            ? <StatusBadge status={result.status} ign={result.ign} submittedAt={result.submittedAt} reviewNote={result.reviewNote || result.adminNotes} meta={meta} />
             : <div className="bg-background border border-border/40 rounded-xl p-4 text-center">
                 <p className="text-muted-foreground text-sm font-sans">No application found for <span className="text-white font-semibold">{result.ign}</span>.</p>
               </div>
@@ -323,7 +323,23 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
             {}
             {pageReady && myIgn && myStatus && (
               <motion.div key="my-status" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
-                <StatusBadge status={myStatus.status} ign={myIgn} submittedAt={myStatus.submittedAt} meta={meta} />
+                <StatusBadge status={myStatus.status} ign={myIgn} submittedAt={myStatus.submittedAt} reviewNote={myStatus.reviewNote || myStatus.adminNotes} meta={meta} />
+
+                {myStatus.status === "rejected" && (
+                  <div className="mt-6 text-center">
+                    <button
+                      onClick={() => {
+                        setMyStatus(null);
+                        setMyIgn(null);
+                        localStorage.removeItem(meta.lsKey);
+                      }}
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all shadow-[0_0_20px_hsl(var(--primary)_/_0.3)]"
+                    >
+                      <Send className="w-4 h-4" />
+                      Submit New Application
+                    </button>
+                  </div>
+                )}
 
                 {}
                 <div className="mt-4 text-center">
@@ -337,7 +353,7 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
                 <AnimatePresence>
                   {showLookup && (
                     <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
-                      <LookupBox endpoint={meta.endpoint} label={`Check ${meta.teamTag} Application Status by IGN`} />
+                      <LookupBox endpoint={meta.endpoint} label={`Check ${meta.teamTag} Application Status by IGN`} meta={meta} />
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -364,7 +380,7 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
                     <AnimatePresence>
                       {showLookup && (
                         <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
-                          <LookupBox endpoint={meta.endpoint} label={`Check ${meta.teamTag} Application Status by IGN`} />
+                          <LookupBox endpoint={meta.endpoint} label={`Check ${meta.teamTag} Application Status by IGN`} meta={meta} />
                         </motion.div>
                       )}
                     </AnimatePresence>
@@ -411,7 +427,7 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
                     <AnimatePresence>
                       {showLookup && (
                         <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
-                          <LookupBox endpoint={meta.endpoint} label={`Check ${meta.teamTag} Application Status by IGN`} />
+                          <LookupBox endpoint={meta.endpoint} label={`Check ${meta.teamTag} Application Status by IGN`} meta={meta} />
                         </motion.div>
                       )}
                     </AnimatePresence>

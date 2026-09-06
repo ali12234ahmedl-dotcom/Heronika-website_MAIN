@@ -1053,6 +1053,8 @@ export default function AdminPage() {
   const [formBuilderOpen, setFormBuilderOpen] = useState(false);
   const [formDraft, setFormDraft] = useState<FormConfig | null>(null);
   const [formSaving, setFormSaving] = useState(false);
+  const [formBuilderLoading, setFormBuilderLoading] = useState(false);
+  const [formSaveError, setFormSaveError] = useState("");
   const [builderTarget, setBuilderTarget] = useState<"staff" | "ban" | "partner" | "builder" | "developer">("staff");
 
   // ── Audit log state
@@ -2214,15 +2216,30 @@ export default function AdminPage() {
     } catch {}
   }, []);
 
-  const openFormBuilder = (target: "staff" | "ban" | "partner" | "builder" | "developer" = "staff") => {
-    const cfg = target === "ban" ? banFormConfig
-      : target === "partner" ? partnerFormConfig
-      : target === "builder" ? builderFormConfig
-      : target === "developer" ? developerFormConfig
-      : formConfig;
-    if (cfg) setFormDraft(JSON.parse(JSON.stringify(cfg)));
+  const openFormBuilder = async (target: "staff" | "ban" | "partner" | "builder" | "developer" = "staff") => {
     setBuilderTarget(target);
+    setFormDraft(null);
+    setFormSaveError("");
     setFormBuilderOpen(true);
+    setFormBuilderLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/${formEndpoint(target)}/form`);
+      if (r.ok) {
+        const cfg: FormConfig = await r.json();
+        setFormDraft(JSON.parse(JSON.stringify(cfg)));
+        if (target === "ban") setBanFormConfig(cfg);
+        else if (target === "partner") setPartnerFormConfig(cfg);
+        else if (target === "builder") setBuilderFormConfig(cfg);
+        else if (target === "developer") setDeveloperFormConfig(cfg);
+        else setFormConfig(cfg);
+      } else {
+        setFormSaveError("Failed to load form configuration.");
+      }
+    } catch {
+      setFormSaveError("Network error loading form configuration.");
+    } finally {
+      setFormBuilderLoading(false);
+    }
   };
 
   const updateDraftField = (id: string, patch: Partial<FormField>) =>
@@ -2240,6 +2257,7 @@ export default function AdminPage() {
   const saveFormConfig = async () => {
     if (!token || !formDraft) return;
     setFormSaving(true);
+    setFormSaveError("");
     try {
       const r = await fetch(`${BASE}/api/${formEndpoint(builderTarget)}/form`, {
         method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -2252,7 +2270,12 @@ export default function AdminPage() {
         else if (builderTarget === "developer") setDeveloperFormConfig(formDraft);
         else setFormConfig(formDraft);
         setFormBuilderOpen(false);
+      } else {
+        const d = await r.json().catch(() => ({}));
+        setFormSaveError(d.error || `Save failed (${r.status})`);
       }
+    } catch {
+      setFormSaveError("Network error — could not save.");
     } finally { setFormSaving(false); }
   };
 
@@ -5783,7 +5806,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
 
       {/* Form Builder Modal */}
       <AnimatePresence>
-        {formBuilderOpen && formDraft && (
+        {formBuilderOpen && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
             onClick={e => e.target === e.currentTarget && setFormBuilderOpen(false)}>
@@ -5799,84 +5822,102 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   Editing the <span className="text-white font-semibold">{builderTarget === "ban" ? "Ban Appeal" : builderTarget === "partner" ? "Partner Application" : builderTarget === "builder" ? "Builder Application" : builderTarget === "developer" ? "Developer Application" : "Staff Application"}</span> form. Edit question labels, toggle required/optional, show/hide fields, or add custom questions.
                 </p>
 
-                <div className="space-y-2 mb-4 max-h-[55vh] overflow-y-auto pr-1">
-                  {formDraft.fields.map((field) => (
-                    <div key={field.id} className={`bg-background/60 border rounded-xl p-4 space-y-3 ${field.active ? "border-border/40" : "border-border/20 opacity-50"}`}>
-                      <div className="flex items-center gap-2">
-                        <span className={`shrink-0 text-[10px] font-heading font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
-                          field.type === "textarea" ? "text-blue-400 bg-blue-500/10 border-blue-500/30"
-                          : field.type === "select" ? "text-purple-400 bg-purple-500/10 border-purple-500/30"
-                          : "text-green-400 bg-green-500/10 border-green-500/30"
-                        }`}>{field.type}</span>
-                        {field.core && <span className="shrink-0 text-[10px] font-heading font-bold text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded uppercase tracking-wider">Core</span>}
-                        <div className="flex-1" />
-                        <button
-                          onClick={() => updateDraftField(field.id, { required: !field.required })}
-                          className={`flex items-center gap-1 text-xs font-heading font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg border transition-all ${field.required ? "text-red-400 bg-red-500/10 border-red-500/30 hover:bg-red-500/20" : "text-muted-foreground border-border/30 hover:text-white hover:border-white/20"}`}
-                          title="Toggle required"
-                        >
-                          <Star className="w-3 h-3" />{field.required ? "Required" : "Optional"}
-                        </button>
-                        <button
-                          onClick={() => updateDraftField(field.id, { active: !field.active })}
-                          className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors" title={field.active ? "Hide field" : "Show field"}
-                        >
-                          {field.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                        </button>
-                        {!field.core && (
-                          <button onClick={() => removeDraftField(field.id)}
-                            className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
-                        )}
-                      </div>
+                {formBuilderLoading ? (
+                  <div className="flex items-center justify-center py-16">
+                    <Loader2 className="w-7 h-7 animate-spin text-primary" />
+                  </div>
+                ) : formSaveError && !formDraft ? (
+                  <div className="flex items-center gap-2 text-red-400 text-sm font-sans bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3 mb-4">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />{formSaveError}
+                  </div>
+                ) : formDraft ? (
+                  <>
+                    <div className="space-y-2 mb-4 max-h-[55vh] overflow-y-auto pr-1">
+                      {formDraft.fields.map((field) => (
+                        <div key={field.id} className={`bg-background/60 border rounded-xl p-4 space-y-3 ${field.active ? "border-border/40" : "border-border/20 opacity-50"}`}>
+                          <div className="flex items-center gap-2">
+                            <span className={`shrink-0 text-[10px] font-heading font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
+                              field.type === "textarea" ? "text-blue-400 bg-blue-500/10 border-blue-500/30"
+                              : field.type === "select" ? "text-purple-400 bg-purple-500/10 border-purple-500/30"
+                              : "text-green-400 bg-green-500/10 border-green-500/30"
+                            }`}>{field.type}</span>
+                            {field.core && <span className="shrink-0 text-[10px] font-heading font-bold text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded uppercase tracking-wider">Core</span>}
+                            <div className="flex-1" />
+                            <button
+                              onClick={() => updateDraftField(field.id, { required: !field.required })}
+                              className={`flex items-center gap-1 text-xs font-heading font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg border transition-all ${field.required ? "text-red-400 bg-red-500/10 border-red-500/30 hover:bg-red-500/20" : "text-muted-foreground border-border/30 hover:text-white hover:border-white/20"}`}
+                              title="Toggle required"
+                            >
+                              <Star className="w-3 h-3" />{field.required ? "Required" : "Optional"}
+                            </button>
+                            <button
+                              onClick={() => updateDraftField(field.id, { active: !field.active })}
+                              className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors" title={field.active ? "Hide field" : "Show field"}
+                            >
+                              {field.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                            </button>
+                            {!field.core && (
+                              <button onClick={() => removeDraftField(field.id)}
+                                className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
+                            )}
+                          </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div>
-                          <label className="block text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Question Label</label>
-                          <input value={field.label} onChange={e => updateDraftField(field.id, { label: e.target.value })}
-                            className="w-full bg-card border border-border/50 rounded-lg px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Field Type</label>
-                          <select value={field.type} disabled={field.core} onChange={e => updateDraftField(field.id, { type: e.target.value, options: e.target.value === "select" ? (field.options?.length ? field.options : ["Option 1", "Option 2"]) : undefined })}
-                            className="w-full bg-card border border-border/50 rounded-lg px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60 disabled:opacity-50 cursor-pointer">
-                            <option value="text">Text (Single Line)</option>
-                            <option value="textarea">Textarea (Multi-line)</option>
-                            <option value="select">Select (Dropdown)</option>
-                          </select>
-                        </div>
-                        {field.type !== "select" && (
-                          <div>
-                            <label className="block text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Placeholder</label>
-                            <input value={field.placeholder} onChange={e => updateDraftField(field.id, { placeholder: e.target.value })}
-                              className="w-full bg-card border border-border/50 rounded-lg px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                              <label className="block text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Question Label</label>
+                              <input value={field.label} onChange={e => updateDraftField(field.id, { label: e.target.value })}
+                                className="w-full bg-card border border-border/50 rounded-lg px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Field Type</label>
+                              <select value={field.type} disabled={field.core} onChange={e => updateDraftField(field.id, { type: e.target.value as FormField["type"], options: e.target.value === "select" ? (field.options?.length ? field.options : ["Option 1", "Option 2"]) : undefined })}
+                                className="w-full bg-card border border-border/50 rounded-lg px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60 disabled:opacity-50 cursor-pointer">
+                                <option value="text">Text (Single Line)</option>
+                                <option value="textarea">Textarea (Multi-line)</option>
+                                <option value="select">Select (Dropdown)</option>
+                              </select>
+                            </div>
+                            {field.type !== "select" && (
+                              <div>
+                                <label className="block text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Placeholder</label>
+                                <input value={field.placeholder} onChange={e => updateDraftField(field.id, { placeholder: e.target.value })}
+                                  className="w-full bg-card border border-border/50 rounded-lg px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                              </div>
+                            )}
+                            {field.type === "select" && (
+                              <div>
+                                <label className="block text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Options (comma separated)</label>
+                                <input value={(field.options ?? []).join(", ")} onChange={e => updateDraftField(field.id, { options: e.target.value.split(",").map(o => o.trim()).filter(Boolean) })}
+                                  className="w-full bg-card border border-border/50 rounded-lg px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                              </div>
+                            )}
                           </div>
-                        )}
-                        {field.type === "select" && (
-                          <div>
-                            <label className="block text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Options (comma separated)</label>
-                            <input value={(field.options ?? []).join(", ")} onChange={e => updateDraftField(field.id, { options: e.target.value.split(",").map(o => o.trim()).filter(Boolean) })}
-                              className="w-full bg-card border border-border/50 rounded-lg px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
-                          </div>
-                        )}
-                      </div>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
 
-                <button onClick={addCustomField}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-dashed border-border/50 text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider text-xs transition-all mb-5">
-                  <Plus className="w-4 h-4" /> Add Custom Question
-                </button>
+                    <button onClick={addCustomField}
+                      className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-dashed border-border/50 text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider text-xs transition-all mb-5">
+                      <Plus className="w-4 h-4" /> Add Custom Question
+                    </button>
 
-                <div className="flex gap-3">
-                  <button onClick={() => setFormBuilderOpen(false)}
-                    className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-colors">Cancel</button>
-                  <button onClick={saveFormConfig} disabled={formSaving}
-                    className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
-                    {formSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                    Save Form
-                  </button>
-                </div>
+                    {formSaveError && (
+                      <div className="flex items-center gap-2 text-red-400 text-sm font-sans bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3 mb-4">
+                        <AlertTriangle className="w-4 h-4 shrink-0" />{formSaveError}
+                      </div>
+                    )}
+
+                    <div className="flex gap-3">
+                      <button onClick={() => setFormBuilderOpen(false)}
+                        className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-colors">Cancel</button>
+                      <button onClick={saveFormConfig} disabled={formSaving}
+                        className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
+                        {formSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                        Save Form
+                      </button>
+                    </div>
+                  </>
+                ) : null}
               </div>
             </motion.div>
           </motion.div>

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { pool } from "../../lib/db/src/index.js";
-import { requireAuth } from "../middlewares/auth.js";
+import { requireAuth, requireOwner } from "../middlewares/auth.js";
 
 const router = Router();
 
@@ -70,6 +70,44 @@ router.get("/applications/status", async (_req, res) => {
     res.json({ open: rows[0]?.partner_apps_open ?? false });
   } catch { res.json({ open: false }); }
 });
+
+const DEFAULT_PARTNER_FORM_CONFIG = {
+  fields: [
+    { id: "name", label: "Name / Channel Name", type: "text", placeholder: "e.g. My Channel", required: true, active: true, core: true },
+    { id: "discord", label: "Discord Username", type: "text", placeholder: "e.g. user#0001", required: true, active: true, core: true },
+    { id: "channelUrl", label: "Channel / Profile URL", type: "text", placeholder: "e.g. https://youtube.com/@mychannel", required: true, active: true, core: true },
+    { id: "platform", label: "Platform", type: "select", placeholder: "", required: true, active: true, core: false, options: ["YouTube", "Twitch", "TikTok", "Other"] },
+    { id: "subscriberCount", label: "Subscriber / Follower Count", type: "text", placeholder: "e.g. 5000", required: false, active: true, core: false },
+    { id: "contentType", label: "Type of Content", type: "text", placeholder: "e.g. Minecraft survival, PvP montages", required: false, active: true, core: false },
+    { id: "whyPartner", label: "Why do you want to partner?", type: "textarea", placeholder: "Tell us why you'd like to partner with us...", required: true, active: true, core: false },
+    { id: "additionalInfo", label: "Additional Information", type: "textarea", placeholder: "Anything else you'd like us to know...", required: false, active: true, core: false },
+  ],
+};
+
+router.get("/applications/form", async (_req, res) => {
+  const client = await pool.connect();
+  try {
+    const { rows } = await client.query("SELECT partner_form_config FROM site_settings LIMIT 1");
+    const raw = rows[0]?.partner_form_config;
+    if (raw) {
+      try { return res.json(JSON.parse(raw)); } catch {}
+    }
+    res.json(DEFAULT_PARTNER_FORM_CONFIG);
+  } catch { res.json(DEFAULT_PARTNER_FORM_CONFIG); }
+  finally { client.release(); }
+});
+
+router.put("/applications/form", requireAuth, requireOwner, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query("UPDATE site_settings SET partner_form_config = $1", [JSON.stringify(req.body)]);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to save form config." });
+  } finally { client.release(); }
+});
+
 
 
 router.post("/applications", async (req, res) => {

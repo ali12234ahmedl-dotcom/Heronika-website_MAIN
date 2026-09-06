@@ -41,13 +41,19 @@ router.get("/check", async (req, res) => {
   const client = await pool.connect();
   try {
     const { rows } = await client.query(
-      `SELECT id, status, submitted_at FROM builder_applications
+      `SELECT id, status, submitted_at, admin_notes FROM builder_applications
        WHERE LOWER(minecraft_username) = LOWER($1)
        ORDER BY submitted_at DESC LIMIT 1`,
       [username]
     );
     if (!rows[0]) return res.json({ found: false });
-    res.json({ found: true, status: rows[0].status, submittedAt: rows[0].submitted_at });
+    res.json({
+      found: true,
+      status: rows[0].status,
+      submittedAt: rows[0].submitted_at,
+      adminNotes: rows[0].admin_notes || "",
+      reviewNote: rows[0].admin_notes || "",
+    });
   } catch { res.status(500).json({ error: "Server error" }); }
   finally { client.release(); }
 });
@@ -116,12 +122,12 @@ router.post("/", async (req, res) => {
     }
 
     const { rows: existing } = await client.query(
-      "SELECT status FROM builder_applications WHERE LOWER(minecraft_username) = LOWER($1) LIMIT 1",
+      "SELECT status FROM builder_applications WHERE LOWER(minecraft_username) = LOWER($1) ORDER BY submitted_at DESC LIMIT 1",
       [minecraftUsername]
     );
-    if (existing[0]) {
+    if (existing[0] && existing[0].status !== "rejected") {
       return res.status(409).json({
-        error: "An application for this Minecraft username already exists.",
+        error: "An active application for this Minecraft username already exists.",
         existingStatus: existing[0].status,
       });
     }

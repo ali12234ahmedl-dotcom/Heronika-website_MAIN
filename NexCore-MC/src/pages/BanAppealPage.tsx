@@ -10,7 +10,7 @@ import { useEffect, useState } from "react";
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const LS_KEY = "nexcore_ban_appeal_ign";
 
-interface StatusResult { found: boolean; status: string; submittedAt?: string; reviewNote?: string; }
+interface StatusResult { found: boolean; status: string; submittedAt?: string; reviewNote?: string; adminNotes?: string; }
 interface FormField {
   id: string; label: string; type: "text" | "textarea" | "select";
   placeholder: string; required: boolean; active: boolean; core?: boolean; options?: string[];
@@ -120,7 +120,7 @@ function LookupBox() {
       {result && (
         <div className="mt-4">
           {result.found
-            ? <StatusBadge status={result.status} ign={result.ign} submittedAt={result.submittedAt} reviewNote={result.reviewNote} />
+            ? <StatusBadge status={result.status} ign={result.ign} submittedAt={result.submittedAt} reviewNote={result.reviewNote || result.adminNotes} />
             : <div className="bg-background border border-border/40 rounded-xl p-4 text-center">
                 <p className="text-muted-foreground text-sm font-sans">No appeal found for <span className="text-white font-semibold">{result.ign}</span>.</p>
               </div>
@@ -267,7 +267,22 @@ export default function BanAppealPage() {
             {}
             {pageReady && myIgn && myStatus && (
               <motion.div key="my-status" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
-                <StatusBadge status={myStatus.status} ign={myIgn} submittedAt={myStatus.submittedAt} />
+                <StatusBadge status={myStatus.status} ign={myIgn} submittedAt={myStatus.submittedAt} reviewNote={myStatus.reviewNote || myStatus.adminNotes} />
+                {myStatus.status === "rejected" && (
+                  <div className="mt-6 text-center">
+                    <button
+                      onClick={() => {
+                        setMyStatus(null);
+                        setMyIgn(null);
+                        localStorage.removeItem(LS_KEY);
+                      }}
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all shadow-[0_0_20px_hsl(var(--primary)_/_0.3)]"
+                    >
+                      <Send className="w-4 h-4" />
+                      Submit New Appeal
+                    </button>
+                  </div>
+                )}
                 <div className="mt-4 text-center">
                   <button onClick={() => setShowLookup(v => !v)}
                     className="inline-flex items-center gap-1.5 text-xs font-heading uppercase tracking-wider text-muted-foreground/60 hover:text-muted-foreground transition-colors">

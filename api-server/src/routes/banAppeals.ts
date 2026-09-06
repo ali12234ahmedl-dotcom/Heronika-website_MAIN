@@ -4,6 +4,40 @@ import { requireAuth, requireOwner } from "../middlewares/auth.js";
 
 const router = Router();
 
+const DEFAULT_BAN_FORM_CONFIG = {
+  fields: [
+    { id: "minecraftUsername", label: "Minecraft Username", type: "text", placeholder: "e.g. Steve", required: true, active: true, core: true },
+    { id: "discordUsername", label: "Discord Username", type: "text", placeholder: "e.g. steve#0001", required: true, active: true, core: true },
+    { id: "banReason", label: "What were you banned for?", type: "textarea", placeholder: "Describe the reason you were banned...", required: true, active: true, core: true },
+    { id: "appealReason", label: "Why should you be unbanned?", type: "textarea", placeholder: "Explain why you think your ban should be lifted...", required: true, active: true, core: true },
+    { id: "additionalInfo", label: "Additional Information", type: "textarea", placeholder: "Anything else you would like to add...", required: false, active: true, core: false },
+  ],
+};
+
+router.get("/form", async (_req, res) => {
+  const client = await pool.connect();
+  try {
+    const { rows } = await client.query("SELECT ban_form_config FROM site_settings LIMIT 1");
+    const raw = rows[0]?.ban_form_config;
+    if (raw) {
+      try { return res.json(JSON.parse(raw)); } catch {}
+    }
+    res.json(DEFAULT_BAN_FORM_CONFIG);
+  } catch { res.json(DEFAULT_BAN_FORM_CONFIG); }
+  finally { client.release(); }
+});
+
+router.put("/form", requireAuth, requireOwner, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query("UPDATE site_settings SET ban_form_config = $1", [JSON.stringify(req.body)]);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to save form config." });
+  } finally { client.release(); }
+});
+
 router.get("/status", async (_req, res) => {
   const client = await pool.connect();
   try {
@@ -19,13 +53,19 @@ router.get("/check", async (req, res) => {
   const client = await pool.connect();
   try {
     const { rows } = await client.query(
-      `SELECT id, status, submitted_at FROM ban_appeals
+      `SELECT id, status, submitted_at, admin_notes FROM ban_appeals
        WHERE LOWER(minecraft_username) = LOWER($1)
        ORDER BY submitted_at DESC LIMIT 1`,
       [username]
     );
     if (!rows[0]) return res.json({ found: false });
-    res.json({ found: true, status: rows[0].status, submittedAt: rows[0].submitted_at });
+    res.json({
+      found: true,
+      status: rows[0].status,
+      submittedAt: rows[0].submitted_at,
+      adminNotes: rows[0].admin_notes || "",
+      reviewNote: rows[0].admin_notes || "",
+    });
   } catch { res.status(500).json({ error: "Server error" }); }
   finally { client.release(); }
 });
@@ -43,12 +83,12 @@ router.post("/", async (req, res) => {
     if (!appealReason?.trim()) return res.status(400).json({ error: "Please explain why you should be unbanned." });
 
     const { rows: existing } = await client.query(
-      "SELECT status FROM ban_appeals WHERE LOWER(minecraft_username) = LOWER($1) LIMIT 1",
+      "SELECT status FROM ban_appeals WHERE LOWER(minecraft_username) = LOWER($1) ORDER BY submitted_at DESC LIMIT 1",
       [minecraftUsername.trim()]
     );
-    if (existing[0]) {
+    if (existing[0] && existing[0].status !== "rejected") {
       return res.status(409).json({
-        error: "An appeal for this Minecraft username already exists.",
+        error: "An active appeal for this Minecraft username already exists.",
         existingStatus: existing[0].status,
       });
     }
