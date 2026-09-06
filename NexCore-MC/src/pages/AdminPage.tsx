@@ -5870,7 +5870,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             </div>
                             <div>
                               <label className="block text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Field Type</label>
-                              <select value={field.type} disabled={field.core} onChange={e => updateDraftField(field.id, { type: e.target.value as FormField["type"], options: e.target.value === "select" ? (field.options?.length ? field.options : ["Option 1", "Option 2"]) : undefined })}
+                              <select value={field.type} disabled={field.core} onChange={e => updateDraftField(field.id, { type: e.target.value as FormField["type"], options: e.target.value === "select" ? (field.options?.length && field.options.length > 1 ? field.options : (field.id === "timezone" ? ["EST/EDT (North America)", "CST/CDT (North America)", "PST/PDT (North America)", "GMT/BST (Europe)", "CET/CEST (Europe)", "AEST/AEDT (Australia)", "Asia/Oceania", "Other"] : ["Option 1", "Option 2"])) : undefined })}
                                 className="w-full bg-card border border-border/50 rounded-lg px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60 disabled:opacity-50 cursor-pointer">
                                 <option value="text">Text (Single Line)</option>
                                 <option value="textarea">Textarea (Multi-line)</option>

@@ -58,6 +58,28 @@ router.get("/check", async (req, res) => {
   finally { client.release(); }
 });
 
+const DEFAULT_TIMEZONE_OPTIONS = [
+  "EST/EDT (North America)",
+  "CST/CDT (North America)",
+  "PST/PDT (North America)",
+  "GMT/BST (Europe)",
+  "CET/CEST (Europe)",
+  "AEST/AEDT (Australia)",
+  "Asia/Oceania",
+  "Other",
+];
+
+function sanitizeFormConfig(config: any) {
+  if (!config || !Array.isArray(config.fields)) return config;
+  const tzField = config.fields.find((f: any) => f.id === "timezone");
+  if (tzField) {
+    if (!Array.isArray(tzField.options) || tzField.options.length <= 1 || tzField.options.includes("1") || tzField.options.includes("Option 1")) {
+      tzField.options = DEFAULT_TIMEZONE_OPTIONS;
+    }
+  }
+  return config;
+}
+
 router.get("/form", async (_req, res) => {
   const client = await pool.connect();
   try {
@@ -66,24 +88,19 @@ router.get("/form", async (_req, res) => {
     if (raw) {
       try {
         const parsed = JSON.parse(raw);
-        // Ensure timezone field has options if missing
-        const tzField = parsed.fields?.find((f: any) => f.id === "timezone");
-        if (tzField && (!tzField.options || tzField.options.length === 0)) {
-          const defaultTzField = DEFAULT_FORM_CONFIG.fields.find(f => f.id === "timezone");
-          if (defaultTzField) tzField.options = defaultTzField.options;
-        }
-        return res.json(parsed);
+        return res.json(sanitizeFormConfig(parsed));
       } catch {}
     }
-    res.json(DEFAULT_FORM_CONFIG);
-  } catch { res.json(DEFAULT_FORM_CONFIG); }
+    res.json(sanitizeFormConfig(DEFAULT_FORM_CONFIG));
+  } catch { res.json(sanitizeFormConfig(DEFAULT_FORM_CONFIG)); }
   finally { client.release(); }
 });
 
 router.put("/form", requireAuth, requireOwner, async (req, res) => {
   const client = await pool.connect();
   try {
-    await client.query("UPDATE site_settings SET builder_form_config = $1", [JSON.stringify(req.body)]);
+    const sanitized = sanitizeFormConfig(req.body);
+    await client.query("UPDATE site_settings SET builder_form_config = $1", [JSON.stringify(sanitized)]);
     res.json({ ok: true });
   } catch (err) {
     console.error(err);
