@@ -180,9 +180,7 @@ export default function BanAppealPage() {
       const ign = answers.minecraftUsername?.trim() || "";
 
       if (r.status === 409) {
-        localStorage.setItem(LS_KEY, ign);
-        setMyIgn(ign);
-        setMyStatus({ found: true, status: d.existingStatus ?? "pending" });
+        setError(d.error || "An active appeal for this Minecraft username already exists.");
         return;
       }
       if (!r.ok) { setError(d.error || "Failed to submit."); return; }

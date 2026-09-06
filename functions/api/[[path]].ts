@@ -2504,7 +2504,7 @@ function registerTeamApplicationRoutes(
       .from(table)
       .where(sql`LOWER(${table.minecraftUsername}) = LOWER(${minecraftUsername})`)
       .limit(1);
-    if (existing) {
+    if (existing && existing.status !== "rejected") {
       return json({ error: `An application for this Minecraft username already exists.`, existingStatus: existing.status }, 409);
     }
 
@@ -2664,7 +2664,7 @@ route("POST", ["staff-applications"], async (ctx) => {
     .from(schema.staffApplicationsTable)
     .where(sql`LOWER(${schema.staffApplicationsTable.minecraftUsername}) = LOWER(${minecraftUsername})`)
     .limit(1);
-  if (existing) {
+  if (existing && existing.status !== "rejected") {
     return json({ error: "An application for this Minecraft username already exists.", existingStatus: existing.status }, 409);
   }
 
@@ -2762,7 +2762,7 @@ const [existing] = await ctx.db
     .from(schema.banAppealsTable)
     .where(sql`LOWER(${schema.banAppealsTable.minecraftUsername}) = LOWER(${minecraftUsername})`)
     .limit(1);
-  if (existing) {
+  if (existing && existing.status !== "rejected") {
     return json({ error: "An appeal for this Minecraft username already exists.", existingStatus: existing.status }, 409);
   }
   await ctx.db.insert(schema.banAppealsTable).values({

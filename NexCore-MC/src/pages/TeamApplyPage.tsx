@@ -231,10 +231,7 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
       const ign = answers.minecraftUsername?.trim() || "";
 
       if (r.status === 409) {
-        
-        localStorage.setItem(meta.lsKey, ign);
-        setMyIgn(ign);
-        setMyStatus({ found: true, status: d.existingStatus ?? "pending" });
+        setError(d.error || "An active application for this Minecraft username already exists.");
         return;
       }
       if (!r.ok) { setError(d.error || "Failed to submit."); return; }
