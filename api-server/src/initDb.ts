@@ -101,6 +101,11 @@ export async function initDb() {
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS role_colors TEXT`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS partner_apps_open BOOLEAN DEFAULT false`);
     await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS partner_form_config TEXT`);
+    await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS smtp_host VARCHAR(200) DEFAULT ''`);
+    await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS smtp_port VARCHAR(10) DEFAULT '587'`);
+    await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS smtp_user VARCHAR(200) DEFAULT ''`);
+    await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS smtp_pass VARCHAR(300) DEFAULT ''`);
+    await client.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS smtp_from VARCHAR(200) DEFAULT ''`);
     await client.query(`
       CREATE TABLE IF NOT EXISTS partners (
         id SERIAL PRIMARY KEY,
