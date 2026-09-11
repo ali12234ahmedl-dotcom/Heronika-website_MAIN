@@ -285,6 +285,54 @@ const DDL: string[] = [
     active INTEGER NOT NULL DEFAULT 1,
     created_at INTEGER
   )`,
+  `CREATE TABLE IF NOT EXISTS mute_appeals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    minecraft_username TEXT NOT NULL,
+    discord_username TEXT NOT NULL,
+    mute_reason TEXT NOT NULL DEFAULT '',
+    appeal_reason TEXT NOT NULL DEFAULT '',
+    additional_info TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    admin_notes TEXT NOT NULL DEFAULT '',
+    custom_answers TEXT NOT NULL DEFAULT '{}',
+    submitted_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    minecraft_username TEXT NOT NULL,
+    discord_username TEXT NOT NULL,
+    reported_player TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT '',
+    evidence TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    admin_notes TEXT NOT NULL DEFAULT '',
+    custom_answers TEXT NOT NULL DEFAULT '{}',
+    submitted_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS suggestions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    minecraft_username TEXT NOT NULL,
+    discord_username TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    suggestion TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT 'General',
+    status TEXT NOT NULL DEFAULT 'pending',
+    admin_notes TEXT NOT NULL DEFAULT '',
+    custom_answers TEXT NOT NULL DEFAULT '{}',
+    submitted_at INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS feedback (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    minecraft_username TEXT NOT NULL,
+    discord_username TEXT NOT NULL,
+    rating TEXT NOT NULL DEFAULT '5',
+    feedback_text TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT 'General',
+    status TEXT NOT NULL DEFAULT 'pending',
+    admin_notes TEXT NOT NULL DEFAULT '',
+    custom_answers TEXT NOT NULL DEFAULT '{}',
+    submitted_at INTEGER
+  )`,
   `CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     action TEXT NOT NULL,

@@ -1,7 +1,7 @@
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { motion } from "framer-motion";
-import { BookOpen, Shield, Loader2, AlertTriangle } from "lucide-react";
+import { BookOpen, Shield, Loader2, AlertTriangle, Info, FileText, UserCheck, CheckCircle2, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -68,9 +68,41 @@ export function FormattedRuleText({ text }: { text: string }) {
   );
 }
 
+const DEFAULT_STAFF_INFOS = [
+  {
+    title: "Staff Hierarchy & Responsibilities",
+    items: [
+      "**Apex / Executive Management**: Oversees all operations, development, staffing decisions, and community leadership.",
+      "**Administrator**: Manages daily moderation staff, handles ban appeals, evaluates staff applications, and resolves complex player reports.",
+      "**Supervisor & Manager**: Supervises support tickets, tier testing procedures, in-game events, and staff performance.",
+      "**Tier Test Coordinator / Manager**: Conducts tier evaluations, updates official tier test leaderboards, and enforces tier rules.",
+      "**Apprentice / Support Staff**: Assists players on Discord and in-game, handles basic reports, and monitors public chat.",
+    ]
+  },
+  {
+    title: "Staff Code of Conduct & Expectations",
+    items: [
+      "Maintain extreme professionalism and neutrality in all player interactions and dispute resolutions.",
+      "Never abuse staff permissions, commands, or private information for personal gain or favoritism.",
+      "Keep all internal staff channels, private evidence, and staff discussions completely confidential.",
+      "Log all punishments (mutes, bans, kicks) with valid evidence and documentation.",
+    ]
+  },
+  {
+    title: "How to Apply for Staff & Requirements",
+    items: [
+      "Must be at least 15 years old with an active Discord account and clean player punishment history.",
+      "Must have a minimum of 20 hours played on Heronika Network across gamemodes.",
+      "Submit your official application under the **Apply** section on the website.",
+      "Applications are reviewed within 48–72 hours by Administration. Do not ping staff regarding application status.",
+    ]
+  }
+];
+
 export default function RulesPage() {
   const [rules, setRules] = useState<Rule[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<"rules" | "staff-info" | "general">("rules");
 
   useEffect(() => {
     fetch(`${BASE}/api/rules`)
@@ -79,7 +111,8 @@ export default function RulesPage() {
       .catch(() => setLoading(false));
   }, []);
 
-  const categories = Array.from(new Set(rules.map(r => r.category)));
+  const serverRuleCategories = Array.from(new Set(rules.filter(r => !r.category.toLowerCase().includes("staff")).map(r => r.category)));
+  const staffRuleCategories = Array.from(new Set(rules.filter(r => r.category.toLowerCase().includes("staff")).map(r => r.category)));
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -94,15 +127,15 @@ export default function RulesPage() {
             className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-accent/30 bg-accent/10 mb-6"
           >
             <BookOpen className="w-4 h-4 text-accent" />
-            <span className="text-accent font-heading font-semibold uppercase tracking-wider text-sm">Server Rules</span>
+            <span className="text-accent font-heading font-semibold uppercase tracking-wider text-sm">Official Guidelines</span>
           </motion.div>
           <motion.h1
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
-            className="text-5xl md:text-6xl font-display font-black text-white uppercase mb-4"
+            className="text-4xl md:text-6xl font-display font-black text-white uppercase mb-4 tracking-tight"
           >
-            Play <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-accent">Fair</span>
+            Rules & <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-accent">Informations</span>
           </motion.h1>
           <motion.p
             initial={{ opacity: 0, y: 20 }}
@@ -110,37 +143,123 @@ export default function RulesPage() {
             transition={{ delay: 0.2 }}
             className="text-muted-foreground font-heading text-lg max-w-2xl mx-auto"
           >
-            Read and follow these rules to keep the community fun and fair for everyone.
+            Read and follow these rules and guidelines to keep the community fun, safe, and structured.
           </motion.p>
+
+          {/* Navigation Sub-Tabs */}
+          <div className="flex items-center justify-center gap-3 mt-8 flex-wrap">
+            <button
+              onClick={() => setActiveTab("rules")}
+              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-heading font-bold text-sm uppercase tracking-wider transition-all ${
+                activeTab === "rules"
+                  ? "bg-primary text-white shadow-lg shadow-primary/25 border border-primary"
+                  : "bg-card border border-border/40 text-muted-foreground hover:text-white hover:bg-white/5"
+              }`}
+            >
+              <Shield className="w-4 h-4" />
+              Server Rules
+            </button>
+            <button
+              onClick={() => setActiveTab("staff-info")}
+              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-heading font-bold text-sm uppercase tracking-wider transition-all ${
+                activeTab === "staff-info"
+                  ? "bg-primary text-white shadow-lg shadow-primary/25 border border-primary"
+                  : "bg-card border border-border/40 text-muted-foreground hover:text-white hover:bg-white/5"
+              }`}
+            >
+              <UserCheck className="w-4 h-4" />
+              Staff Informations
+            </button>
+            <button
+              onClick={() => setActiveTab("general")}
+              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-heading font-bold text-sm uppercase tracking-wider transition-all ${
+                activeTab === "general"
+                  ? "bg-primary text-white shadow-lg shadow-primary/25 border border-primary"
+                  : "bg-card border border-border/40 text-muted-foreground hover:text-white hover:bg-white/5"
+              }`}
+            >
+              <Info className="w-4 h-4" />
+              General Info
+            </button>
+          </div>
         </div>
       </section>
 
-      <section className="py-12">
+      <section className="py-10">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-          {loading ? (
-            <div className="flex justify-center py-20">
-              <Loader2 className="w-8 h-8 animate-spin text-primary" />
-            </div>
-          ) : rules.length === 0 ? (
-            <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
-              <Shield className="w-10 h-10 text-muted-foreground mx-auto mb-4" />
-              <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider">No rules added yet</p>
-            </div>
-          ) : (
+          {/* TAB 1: SERVER RULES */}
+          {activeTab === "rules" && (
             <div className="space-y-8">
               <motion.div
-                initial={{ opacity: 0, y: 20 }}
+                initial={{ opacity: 0, y: 15 }}
                 animate={{ opacity: 1, y: 0 }}
                 className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 flex items-start gap-3"
               >
                 <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-amber-400 font-heading font-bold uppercase tracking-wider text-sm mb-1">Important</p>
-                  <p className="text-muted-foreground font-sans text-sm">Breaking these rules may result in a warning, mute, kick, or permanent ban depending on severity. Ignorance is not an excuse.</p>
+                  <p className="text-amber-400 font-heading font-bold uppercase tracking-wider text-sm mb-1">Notice</p>
+                  <p className="text-muted-foreground font-sans text-sm">Breaking server rules may result in a warning, mute, kick, or permanent ban. Ignorance of rules is not an excuse.</p>
                 </div>
               </motion.div>
 
-              {categories.map((cat, catIdx) => {
+              {loading ? (
+                <div className="flex justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
+              ) : serverRuleCategories.length === 0 ? (
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
+                  <Shield className="w-10 h-10 text-muted-foreground mx-auto mb-4" />
+                  <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider">No server rules published yet</p>
+                </div>
+              ) : (
+                serverRuleCategories.map((cat, catIdx) => {
+                  const catRules = rules.filter(r => r.category === cat);
+                  return (
+                    <motion.div
+                      key={cat}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: catIdx * 0.08 }}
+                      className="bg-card border border-border/40 rounded-2xl overflow-hidden shadow-lg shadow-black/20"
+                    >
+                      <div className="flex items-center gap-3 px-6 py-4 border-b border-border/30 bg-white/2">
+                        <Shield className="w-4 h-4 text-primary shrink-0" />
+                        <h2 className="font-display font-black text-white uppercase tracking-wider">{cat}</h2>
+                        <span className="ml-auto text-xs font-heading text-muted-foreground">{catRules.length} rule{catRules.length !== 1 ? "s" : ""}</span>
+                      </div>
+                      <div className="divide-y divide-border/20">
+                        {catRules.map((rule, i) => (
+                          <div key={rule.id} className="flex items-start gap-4 px-6 py-4 hover:bg-white/2 transition-colors">
+                            <div className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0 mt-0.5">
+                              <span className="text-primary font-display font-black text-xs">{i + 1}</span>
+                            </div>
+                            <div className="flex-1 pt-0.5">
+                              <FormattedRuleText text={rule.rule} />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </motion.div>
+                  );
+                })
+              )}
+            </div>
+          )}
+
+          {/* TAB 2: STAFF INFORMATIONS */}
+          {activeTab === "staff-info" && (
+            <div className="space-y-8">
+              <motion.div
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="bg-primary/10 border border-primary/30 rounded-2xl p-5 flex items-start gap-3"
+              >
+                <UserCheck className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-primary font-heading font-bold uppercase tracking-wider text-sm mb-1">Staff Informations Hub</p>
+                  <p className="text-muted-foreground font-sans text-sm">Guidelines, role expectations, and code of conduct for staff members and applicants on Heronika Network.</p>
+                </div>
+              </motion.div>
+
+              {staffRuleCategories.map((cat, catIdx) => {
                 const catRules = rules.filter(r => r.category === cat);
                 return (
                   <motion.div
@@ -151,15 +270,15 @@ export default function RulesPage() {
                     className="bg-card border border-border/40 rounded-2xl overflow-hidden shadow-lg shadow-black/20"
                   >
                     <div className="flex items-center gap-3 px-6 py-4 border-b border-border/30 bg-white/2">
-                      <Shield className="w-4 h-4 text-primary shrink-0" />
+                      <UserCheck className="w-4 h-4 text-accent shrink-0" />
                       <h2 className="font-display font-black text-white uppercase tracking-wider">{cat}</h2>
-                      <span className="ml-auto text-xs font-heading text-muted-foreground">{catRules.length} rule{catRules.length !== 1 ? "s" : ""}</span>
+                      <span className="ml-auto text-xs font-heading text-muted-foreground">{catRules.length} item{catRules.length !== 1 ? "s" : ""}</span>
                     </div>
                     <div className="divide-y divide-border/20">
                       {catRules.map((rule, i) => (
                         <div key={rule.id} className="flex items-start gap-4 px-6 py-4 hover:bg-white/2 transition-colors">
-                          <div className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0 mt-0.5">
-                            <span className="text-primary font-display font-black text-xs">{i + 1}</span>
+                          <div className="w-7 h-7 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0 mt-0.5">
+                            <span className="text-accent font-display font-black text-xs">{i + 1}</span>
                           </div>
                           <div className="flex-1 pt-0.5">
                             <FormattedRuleText text={rule.rule} />
@@ -170,6 +289,73 @@ export default function RulesPage() {
                   </motion.div>
                 );
               })}
+
+              {DEFAULT_STAFF_INFOS.map((section, idx) => (
+                <motion.div
+                  key={section.title}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: idx * 0.08 }}
+                  className="bg-card border border-border/40 rounded-2xl overflow-hidden shadow-lg shadow-black/20 p-6 space-y-4"
+                >
+                  <h3 className="font-display font-black text-white text-lg uppercase tracking-wider flex items-center gap-2">
+                    <CheckCircle2 className="w-5 h-5 text-primary" />
+                    {section.title}
+                  </h3>
+                  <div className="space-y-2.5">
+                    {section.items.map((item, i) => (
+                      <div key={i} className="flex items-start gap-3 p-3 rounded-xl bg-background/50 border border-border/30">
+                        <ChevronRight className="w-4 h-4 text-accent shrink-0 mt-0.5" />
+                        <div className="flex-1">
+                          <FormattedRuleText text={item} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          )}
+
+          {/* TAB 3: GENERAL SERVER INFO */}
+          {activeTab === "general" && (
+            <div className="space-y-6">
+              <motion.div
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="bg-card border border-border/40 rounded-2xl p-6 space-y-4"
+              >
+                <div className="flex items-center gap-3 border-b border-border/30 pb-4">
+                  <Info className="w-6 h-6 text-primary" />
+                  <div>
+                    <h2 className="font-display font-black text-white text-xl uppercase">Heronika Network Essentials</h2>
+                    <p className="text-muted-foreground text-xs font-sans">Official server information and key resources</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                  <div className="bg-background/60 border border-border/40 rounded-xl p-4 space-y-1">
+                    <span className="text-xs font-heading uppercase text-muted-foreground font-semibold">Server IP Address</span>
+                    <p className="text-white font-mono font-bold text-base">Play.heronika.com</p>
+                    <p className="text-xs text-muted-foreground font-sans">Supports Java Edition 1.16 - 1.20+</p>
+                  </div>
+                  <div className="bg-background/60 border border-border/40 rounded-xl p-4 space-y-1">
+                    <span className="text-xs font-heading uppercase text-muted-foreground font-semibold">Official Discord</span>
+                    <p className="text-accent font-sans font-bold text-base">discord.gg/heronika</p>
+                    <p className="text-xs text-muted-foreground font-sans">Support tickets, community events & announcements</p>
+                  </div>
+                  <div className="bg-background/60 border border-border/40 rounded-xl p-4 space-y-1">
+                    <span className="text-xs font-heading uppercase text-muted-foreground font-semibold">Official Store</span>
+                    <p className="text-primary font-sans font-bold text-base">store.heronika.com</p>
+                    <p className="text-xs text-muted-foreground font-sans">Ranks, cosmetics, keys & server support items</p>
+                  </div>
+                  <div className="bg-background/60 border border-border/40 rounded-xl p-4 space-y-1">
+                    <span className="text-xs font-heading uppercase text-muted-foreground font-semibold">Support & Appeals</span>
+                    <p className="text-white font-sans font-bold text-base">heronika.com/support</p>
+                    <p className="text-xs text-muted-foreground font-sans">Ban appeals, mute appeals & player reports</p>
+                  </div>
+                </div>
+              </motion.div>
             </div>
           )}
         </div>

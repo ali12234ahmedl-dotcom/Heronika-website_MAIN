@@ -20,3 +20,7 @@ export * from "./emailCodes";
 export * from "./tierTests";
 export * from "./publicChatMessages";
 export * from "./auditLog";
+export * from "./muteAppeals";
+export * from "./reports";
+export * from "./suggestions";
+export * from "./feedback";

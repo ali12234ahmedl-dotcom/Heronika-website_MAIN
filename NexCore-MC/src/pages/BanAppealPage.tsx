@@ -232,7 +232,7 @@ export default function BanAppealPage() {
                       onClick={() => {
                         setMyStatus(null);
                         setMyIgn(null);
-                        localStorage.removeItem(LS_KEY);
+                        localStorage.removeItem("nexcore_ban_appeal_ign");
                       }}
                       className="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all shadow-[0_0_20px_hsl(var(--primary)_/_0.3)]"
                     >

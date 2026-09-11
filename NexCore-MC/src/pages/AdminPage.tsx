@@ -70,6 +70,26 @@ interface TeamApp {
   id: number; minecraftUsername: string; discordUsername: string;
   status: string; adminNotes: string; customAnswers: Record<string, string> | string; submittedAt: string;
 }
+interface MuteAppeal {
+  id: number; minecraftUsername: string; discordUsername: string;
+  muteReason: string; appealReason: string; additionalInfo: string;
+  status: string; adminNotes: string; customAnswers: Record<string, string> | string; submittedAt: string;
+}
+interface PlayerReport {
+  id: number; minecraftUsername: string; discordUsername: string;
+  reportedPlayer: string; reason: string; evidence: string;
+  status: string; adminNotes: string; customAnswers: Record<string, string> | string; submittedAt: string;
+}
+interface Suggestion {
+  id: number; minecraftUsername: string; discordUsername: string;
+  title: string; suggestion: string; category: string;
+  status: string; adminNotes: string; customAnswers: Record<string, string> | string; submittedAt: string;
+}
+interface Feedback {
+  id: number; minecraftUsername: string; discordUsername: string;
+  rating: string; feedbackText: string; category: string;
+  status: string; adminNotes: string; customAnswers: Record<string, string> | string; submittedAt: string;
+}
 interface RuleAdmin {
   id: number; category: string; rule: string; displayOrder: number; active: boolean;
 }
@@ -127,7 +147,7 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode; ownerOnly?: boole
   { id: "staff-apps",   label: "Staff Apps",     icon: <ClipboardList className="w-4 h-4" />, ownerOnly: true },
   { id: "builder-apps", label: "Builder Apps",   icon: <Hammer className="w-4 h-4" />, ownerOnly: true },
   { id: "developer-apps", label: "Developer Apps", icon: <Code2 className="w-4 h-4" />, ownerOnly: true },
-  { id: "rules",        label: "Rules",          icon: <BookOpen className="w-4 h-4" />, ownerOnly: true },
+  { id: "rules",        label: "Rules & Info",   icon: <BookOpen className="w-4 h-4" />, ownerOnly: true },
   { id: "ban-appeals",   label: "Ban Appeals",    icon: <Ban className="w-4 h-4" />, ownerOnly: true },
   { id: "mute-appeals",  label: "Mute Appeals",   icon: <MessageCircleMore className="w-4 h-4" />, ownerOnly: true },
   { id: "reports",       label: "Reports",        icon: <Flag className="w-4 h-4" />, ownerOnly: true },
@@ -135,7 +155,7 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode; ownerOnly?: boole
   { id: "feedback",      label: "Feedback",       icon: <MessageSquareText className="w-4 h-4" />, ownerOnly: true },
   { id: "partners",      label: "Partners",       icon: <Star className="w-4 h-4" />, ownerOnly: true },
   { id: "partner-apps",  label: "Partner Apps",   icon: <Send className="w-4 h-4" />, ownerOnly: true },
-  { id: "tier-tests",    label: "Tier Tests",     icon: <Trophy className="w-4 h-4" />, ownerOnly: true },
+  { id: "tier-tests",    label: "Tier Tests",     icon: <Trophy className="w-4 h-4" /> },
   { id: "settings",      label: "Settings",       icon: <Settings className="w-4 h-4" /> },
   { id: "logs",          label: "Audit Logs",     icon: <ScrollText className="w-4 h-4" />, ownerOnly: true },
 ];
@@ -1043,6 +1063,46 @@ export default function AdminPage() {
   const [appealNotes, setAppealNotes] = useState("");
   const [appealStatus, setAppealStatus] = useState("pending");
   const [appealSaving, setAppealSaving] = useState(false);
+  const [deleteAppealConfirm, setDeleteAppealConfirm] = useState<number | null>(null);
+  const [deleteStaffAppConfirm, setDeleteStaffAppConfirm] = useState<number | null>(null);
+  const [deleteBuilderAppConfirm, setDeleteBuilderAppConfirm] = useState<number | null>(null);
+  const [deleteDeveloperAppConfirm, setDeleteDeveloperAppConfirm] = useState<number | null>(null);
+
+  // ── Mute Appeals state
+  const [muteAppeals, setMuteAppeals] = useState<MuteAppeal[]>([]);
+  const [muteAppealsLoading, setMuteAppealsLoading] = useState(false);
+  const [selectedMuteAppeal, setSelectedMuteAppeal] = useState<MuteAppeal | null>(null);
+  const [muteAppealNotes, setMuteAppealNotes] = useState("");
+  const [muteAppealStatus, setMuteAppealStatus] = useState("pending");
+  const [muteAppealSaving, setMuteAppealSaving] = useState(false);
+  const [deleteMuteAppealConfirm, setDeleteMuteAppealConfirm] = useState<number | null>(null);
+
+  // ── Reports state
+  const [reports, setReports] = useState<PlayerReport[]>([]);
+  const [reportsLoading, setReportsLoading] = useState(false);
+  const [selectedReport, setSelectedReport] = useState<PlayerReport | null>(null);
+  const [reportNotes, setReportNotes] = useState("");
+  const [reportStatus, setReportStatus] = useState("pending");
+  const [reportSaving, setReportSaving] = useState(false);
+  const [deleteReportConfirm, setDeleteReportConfirm] = useState<number | null>(null);
+
+  // ── Suggestions state
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [selectedSuggestion, setSelectedSuggestion] = useState<Suggestion | null>(null);
+  const [suggestionNotes, setSuggestionNotes] = useState("");
+  const [suggestionStatus, setSuggestionStatus] = useState("pending");
+  const [suggestionSaving, setSuggestionSaving] = useState(false);
+  const [deleteSuggestionConfirm, setDeleteSuggestionConfirm] = useState<number | null>(null);
+
+  // ── Feedback state
+  const [feedbackList, setFeedbackList] = useState<Feedback[]>([]);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const [selectedFeedback, setSelectedFeedback] = useState<Feedback | null>(null);
+  const [feedbackNotes, setFeedbackNotes] = useState("");
+  const [feedbackStatus, setFeedbackStatus] = useState("pending");
+  const [feedbackSaving, setFeedbackSaving] = useState(false);
+  const [deleteFeedbackConfirm, setDeleteFeedbackConfirm] = useState<number | null>(null);
 
   
   const [formConfig, setFormConfig] = useState<FormConfig | null>(null);
@@ -1401,6 +1461,10 @@ export default function AdminPage() {
     if (activeTab === "builder-apps" && hasTabAccess("builder-apps")) { fetchBuilderApps(); fetchBuilderAppsStatus(); fetchFormConfig("builder"); }
     if (activeTab === "developer-apps" && hasTabAccess("developer-apps")) { fetchDeveloperApps(); fetchDeveloperAppsStatus(); fetchFormConfig("developer"); }
     if (activeTab === "ban-appeals" && hasTabAccess("ban-appeals")) { fetchBanAppeals(); fetchBanAppealsStatus(); fetchFormConfig("ban"); }
+    if (activeTab === "mute-appeals" && hasTabAccess("mute-appeals")) fetchMuteAppeals();
+    if (activeTab === "reports" && hasTabAccess("reports")) fetchReports();
+    if (activeTab === "suggestions" && hasTabAccess("suggestions")) fetchSuggestions();
+    if (activeTab === "feedback" && hasTabAccess("feedback")) fetchFeedback();
     if (activeTab === "rules" && hasTabAccess("rules")) fetchRules();
     if (activeTab === "partners" && hasTabAccess("partners")) fetchPartners();
     if (activeTab === "partner-apps" && hasTabAccess("partner-apps")) { fetchPartnerApps(); fetchPartnerAppsStatus(); fetchFormConfig("partner"); }
@@ -2101,7 +2165,155 @@ export default function AdminPage() {
     } finally { setAppealSaving(false); }
   };
 
-  
+  const deleteAppeal = async (id: number) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/ban-appeals/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setDeleteAppealConfirm(null);
+    fetchBanAppeals();
+  };
+
+  const deleteStaffApp = async (id: number) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/staff-applications/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setDeleteStaffAppConfirm(null);
+    fetchStaffApps();
+  };
+
+  const deleteBuilderApp = async (id: number) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/builder-applications/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setDeleteBuilderAppConfirm(null);
+    fetchBuilderApps();
+  };
+
+  const deleteDeveloperApp = async (id: number) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/developer-applications/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setDeleteDeveloperAppConfirm(null);
+    fetchDeveloperApps();
+  };
+
+  // ── Mute Appeals handlers ─────────────────────────────────────
+  const fetchMuteAppeals = useCallback(async () => {
+    if (!token) return;
+    setMuteAppealsLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/mute-appeals`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setMuteAppeals(await r.json());
+    } finally { setMuteAppealsLoading(false); }
+  }, [token]);
+
+  const updateMuteAppeal = async (id: number, status: string, notes: string) => {
+    if (!token) return;
+    setMuteAppealSaving(true);
+    try {
+      await fetch(`${BASE}/api/mute-appeals/${id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status, adminNotes: notes }),
+      });
+      setSelectedMuteAppeal(null);
+      fetchMuteAppeals();
+    } finally { setMuteAppealSaving(false); }
+  };
+
+  const deleteMuteAppeal = async (id: number) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/mute-appeals/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setDeleteMuteAppealConfirm(null);
+    fetchMuteAppeals();
+  };
+
+  // ── Reports handlers ──────────────────────────────────────────
+  const fetchReports = useCallback(async () => {
+    if (!token) return;
+    setReportsLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/reports`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setReports(await r.json());
+    } finally { setReportsLoading(false); }
+  }, [token]);
+
+  const updateReport = async (id: number, status: string, notes: string) => {
+    if (!token) return;
+    setReportSaving(true);
+    try {
+      await fetch(`${BASE}/api/reports/${id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status, adminNotes: notes }),
+      });
+      setSelectedReport(null);
+      fetchReports();
+    } finally { setReportSaving(false); }
+  };
+
+  const deleteReport = async (id: number) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/reports/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setDeleteReportConfirm(null);
+    fetchReports();
+  };
+
+  // ── Suggestions handlers ──────────────────────────────────────
+  const fetchSuggestions = useCallback(async () => {
+    if (!token) return;
+    setSuggestionsLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/suggestions`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setSuggestions(await r.json());
+    } finally { setSuggestionsLoading(false); }
+  }, [token]);
+
+  const updateSuggestion = async (id: number, status: string, notes: string) => {
+    if (!token) return;
+    setSuggestionSaving(true);
+    try {
+      await fetch(`${BASE}/api/suggestions/${id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status, adminNotes: notes }),
+      });
+      setSelectedSuggestion(null);
+      fetchSuggestions();
+    } finally { setSuggestionSaving(false); }
+  };
+
+  const deleteSuggestion = async (id: number) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/suggestions/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setDeleteSuggestionConfirm(null);
+    fetchSuggestions();
+  };
+
+  // ── Feedback handlers ─────────────────────────────────────────
+  const fetchFeedback = useCallback(async () => {
+    if (!token) return;
+    setFeedbackLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/feedback`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setFeedbackList(await r.json());
+    } finally { setFeedbackLoading(false); }
+  }, [token]);
+
+  const updateFeedback = async (id: number, status: string, notes: string) => {
+    if (!token) return;
+    setFeedbackSaving(true);
+    try {
+      await fetch(`${BASE}/api/feedback/${id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status, adminNotes: notes }),
+      });
+      setSelectedFeedback(null);
+      fetchFeedback();
+    } finally { setFeedbackSaving(false); }
+  };
+
+  const deleteFeedback = async (id: number) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/feedback/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setDeleteFeedbackConfirm(null);
+    fetchFeedback();
+  };
+
+
   const fetchPartners = useCallback(async () => {
     if (!token) return;
     setPartnersLoading(true);
@@ -4703,12 +4915,22 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(app.submittedAt).toLocaleDateString()}</p>
                           </div>
                         </div>
-                        <button
-                          onClick={() => { setSelectedApp(app); setAppStatus(app.status); setAppNotes(app.adminNotes || ""); }}
-                          className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all"
-                        >
-                          <Eye className="w-3.5 h-3.5" /> Review
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            onClick={() => { setSelectedApp(app); setAppStatus(app.status); setAppNotes(app.adminNotes || ""); }}
+                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all"
+                          >
+                            <Eye className="w-3.5 h-3.5" /> Review
+                          </button>
+                          {deleteStaffAppConfirm === app.id ? (
+                            <div className="flex gap-1">
+                              <button onClick={() => deleteStaffApp(app.id)} className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 transition-colors"><Check className="w-4 h-4" /></button>
+                              <button onClick={() => setDeleteStaffAppConfirm(null)} className="p-2 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-4 h-4" /></button>
+                            </div>
+                          ) : (
+                            <button onClick={() => setDeleteStaffAppConfirm(app.id)} className="p-2 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-4 h-4" /></button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -4773,12 +4995,22 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(app.submittedAt).toLocaleDateString()}</p>
                           </div>
                         </div>
-                        <button
-                          onClick={() => { setSelectedBuilderApp(app); setBuilderAppStatus(app.status); setBuilderAppNotes(app.adminNotes || ""); }}
-                          className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all"
-                        >
-                          <Eye className="w-3.5 h-3.5" /> Review
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            onClick={() => { setSelectedBuilderApp(app); setBuilderAppStatus(app.status); setBuilderAppNotes(app.adminNotes || ""); }}
+                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all"
+                          >
+                            <Eye className="w-3.5 h-3.5" /> Review
+                          </button>
+                          {deleteBuilderAppConfirm === app.id ? (
+                            <div className="flex gap-1">
+                              <button onClick={() => deleteBuilderApp(app.id)} className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 transition-colors"><Check className="w-4 h-4" /></button>
+                              <button onClick={() => setDeleteBuilderAppConfirm(null)} className="p-2 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-4 h-4" /></button>
+                            </div>
+                          ) : (
+                            <button onClick={() => setDeleteBuilderAppConfirm(app.id)} className="p-2 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-4 h-4" /></button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -4843,12 +5075,22 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(app.submittedAt).toLocaleDateString()}</p>
                           </div>
                         </div>
-                        <button
-                          onClick={() => { setSelectedDeveloperApp(app); setDeveloperAppStatus(app.status); setDeveloperAppNotes(app.adminNotes || ""); }}
-                          className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all"
-                        >
-                          <Eye className="w-3.5 h-3.5" /> Review
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            onClick={() => { setSelectedDeveloperApp(app); setDeveloperAppStatus(app.status); setDeveloperAppNotes(app.adminNotes || ""); }}
+                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all"
+                          >
+                            <Eye className="w-3.5 h-3.5" /> Review
+                          </button>
+                          {deleteDeveloperAppConfirm === app.id ? (
+                            <div className="flex gap-1">
+                              <button onClick={() => deleteDeveloperApp(app.id)} className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 transition-colors"><Check className="w-4 h-4" /></button>
+                              <button onClick={() => setDeleteDeveloperAppConfirm(null)} className="p-2 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-4 h-4" /></button>
+                            </div>
+                          ) : (
+                            <button onClick={() => setDeleteDeveloperAppConfirm(app.id)} className="p-2 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-4 h-4" /></button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -4913,12 +5155,22 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(appeal.submittedAt).toLocaleDateString()}</p>
                           </div>
                         </div>
-                        <button
-                          onClick={() => { setSelectedAppeal(appeal); setAppealStatus(appeal.status); setAppealNotes(appeal.adminNotes || ""); }}
-                          className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all"
-                        >
-                          <Eye className="w-3.5 h-3.5" /> Review
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            onClick={() => { setSelectedAppeal(appeal); setAppealStatus(appeal.status); setAppealNotes(appeal.adminNotes || ""); }}
+                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all"
+                          >
+                            <Eye className="w-3.5 h-3.5" /> Review
+                          </button>
+                          {deleteAppealConfirm === appeal.id ? (
+                            <div className="flex gap-1">
+                              <button onClick={() => deleteAppeal(appeal.id)} className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 transition-colors"><Check className="w-4 h-4" /></button>
+                              <button onClick={() => setDeleteAppealConfirm(null)} className="p-2 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-4 h-4" /></button>
+                            </div>
+                          ) : (
+                            <button onClick={() => setDeleteAppealConfirm(appeal.id)} className="p-2 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-4 h-4" /></button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -4927,6 +5179,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
+
           {/* ── Mute Appeals ─────────────────────────────────── */}
           {activeTab === "mute-appeals" && (isOwner || hasPermission("manage_appeals")) && (
             <div className="space-y-6">
@@ -4934,11 +5187,94 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 <h1 className="font-display font-black text-white text-2xl uppercase">Mute Appeals</h1>
                 <p className="text-muted-foreground text-sm font-sans">Review submitted mute appeals from players</p>
               </div>
-              <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
-                <MessageCircleMore className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-                <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">Mute appeals management</p>
-                <p className="text-muted-foreground/60 font-sans text-sm mt-2">Backend integration coming soon. Players can submit mute appeals on the Support page.</p>
-              </div>
+              {muteAppealsLoading ? (
+                <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+              ) : muteAppeals.length === 0 ? (
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
+                  <MessageCircleMore className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                  <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">No mute appeals yet</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {muteAppeals.map(appeal => {
+                    const statusCfg = appeal.status === "accepted"
+                      ? { color: "text-green-400 bg-green-500/10 border-green-500/30", label: "Accepted" }
+                      : appeal.status === "rejected"
+                      ? { color: "text-red-400 bg-red-500/10 border-red-500/30", label: "Rejected" }
+                      : { color: "text-amber-400 bg-amber-500/10 border-amber-500/30", label: "Pending" };
+                    return (
+                      <div key={appeal.id} className="bg-card border border-border/40 rounded-2xl p-5 flex items-start justify-between gap-4">
+                        <div className="flex items-start gap-4 min-w-0">
+                          <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
+                            <MessageCircleMore className="w-5 h-5 text-primary" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                              <span className="text-white font-heading font-bold">{appeal.minecraftUsername}</span>
+                              <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${statusCfg.color}`}>{statusCfg.label}</span>
+                            </div>
+                            <p className="text-muted-foreground text-xs font-sans">Discord: {appeal.discordUsername}</p>
+                            <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(appeal.submittedAt).toLocaleDateString()}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button onClick={() => { setSelectedMuteAppeal(appeal); setMuteAppealStatus(appeal.status); setMuteAppealNotes(appeal.adminNotes || ""); }}
+                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all">
+                            <Eye className="w-3.5 h-3.5" /> Review
+                          </button>
+                          {deleteMuteAppealConfirm === appeal.id ? (
+                            <div className="flex gap-1">
+                              <button onClick={() => deleteMuteAppeal(appeal.id)} className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 transition-colors"><Check className="w-4 h-4" /></button>
+                              <button onClick={() => setDeleteMuteAppealConfirm(null)} className="p-2 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-4 h-4" /></button>
+                            </div>
+                          ) : (
+                            <button onClick={() => setDeleteMuteAppealConfirm(appeal.id)} className="p-2 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-4 h-4" /></button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <AnimatePresence>
+                {selectedMuteAppeal && (
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+                    onClick={e => e.target === e.currentTarget && setSelectedMuteAppeal(null)}>
+                    <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+                      className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl">
+                      <div className="h-1 bg-gradient-to-r from-primary to-accent" />
+                      <div className="p-6 space-y-4">
+                        <div className="flex items-center justify-between">
+                          <h2 className="text-lg font-display font-bold text-white uppercase">Review Mute Appeal</h2>
+                          <button onClick={() => setSelectedMuteAppeal(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          {[["Minecraft IGN", selectedMuteAppeal.minecraftUsername], ["Discord", selectedMuteAppeal.discordUsername], ["Mute Reason", selectedMuteAppeal.muteReason], ["Submitted", new Date(selectedMuteAppeal.submittedAt).toLocaleDateString()]].map(([k, v]) => (
+                            <div key={k} className="bg-background/60 rounded-xl p-3"><p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p><p className="text-white font-sans text-sm font-semibold">{v}</p></div>
+                          ))}
+                        </div>
+                        {selectedMuteAppeal.appealReason && <div><p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Appeal Reason</p><div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedMuteAppeal.appealReason}</div></div>}
+                        <div><label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Status</label>
+                          <select value={muteAppealStatus} onChange={e => setMuteAppealStatus(e.target.value)} className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                            <option value="pending">Pending</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option>
+                          </select>
+                        </div>
+                        <div><label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Admin Note</label>
+                          <textarea value={muteAppealNotes} onChange={e => setMuteAppealNotes(e.target.value)} rows={3} className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
+                        </div>
+                        <div className="flex gap-3">
+                          <button onClick={() => setSelectedMuteAppeal(null)} className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white">Close</button>
+                          <button onClick={() => updateMuteAppeal(selectedMuteAppeal.id, muteAppealStatus, muteAppealNotes)} disabled={muteAppealSaving}
+                            className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] disabled:opacity-60">
+                            {muteAppealSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save
+                          </button>
+                        </div>
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           )}
 
@@ -4949,11 +5285,97 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 <h1 className="font-display font-black text-white text-2xl uppercase">Player Reports</h1>
                 <p className="text-muted-foreground text-sm font-sans">Review player reports and manage investigations</p>
               </div>
-              <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
-                <Flag className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-                <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">Player reports management</p>
-                <p className="text-muted-foreground/60 font-sans text-sm mt-2">Backend integration coming soon. Players can report rule violators on the Support page.</p>
-              </div>
+              {reportsLoading ? (
+                <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+              ) : reports.length === 0 ? (
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
+                  <Flag className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                  <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">No reports yet</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {reports.map(report => {
+                    const statusCfg = report.status === "accepted"
+                      ? { color: "text-green-400 bg-green-500/10 border-green-500/30", label: "Resolved" }
+                      : report.status === "rejected"
+                      ? { color: "text-red-400 bg-red-500/10 border-red-500/30", label: "Dismissed" }
+                      : { color: "text-amber-400 bg-amber-500/10 border-amber-500/30", label: "Pending" };
+                    return (
+                      <div key={report.id} className="bg-card border border-border/40 rounded-2xl p-5 flex items-start justify-between gap-4">
+                        <div className="flex items-start gap-4 min-w-0">
+                          <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center justify-center shrink-0">
+                            <Flag className="w-5 h-5 text-red-400" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                              <span className="text-white font-heading font-bold">{report.minecraftUsername}</span>
+                              <span className="text-muted-foreground text-xs font-sans">→ reported</span>
+                              <span className="text-white font-heading font-bold">{report.reportedPlayer}</span>
+                              <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${statusCfg.color}`}>{statusCfg.label}</span>
+                            </div>
+                            <p className="text-muted-foreground text-xs font-sans truncate max-w-xs">{report.reason}</p>
+                            <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(report.submittedAt).toLocaleDateString()}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button onClick={() => { setSelectedReport(report); setReportStatus(report.status); setReportNotes(report.adminNotes || ""); }}
+                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all">
+                            <Eye className="w-3.5 h-3.5" /> Review
+                          </button>
+                          {deleteReportConfirm === report.id ? (
+                            <div className="flex gap-1">
+                              <button onClick={() => deleteReport(report.id)} className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 transition-colors"><Check className="w-4 h-4" /></button>
+                              <button onClick={() => setDeleteReportConfirm(null)} className="p-2 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-4 h-4" /></button>
+                            </div>
+                          ) : (
+                            <button onClick={() => setDeleteReportConfirm(report.id)} className="p-2 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-4 h-4" /></button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <AnimatePresence>
+                {selectedReport && (
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+                    onClick={e => e.target === e.currentTarget && setSelectedReport(null)}>
+                    <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+                      className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl">
+                      <div className="h-1 bg-gradient-to-r from-red-500 to-orange-500" />
+                      <div className="p-6 space-y-4">
+                        <div className="flex items-center justify-between">
+                          <h2 className="text-lg font-display font-bold text-white uppercase">Review Report</h2>
+                          <button onClick={() => setSelectedReport(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          {[["Reporter", selectedReport.minecraftUsername], ["Reported Player", selectedReport.reportedPlayer], ["Discord", selectedReport.discordUsername], ["Submitted", new Date(selectedReport.submittedAt).toLocaleDateString()]].map(([k, v]) => (
+                            <div key={k} className="bg-background/60 rounded-xl p-3"><p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p><p className="text-white font-sans text-sm font-semibold">{v}</p></div>
+                          ))}
+                        </div>
+                        {selectedReport.reason && <div><p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Reason</p><div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedReport.reason}</div></div>}
+                        {selectedReport.evidence && <div><p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Evidence</p><div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedReport.evidence}</div></div>}
+                        <div><label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Status</label>
+                          <select value={reportStatus} onChange={e => setReportStatus(e.target.value)} className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                            <option value="pending">Pending</option><option value="accepted">Resolved</option><option value="rejected">Dismissed</option>
+                          </select>
+                        </div>
+                        <div><label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Admin Note</label>
+                          <textarea value={reportNotes} onChange={e => setReportNotes(e.target.value)} rows={3} className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
+                        </div>
+                        <div className="flex gap-3">
+                          <button onClick={() => setSelectedReport(null)} className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white">Close</button>
+                          <button onClick={() => updateReport(selectedReport.id, reportStatus, reportNotes)} disabled={reportSaving}
+                            className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] disabled:opacity-60">
+                            {reportSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save
+                          </button>
+                        </div>
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           )}
 
@@ -4964,11 +5386,95 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 <h1 className="font-display font-black text-white text-2xl uppercase">Suggestions</h1>
                 <p className="text-muted-foreground text-sm font-sans">Review gameplay, feature, and content suggestions from the community</p>
               </div>
-              <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
-                <Sparkles className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-                <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">Suggestions management</p>
-                <p className="text-muted-foreground/60 font-sans text-sm mt-2">Backend integration coming soon. Players can submit ideas on the Support page.</p>
-              </div>
+              {suggestionsLoading ? (
+                <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+              ) : suggestions.length === 0 ? (
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
+                  <Sparkles className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                  <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">No suggestions yet</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {suggestions.map(s => {
+                    const statusCfg = s.status === "accepted"
+                      ? { color: "text-green-400 bg-green-500/10 border-green-500/30", label: "Accepted" }
+                      : s.status === "rejected"
+                      ? { color: "text-red-400 bg-red-500/10 border-red-500/30", label: "Rejected" }
+                      : { color: "text-amber-400 bg-amber-500/10 border-amber-500/30", label: "Pending" };
+                    return (
+                      <div key={s.id} className="bg-card border border-border/40 rounded-2xl p-5 flex items-start justify-between gap-4">
+                        <div className="flex items-start gap-4 min-w-0">
+                          <div className="w-10 h-10 rounded-xl bg-yellow-500/10 border border-yellow-500/20 flex items-center justify-center shrink-0">
+                            <Sparkles className="w-5 h-5 text-yellow-400" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                              <span className="text-white font-heading font-bold">{s.title || s.minecraftUsername}</span>
+                              {s.category && <span className="text-xs font-heading text-muted-foreground bg-muted/30 border border-border/30 rounded px-2 py-0.5">{s.category}</span>}
+                              <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${statusCfg.color}`}>{statusCfg.label}</span>
+                            </div>
+                            <p className="text-muted-foreground text-xs font-sans">By: {s.minecraftUsername}</p>
+                            <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(s.submittedAt).toLocaleDateString()}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button onClick={() => { setSelectedSuggestion(s); setSuggestionStatus(s.status); setSuggestionNotes(s.adminNotes || ""); }}
+                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all">
+                            <Eye className="w-3.5 h-3.5" /> Review
+                          </button>
+                          {deleteSuggestionConfirm === s.id ? (
+                            <div className="flex gap-1">
+                              <button onClick={() => deleteSuggestion(s.id)} className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 transition-colors"><Check className="w-4 h-4" /></button>
+                              <button onClick={() => setDeleteSuggestionConfirm(null)} className="p-2 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-4 h-4" /></button>
+                            </div>
+                          ) : (
+                            <button onClick={() => setDeleteSuggestionConfirm(s.id)} className="p-2 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-4 h-4" /></button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <AnimatePresence>
+                {selectedSuggestion && (
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+                    onClick={e => e.target === e.currentTarget && setSelectedSuggestion(null)}>
+                    <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+                      className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl">
+                      <div className="h-1 bg-gradient-to-r from-yellow-500 to-amber-500" />
+                      <div className="p-6 space-y-4">
+                        <div className="flex items-center justify-between">
+                          <h2 className="text-lg font-display font-bold text-white uppercase">Review Suggestion</h2>
+                          <button onClick={() => setSelectedSuggestion(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          {[["From", selectedSuggestion.minecraftUsername], ["Category", selectedSuggestion.category || "—"], ["Title", selectedSuggestion.title || "—"], ["Submitted", new Date(selectedSuggestion.submittedAt).toLocaleDateString()]].map(([k, v]) => (
+                            <div key={k} className="bg-background/60 rounded-xl p-3"><p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p><p className="text-white font-sans text-sm font-semibold">{v}</p></div>
+                          ))}
+                        </div>
+                        {selectedSuggestion.suggestion && <div><p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Suggestion</p><div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans whitespace-pre-wrap">{selectedSuggestion.suggestion}</div></div>}
+                        <div><label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Status</label>
+                          <select value={suggestionStatus} onChange={e => setSuggestionStatus(e.target.value)} className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                            <option value="pending">Pending</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option>
+                          </select>
+                        </div>
+                        <div><label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Admin Note</label>
+                          <textarea value={suggestionNotes} onChange={e => setSuggestionNotes(e.target.value)} rows={3} className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
+                        </div>
+                        <div className="flex gap-3">
+                          <button onClick={() => setSelectedSuggestion(null)} className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white">Close</button>
+                          <button onClick={() => updateSuggestion(selectedSuggestion.id, suggestionStatus, suggestionNotes)} disabled={suggestionSaving}
+                            className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] disabled:opacity-60">
+                            {suggestionSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save
+                          </button>
+                        </div>
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           )}
 
@@ -4979,13 +5485,100 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 <h1 className="font-display font-black text-white text-2xl uppercase">Feedback</h1>
                 <p className="text-muted-foreground text-sm font-sans">Review player feedback on updates, features, and server experience</p>
               </div>
-              <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
-                <MessageSquareText className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-                <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">Feedback management</p>
-                <p className="text-muted-foreground/60 font-sans text-sm mt-2">Backend integration coming soon. Players can share feedback on the Support page.</p>
-              </div>
+              {feedbackLoading ? (
+                <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+              ) : feedbackList.length === 0 ? (
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
+                  <MessageSquareText className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                  <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">No feedback yet</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {feedbackList.map(fb => {
+                    const statusCfg = fb.status === "accepted"
+                      ? { color: "text-green-400 bg-green-500/10 border-green-500/30", label: "Reviewed" }
+                      : fb.status === "rejected"
+                      ? { color: "text-red-400 bg-red-500/10 border-red-500/30", label: "Dismissed" }
+                      : { color: "text-amber-400 bg-amber-500/10 border-amber-500/30", label: "Pending" };
+                    return (
+                      <div key={fb.id} className="bg-card border border-border/40 rounded-2xl p-5 flex items-start justify-between gap-4">
+                        <div className="flex items-start gap-4 min-w-0">
+                          <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center shrink-0">
+                            <MessageSquareText className="w-5 h-5 text-blue-400" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                              <span className="text-white font-heading font-bold">{fb.minecraftUsername}</span>
+                              {fb.rating && <span className="text-xs font-heading text-amber-400">★ {fb.rating}</span>}
+                              {fb.category && <span className="text-xs font-heading text-muted-foreground bg-muted/30 border border-border/30 rounded px-2 py-0.5">{fb.category}</span>}
+                              <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${statusCfg.color}`}>{statusCfg.label}</span>
+                            </div>
+                            <p className="text-muted-foreground text-xs font-sans truncate max-w-xs">{fb.feedbackText}</p>
+                            <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(fb.submittedAt).toLocaleDateString()}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button onClick={() => { setSelectedFeedback(fb); setFeedbackStatus(fb.status); setFeedbackNotes(fb.adminNotes || ""); }}
+                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all">
+                            <Eye className="w-3.5 h-3.5" /> Review
+                          </button>
+                          {deleteFeedbackConfirm === fb.id ? (
+                            <div className="flex gap-1">
+                              <button onClick={() => deleteFeedback(fb.id)} className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 transition-colors"><Check className="w-4 h-4" /></button>
+                              <button onClick={() => setDeleteFeedbackConfirm(null)} className="p-2 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-4 h-4" /></button>
+                            </div>
+                          ) : (
+                            <button onClick={() => setDeleteFeedbackConfirm(fb.id)} className="p-2 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-4 h-4" /></button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <AnimatePresence>
+                {selectedFeedback && (
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+                    onClick={e => e.target === e.currentTarget && setSelectedFeedback(null)}>
+                    <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+                      className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl">
+                      <div className="h-1 bg-gradient-to-r from-blue-500 to-cyan-500" />
+                      <div className="p-6 space-y-4">
+                        <div className="flex items-center justify-between">
+                          <h2 className="text-lg font-display font-bold text-white uppercase">Review Feedback</h2>
+                          <button onClick={() => setSelectedFeedback(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          {[["From", selectedFeedback.minecraftUsername], ["Rating", selectedFeedback.rating || "—"], ["Category", selectedFeedback.category || "—"], ["Submitted", new Date(selectedFeedback.submittedAt).toLocaleDateString()]].map(([k, v]) => (
+                            <div key={k} className="bg-background/60 rounded-xl p-3"><p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p><p className="text-white font-sans text-sm font-semibold">{v}</p></div>
+                          ))}
+                        </div>
+                        {selectedFeedback.feedbackText && <div><p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Feedback</p><div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans whitespace-pre-wrap">{selectedFeedback.feedbackText}</div></div>}
+                        <div><label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Status</label>
+                          <select value={feedbackStatus} onChange={e => setFeedbackStatus(e.target.value)} className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                            <option value="pending">Pending</option><option value="accepted">Reviewed</option><option value="rejected">Dismissed</option>
+                          </select>
+                        </div>
+                        <div><label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Admin Note</label>
+                          <textarea value={feedbackNotes} onChange={e => setFeedbackNotes(e.target.value)} rows={3} className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
+                        </div>
+                        <div className="flex gap-3">
+                          <button onClick={() => setSelectedFeedback(null)} className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white">Close</button>
+                          <button onClick={() => updateFeedback(selectedFeedback.id, feedbackStatus, feedbackNotes)} disabled={feedbackSaving}
+                            className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] disabled:opacity-60">
+                            {feedbackSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save
+                          </button>
+                        </div>
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           )}
+
+
 
           {/* ── Partners ─────────────────────────────────────── */}
           {activeTab === "partners" && (isOwner || hasPermission("manage_content")) && (
@@ -5332,21 +5925,18 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   <select value={auditFilter} onChange={e => { setAuditFilter(e.target.value); fetchAuditLogs(1, e.target.value); }}
                     className="bg-background border border-border/50 rounded-xl px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
                     <option value="">All Actions</option>
+                    <option value="deletions">All Deletions</option>
+                    <option value="edits">All Edits & Updates</option>
+                    <option value="creates">All New Additions</option>
+                    <option value="permissions">Roles & Permissions</option>
+                    <option value="applications">Applications & Appeals</option>
+                    <option value="tier_test">Tier Tests</option>
                     <option value="player_suspend">Player Suspend</option>
                     <option value="player_unsuspend">Player Unsuspend</option>
                     <option value="player_role">Player Role Change</option>
-                    <option value="player_update">Player Update</option>
-                    <option value="player_delete">Player Delete</option>
                     <option value="chat_delete">Chat Delete</option>
-                    <option value="staff_app_review">Staff App Review</option>
-                    <option value="builder_app_review">Builder App Review</option>
-                    <option value="developer_app_review">Developer App Review</option>
-                    <option value="ban_appeal_review">Ban Appeal Review</option>
-                    <option value="partner_app_review">Partner App Review</option>
                     <option value="settings_update">Settings Update</option>
-                    <option value="role_colors_update">Role Colors Update</option>
-                    <option value="admin_update">Admin Update</option>
-                    <option value="admin_delete">Admin Delete</option>
+                    <option value="admin_update">Admin User Updates</option>
                   </select>
                   <button onClick={() => fetchAuditLogs(auditPage, auditFilter)} disabled={auditLoading}
                     className="flex items-center gap-2 px-3 py-2 rounded-xl bg-primary/10 border border-primary/30 text-primary font-heading font-bold text-sm hover:bg-primary/20 transition-colors disabled:opacity-50">

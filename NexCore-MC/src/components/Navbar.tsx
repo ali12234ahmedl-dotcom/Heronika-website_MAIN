@@ -110,7 +110,7 @@ export function Navbar() {
     { name: "Gamemodes", href: "/gamemodes" },
     { name: "Store", href: "/store" },
     { name: "Our Team", href: "/staff" },
-    { name: "Rules", href: "/rules" },
+    { name: "Rules & Informations", href: "/rules" },
     { name: "News", href: "/announcements" },
     { name: "Vote", href: "/vote" },
     { name: "Apply", href: "/apply" },

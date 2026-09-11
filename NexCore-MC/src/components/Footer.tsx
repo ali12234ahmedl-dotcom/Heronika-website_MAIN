@@ -8,7 +8,7 @@ export function Footer() {
   const quickLinks = [
     { label: "Home", href: "/" },
     { label: "Store", href: "/store" },
-    { label: "Rules", href: "/rules" },
+    { label: "Rules & Informations", href: "/rules" },
     { label: "Vote", href: "/vote" },
     { label: "Our Team", href: "/staff" },
   ];

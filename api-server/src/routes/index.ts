@@ -17,7 +17,8 @@ import developerApplicationsRouter from "./developerApplications.js";
 import rulesRouter from "./rules.js";
 import banAppealsRouter from "./banAppeals.js";
 import partnersRouter from "./partners.js";
-import publicChatRouter from "./publicChat.js";
+import tierTestsRouter from "./tierTests.js";
+import applicationsRouter from "./applications.js";
 
 const router: IRouter = Router();
 
@@ -40,5 +41,7 @@ router.use("/rules", rulesRouter);
 router.use("/ban-appeals", banAppealsRouter);
 router.use("/partners", partnersRouter);
 router.use("/public-chat", publicChatRouter);
+router.use("/tier-tests", tierTestsRouter);
+router.use("/apps", applicationsRouter);
 
 export default router;

@@ -252,6 +252,7 @@ async function requireAdmin(ctx: HandlerCtx): Promise<TokenPayload | Response> {
   if (!authHeader?.startsWith("Bearer ")) return error("Unauthorized", 401);
   const payload = await verifyToken(authHeader.slice(7), getSecret(ctx.env));
   if (!payload) return error("Invalid or expired token", 401);
+  ctx.admin = payload;
   return payload;
 }
 
@@ -1176,10 +1177,23 @@ route("GET", ["admin", "audit-log"], async (ctx) => {
   const limit = Math.min(Math.max(1, isNaN(limitParam) ? 50 : limitParam), 100);
   const offset = Math.max(0, isNaN(offsetParam) ? 0 : offsetParam);
   const actionFilter = url.searchParams.get("action")?.trim();
-
-  const conditions = [];
+  const conditions: any[] = [];
   if (actionFilter) {
-    conditions.push(eq(schema.auditLogTable.action, actionFilter));
+    if (actionFilter === "deletions") {
+      conditions.push(sql`LOWER(${schema.auditLogTable.action}) LIKE '%delete%' OR LOWER(${schema.auditLogTable.action}) LIKE '%suspend%' OR LOWER(${schema.auditLogTable.action}) LIKE '%deny%'`);
+    } else if (actionFilter === "edits") {
+      conditions.push(sql`LOWER(${schema.auditLogTable.action}) LIKE '%edit%' OR LOWER(${schema.auditLogTable.action}) LIKE '%update%' OR LOWER(${schema.auditLogTable.action}) LIKE '%change%'`);
+    } else if (actionFilter === "creates") {
+      conditions.push(sql`LOWER(${schema.auditLogTable.action}) LIKE '%create%' OR LOWER(${schema.auditLogTable.action}) LIKE '%add%'`);
+    } else if (actionFilter === "permissions") {
+      conditions.push(sql`LOWER(${schema.auditLogTable.action}) LIKE '%permission%' OR LOWER(${schema.auditLogTable.action}) LIKE '%role%'`);
+    } else if (actionFilter === "applications") {
+      conditions.push(sql`LOWER(${schema.auditLogTable.action}) LIKE '%app%' OR LOWER(${schema.auditLogTable.action}) LIKE '%appeal%' OR LOWER(${schema.auditLogTable.action}) LIKE '%report%' OR LOWER(${schema.auditLogTable.action}) LIKE '%suggestion%' OR LOWER(${schema.auditLogTable.action}) LIKE '%feedback%'`);
+    } else if (actionFilter === "tier_test") {
+      conditions.push(sql`LOWER(${schema.auditLogTable.action}) LIKE '%tier%'`);
+    } else {
+      conditions.push(eq(schema.auditLogTable.action, actionFilter));
+    }
   }
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -2539,6 +2553,34 @@ function registerTeamApplicationRoutes(
     return json(rows[0]);
   });
 
+  route("DELETE", [prefix, ":id"], async (ctx) => {
+    const adminRes = await requireAdmin(ctx);
+    if (adminRes instanceof Response) return adminRes;
+    const id = Number(ctx.pathParams.id);
+    const rows = (await ctx.db.delete(table).where(eq(table.id, id)).returning()) as any[];
+    if (!rows[0]) return error("Not found", 404);
+    await writeAuditLog(ctx, `delete_${teamLabel.toLowerCase()}_application`, `${teamLabel} App #${id} (${rows[0].minecraftUsername || ""})`, { id });
+    return json({ success: true });
+  });
+
+  route("POST", ["admin", prefix], async (ctx) => {
+    const adminRes = await requireAdmin(ctx);
+    if (adminRes instanceof Response) return adminRes;
+    const body = ctx.body as any || {};
+    const minecraftUsername = String(body.minecraftUsername || "").trim();
+    if (!minecraftUsername) return error("Minecraft username is required", 400);
+    const [row] = (await ctx.db.insert(table).values({
+      minecraftUsername,
+      discordUsername: String(body.discordUsername || "").trim(),
+      status: String(body.status || "pending").toLowerCase(),
+      adminNotes: String(body.adminNotes || "").trim(),
+      customAnswers: typeof body.customAnswers === "object" ? JSON.stringify(body.customAnswers) : String(body.customAnswers || "{}"),
+      submittedAt: Date.now(),
+    }).returning()) as any[];
+    await writeAuditLog(ctx, `create_${teamLabel.toLowerCase()}_application`, `${teamLabel} App #${row.id} (${row.minecraftUsername})`, { status: row.status });
+    return json(row, 201);
+  });
+
   route("POST", [prefix, "toggle"], async (ctx) => {
     const adminRes = await requireOwnerOf(ctx);
     if (adminRes instanceof Response) return adminRes;
@@ -2799,12 +2841,68 @@ route("PATCH", ["ban-appeals", ":id"], async (ctx) => {
   return json(row);
 });
 
-route("POST", ["ban-appeals", "toggle"], async (ctx) => {
-  const adminRes = await requireOwnerOf(ctx);
+route("DELETE", ["staff-applications", ":id"], async (ctx) => {
+  const adminRes = await requireAdmin(ctx);
   if (adminRes instanceof Response) return adminRes;
-  const { open } = ctx.body as any || {};
-  await ctx.db.update(schema.siteSettingsTable).set({ banAppealsOpen: !!open });
-  return json({ ok: true, open: !!open });
+  const id = Number(ctx.pathParams.id);
+  const [row] = await ctx.db.delete(schema.staffApplicationsTable).where(eq(schema.staffApplicationsTable.id, id)).returning();
+  if (!row) return error("Not found", 404);
+  await writeAuditLog(ctx, "delete_staff_application", `Staff App #${id} (${row.minecraftUsername})`, { id });
+  return json({ success: true });
+});
+
+route("POST", ["admin", "staff-applications"], async (ctx) => {
+  const adminRes = await requireAdmin(ctx);
+  if (adminRes instanceof Response) return adminRes;
+  const body = ctx.body as any || {};
+  const minecraftUsername = String(body.minecraftUsername || "").trim();
+  if (!minecraftUsername) return error("Minecraft username is required", 400);
+  const [row] = await ctx.db.insert(schema.staffApplicationsTable).values({
+    minecraftUsername,
+    discordUsername: String(body.discordUsername || "").trim(),
+    age: String(body.age || "").trim(),
+    timezone: String(body.timezone || "").trim(),
+    whyApply: String(body.whyApply || "").trim(),
+    experience: String(body.experience || "").trim(),
+    hoursPerWeek: String(body.hoursPerWeek || "").trim(),
+    status: String(body.status || "pending").toLowerCase(),
+    adminNotes: String(body.adminNotes || "").trim(),
+    customAnswers: typeof body.customAnswers === "object" && body.customAnswers !== null ? body.customAnswers : {},
+    submittedAt: new Date(),
+  }).returning();
+  await writeAuditLog(ctx, "create_staff_application", `Staff App #${row.id} (${row.minecraftUsername})`, { status: row.status });
+  return json(row, 201);
+});
+
+route("DELETE", ["ban-appeals", ":id"], async (ctx) => {
+  const adminRes = await requireAdmin(ctx);
+  if (adminRes instanceof Response) return adminRes;
+  const id = Number(ctx.pathParams.id);
+  const [row] = await ctx.db.delete(schema.banAppealsTable).where(eq(schema.banAppealsTable.id, id)).returning();
+  if (!row) return error("Not found", 404);
+  await writeAuditLog(ctx, "delete_ban_appeal", `Ban Appeal #${id} (${row.minecraftUsername})`, { id });
+  return json({ success: true });
+});
+
+route("POST", ["admin", "ban-appeals"], async (ctx) => {
+  const adminRes = await requireAdmin(ctx);
+  if (adminRes instanceof Response) return adminRes;
+  const body = ctx.body as any || {};
+  const minecraftUsername = String(body.minecraftUsername || "").trim();
+  if (!minecraftUsername) return error("Minecraft username is required", 400);
+  const [row] = await ctx.db.insert(schema.banAppealsTable).values({
+    minecraftUsername,
+    discordUsername: String(body.discordUsername || "").trim(),
+    banReason: String(body.banReason || "").trim(),
+    appealReason: String(body.appealReason || "").trim(),
+    additionalInfo: String(body.additionalInfo || "").trim(),
+    status: String(body.status || "pending").toLowerCase(),
+    adminNotes: String(body.adminNotes || "").trim(),
+    customAnswers: typeof body.customAnswers === "object" ? JSON.stringify(body.customAnswers) : String(body.customAnswers || "{}"),
+    submittedAt: new Date(),
+  }).returning();
+  await writeAuditLog(ctx, "create_ban_appeal", `Ban Appeal #${row.id} (${row.minecraftUsername})`, { status: row.status });
+  return json(row, 201);
 });
 
 
@@ -3146,6 +3244,23 @@ route("POST", ["admin", "tier-tests"], async (ctx) => {
   return json(row, 201);
 });
 
+route("PUT", ["admin", "tier-tests", ":id"], async (ctx) => {
+  const adminRes = await requireAdmin(ctx);
+  if (adminRes instanceof Response) return adminRes;
+  const id = Number(ctx.pathParams.id);
+  const { ign, tester, tier, photo } = ctx.body as any || {};
+  const updates: Record<string, any> = {};
+  if (ign !== undefined) updates.ign = String(ign).trim();
+  if (tester !== undefined) updates.tester = String(tester).trim();
+  if (tier !== undefined) updates.tier = String(tier).trim();
+  if (photo !== undefined) updates.photo = photo ? String(photo) : null;
+
+  const [row] = await ctx.db.update(schema.tierTestsTable).set(updates).where(eq(schema.tierTestsTable.id, id)).returning();
+  if (!row) return error("Not found", 404);
+  await writeAuditLog(ctx, "edit_tier_test", `Tier Test #${id} (${row.ign})`, { updates });
+  return json(row);
+});
+
 route("DELETE", ["admin", "tier-tests", ":id"], async (ctx) => {
   const adminRes = await requireAdmin(ctx);
   if (adminRes instanceof Response) return adminRes;
@@ -3155,6 +3270,108 @@ route("DELETE", ["admin", "tier-tests", ":id"], async (ctx) => {
   await writeAuditLog(ctx, "delete_tier_test", `Tier Test #${id} (${row.ign || ""})`, { id });
   return json({ success: true });
 });
+
+// ── Generic Application CRUD Routes ─────────────────────────
+function registerAppCrudRoutes(prefix: string, table: any, label: string) {
+  route("GET", [prefix], async (ctx) => {
+    const adminRes = await requireAdmin(ctx);
+    if (adminRes instanceof Response) return adminRes;
+    const rows = await ctx.db.select().from(table).orderBy(desc(table.submittedAt));
+    return json(rows);
+  });
+
+  route("POST", ["admin", prefix], async (ctx) => {
+    const adminRes = await requireAdmin(ctx);
+    if (adminRes instanceof Response) return adminRes;
+    const body = ctx.body as any || {};
+    const minecraftUsername = String(body.minecraftUsername || body.name || "").trim();
+    if (!minecraftUsername) return error("Minecraft username/name is required", 400);
+
+    const values: Record<string, any> = {
+      minecraftUsername,
+      discordUsername: String(body.discordUsername || body.discord || "").trim(),
+      status: String(body.status || "pending").toLowerCase(),
+      adminNotes: String(body.adminNotes || "").trim(),
+      customAnswers: typeof body.customAnswers === "object" ? JSON.stringify(body.customAnswers) : String(body.customAnswers || "{}"),
+      submittedAt: Date.now(),
+    };
+    if (body.banReason !== undefined) values.banReason = String(body.banReason).trim();
+    if (body.muteReason !== undefined) values.muteReason = String(body.muteReason).trim();
+    if (body.appealReason !== undefined) values.appealReason = String(body.appealReason).trim();
+    if (body.additionalInfo !== undefined) values.additionalInfo = String(body.additionalInfo).trim();
+    if (body.age !== undefined) values.age = String(body.age).trim();
+    if (body.timezone !== undefined) values.timezone = String(body.timezone).trim();
+    if (body.whyApply !== undefined) values.whyApply = String(body.whyApply).trim();
+    if (body.experience !== undefined) values.experience = String(body.experience).trim();
+    if (body.hoursPerWeek !== undefined) values.hoursPerWeek = String(body.hoursPerWeek).trim();
+    if (body.reportedPlayer !== undefined) values.reportedPlayer = String(body.reportedPlayer).trim();
+    if (body.reason !== undefined) values.reason = String(body.reason).trim();
+    if (body.evidence !== undefined) values.evidence = String(body.evidence).trim();
+    if (body.title !== undefined) values.title = String(body.title).trim();
+    if (body.suggestion !== undefined) values.suggestion = String(body.suggestion).trim();
+    if (body.rating !== undefined) values.rating = String(body.rating).trim();
+    if (body.feedbackText !== undefined) values.feedbackText = String(body.feedbackText).trim();
+    if (body.category !== undefined) values.category = String(body.category).trim();
+
+    const [row] = (await ctx.db.insert(table).values(values).returning()) as any[];
+    await writeAuditLog(ctx, `create_${label.toLowerCase().replace(/\s+/g, "_")}`, `${label} #${row.id} (${row.minecraftUsername || row.name || ""})`, { status: row.status });
+    return json(row, 201);
+  });
+
+  route("PATCH", [prefix, ":id"], async (ctx) => {
+    const adminRes = await requireAdmin(ctx);
+    if (adminRes instanceof Response) return adminRes;
+    const id = Number(ctx.pathParams.id);
+    const body = ctx.body as any || {};
+    const updates: Record<string, unknown> = {};
+    if (body.minecraftUsername !== undefined) updates.minecraftUsername = String(body.minecraftUsername).trim();
+    if (body.discordUsername !== undefined) updates.discordUsername = String(body.discordUsername).trim();
+    if (body.status !== undefined) updates.status = String(body.status).toLowerCase();
+    if (body.adminNotes !== undefined) updates.adminNotes = String(body.adminNotes).trim();
+    if (body.customAnswers !== undefined) {
+      updates.customAnswers = typeof body.customAnswers === "object" ? JSON.stringify(body.customAnswers) : String(body.customAnswers);
+    }
+    if (body.banReason !== undefined) updates.banReason = String(body.banReason).trim();
+    if (body.muteReason !== undefined) updates.muteReason = String(body.muteReason).trim();
+    if (body.appealReason !== undefined) updates.appealReason = String(body.appealReason).trim();
+    if (body.additionalInfo !== undefined) updates.additionalInfo = String(body.additionalInfo).trim();
+    if (body.age !== undefined) updates.age = String(body.age).trim();
+    if (body.timezone !== undefined) updates.timezone = String(body.timezone).trim();
+    if (body.whyApply !== undefined) updates.whyApply = String(body.whyApply).trim();
+    if (body.experience !== undefined) updates.experience = String(body.experience).trim();
+    if (body.hoursPerWeek !== undefined) updates.hoursPerWeek = String(body.hoursPerWeek).trim();
+    if (body.reportedPlayer !== undefined) updates.reportedPlayer = String(body.reportedPlayer).trim();
+    if (body.reason !== undefined) updates.reason = String(body.reason).trim();
+    if (body.evidence !== undefined) updates.evidence = String(body.evidence).trim();
+    if (body.title !== undefined) updates.title = String(body.title).trim();
+    if (body.suggestion !== undefined) updates.suggestion = String(body.suggestion).trim();
+    if (body.rating !== undefined) updates.rating = String(body.rating).trim();
+    if (body.feedbackText !== undefined) updates.feedbackText = String(body.feedbackText).trim();
+    if (body.category !== undefined) updates.category = String(body.category).trim();
+
+    const [row] = (await ctx.db.update(table).set(updates).where(eq(table.id, id)).returning()) as any[];
+    if (!row) return error("Not found", 404);
+    const actionName = body.status === "accepted" || body.status === "approved" ? `approve_${label.toLowerCase().replace(/\s+/g, "_")}` : body.status === "rejected" ? `deny_${label.toLowerCase().replace(/\s+/g, "_")}` : `update_${label.toLowerCase().replace(/\s+/g, "_")}`;
+    await writeAuditLog(ctx, actionName, `${label} #${id} (${row.minecraftUsername || row.name || ""})`, { status: row.status, adminNotes: row.adminNotes });
+    return json(row);
+  });
+
+  route("DELETE", [prefix, ":id"], async (ctx) => {
+    const adminRes = await requireAdmin(ctx);
+    if (adminRes instanceof Response) return adminRes;
+    const id = Number(ctx.pathParams.id);
+    const [row] = (await ctx.db.delete(table).where(eq(table.id, id)).returning()) as any[];
+    if (!row) return error("Not found", 404);
+    await writeAuditLog(ctx, `delete_${label.toLowerCase().replace(/\s+/g, "_")}`, `${label} #${id} (${row.minecraftUsername || row.name || ""})`, { id });
+    return json({ success: true });
+  });
+}
+
+registerAppCrudRoutes("mute-appeals", schema.muteAppealsTable, "Mute Appeal");
+registerAppCrudRoutes("reports", schema.reportsTable, "Player Report");
+registerAppCrudRoutes("suggestions", schema.suggestionsTable, "Suggestion");
+registerAppCrudRoutes("feedback", schema.feedbackTable, "Feedback");
+
 
 
 const CORS_HEADERS: Record<string, string> = {
