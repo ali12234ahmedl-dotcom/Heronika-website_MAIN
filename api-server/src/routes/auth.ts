@@ -138,7 +138,6 @@ router.patch("/users/:id", requireAuth, async (req: AuthReq, res) => {
 router.delete("/users/:id", requireAuth, requireOwner, async (req: AuthReq, res) => {
   try {
     const id = Number(req.params.id);
-    if (req.admin?.id === id) { res.status(400).json({ error: "Cannot delete your own account" }); return; }
     const [deleted] = await db.delete(adminUsersTable).where(eq(adminUsersTable.id, id)).returning({ id: adminUsersTable.id });
     if (!deleted) { res.status(404).json({ error: "User not found" }); return; }
     res.json({ success: true });

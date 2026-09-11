@@ -1283,7 +1283,6 @@ route("DELETE", ["admin", "users", ":id"], async (ctx) => {
   const admin = await requireOwnerOf(ctx);
   if (admin instanceof Response) return admin;
   const id = Number(ctx.pathParams.id);
-  if (admin.id === id) return error("Cannot delete your own account", 400);
   const [deleted] = await ctx.db
     .delete(schema.adminUsersTable)
     .where(eq(schema.adminUsersTable.id, id))

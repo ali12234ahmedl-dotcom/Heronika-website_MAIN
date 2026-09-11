@@ -1873,7 +1873,16 @@ export default function AdminPage() {
 
   const deleteStaff = async (id: number) => {
     const r = await fetch(`${BASE}/api/admin/users/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
-    if (r.ok) { setStaffList(prev => prev.filter(s => s.id !== id)); setDeleteStaffConfirm(null); }
+    if (r.ok) {
+      setStaffList(prev => prev.filter(s => s.id !== id));
+      setDeleteStaffConfirm(null);
+      if (id === admin?.id) {
+        logout();
+      }
+    } else {
+      const d = await r.json().catch(() => ({}));
+      alert(d.error || "Failed to remove staff member");
+    }
   };
 
   const saveRoleColors = async () => {
@@ -3961,19 +3970,15 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors" title="Edit Staff Member">
                             <Edit2 className="w-4 h-4" />
                           </button>
-                          {s.id !== admin?.id && (
-                            <>
-                              {deleteStaffConfirm === s.id ? (
-                                <div className="flex gap-1">
-                                  <button onClick={() => deleteStaff(s.id)} className="p-1.5 rounded-lg text-red-400 hover:bg-red-400/10 text-xs font-heading font-bold uppercase px-2">Confirm</button>
-                                  <button onClick={() => setDeleteStaffConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5"><X className="w-4 h-4" /></button>
-                                </div>
-                              ) : (
-                                <button onClick={() => setDeleteStaffConfirm(s.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-400/10 transition-colors" title="Delete Staff Member">
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              )}
-                            </>
+                          {deleteStaffConfirm === s.id ? (
+                            <div className="flex gap-1">
+                              <button onClick={() => deleteStaff(s.id)} className="p-1.5 rounded-lg text-red-400 hover:bg-red-400/10 text-xs font-heading font-bold uppercase px-2">Confirm</button>
+                              <button onClick={() => setDeleteStaffConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5"><X className="w-4 h-4" /></button>
+                            </div>
+                          ) : (
+                            <button onClick={() => setDeleteStaffConfirm(s.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-400/10 transition-colors" title="Delete Staff Member">
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           )}
                           {s.id === admin?.id && <span className="text-xs text-muted-foreground font-sans italic ml-1">You</span>}
                         </div>
