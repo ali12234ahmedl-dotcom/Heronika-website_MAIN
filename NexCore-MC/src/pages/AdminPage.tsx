@@ -12,7 +12,7 @@ import {
   TrendingUp, Package, Megaphone, UserCheck, Edit2, Ban, KeySquare, Save, ChevronLeft, ImageIcon,
   Swords, Store, ExternalLink, Palette, Globe, HelpCircle, Ticket, Tag, Wrench,
   ToggleLeft, ToggleRight, Star, ClipboardList, BookOpen, Send, FileText, Trophy, Upload, ImageOff,
-  Hammer, Code2, MessageCircle, MessageCircleMore, Flag, Sparkles, MessageSquareText, ScrollText, ChevronDown, Gavel,
+  Hammer, Code2, MessageCircle, MessageCircleMore, Flag, Sparkles, MessageSquareText, ScrollText, ChevronDown, Gavel, Mail,
 } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -110,7 +110,7 @@ interface FormField {
   placeholder: string; required: boolean; active: boolean; core?: boolean; options?: string[];
 }
 interface FormConfig { fields: FormField[]; }
-type AnnouncementForm = { title: string; body: string; type: AnnouncementType; pinned: boolean };
+type AnnouncementForm = { title: string; body: string; type: AnnouncementType; pinned: boolean; notifyEmail?: boolean };
 
 interface StoreItemAdmin {
   id: number; category: string; name: string; price: string; salePrice: string | null; icon: string;
@@ -912,10 +912,12 @@ export default function AdminPage() {
   const { announcements, loading: annLoading, refetch } = useAnnouncements();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Announcement | null>(null);
-  const [form, setForm] = useState<AnnouncementForm>({ title: "", body: "", type: "update", pinned: false });
+  const [form, setForm] = useState<AnnouncementForm>({ title: "", body: "", type: "update", pinned: false, notifyEmail: true });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
+  const [broadcastingId, setBroadcastingId] = useState<number | null>(null);
+  const [broadcastSuccess, setBroadcastSuccess] = useState<string | null>(null);
 
   
   const [orders, setOrders] = useState<Order[]>([]);
@@ -1590,8 +1592,8 @@ export default function AdminPage() {
   };
 
   
-  const openCreate = () => { setEditing(null); setForm({ title: "", body: "", type: "update", pinned: false }); setSaveError(""); setShowForm(true); };
-  const openEdit = (a: Announcement) => { setEditing(a); setForm({ title: a.title, body: a.body, type: a.type, pinned: a.pinned }); setSaveError(""); setShowForm(true); };
+  const openCreate = () => { setEditing(null); setForm({ title: "", body: "", type: "update", pinned: false, notifyEmail: true }); setSaveError(""); setShowForm(true); };
+  const openEdit = (a: Announcement) => { setEditing(a); setForm({ title: a.title, body: a.body, type: a.type, pinned: a.pinned, notifyEmail: false }); setSaveError(""); setShowForm(true); };
 
   const saveAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1608,8 +1610,36 @@ export default function AdminPage() {
       if (!r.ok) { setSaveError(d.error || "Save failed"); return; }
       setShowForm(false);
       refetch();
+      if (!editing && form.notifyEmail) {
+        if (d.emailStats?.sent > 0) {
+          setBroadcastSuccess(`Announcement posted and emailed to ${d.emailStats.sent} registered players!`);
+          setTimeout(() => setBroadcastSuccess(null), 5000);
+        }
+      }
     } catch { setSaveError("Network error"); }
     finally { setSaving(false); }
+  };
+
+  const broadcastAnnouncement = async (id: number) => {
+    setBroadcastingId(id);
+    setBroadcastSuccess(null);
+    try {
+      const res = await fetch(`${BASE}/api/announcements/${id}/broadcast`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const d = await res.json();
+      if (res.ok) {
+        setBroadcastSuccess(d.sent > 0 ? `Email broadcast sent to ${d.sent} registered players!` : (d.message || "Broadcast complete."));
+        setTimeout(() => setBroadcastSuccess(null), 5000);
+      } else {
+        alert(d.error || "Failed to broadcast email");
+      }
+    } catch {
+      alert("Network error broadcasting announcement");
+    } finally {
+      setBroadcastingId(null);
+    }
   };
 
   const deleteAnnouncement = async (id: number) => {
@@ -2983,6 +3013,17 @@ export default function AdminPage() {
           {}
           {activeTab === "announcements" && (
             <div>
+              {broadcastSuccess && (
+                <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
+                  className="mb-4 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-sans text-sm flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle className="w-4 h-4 shrink-0" />
+                    <span>{broadcastSuccess}</span>
+                  </div>
+                  <button onClick={() => setBroadcastSuccess(null)} className="text-emerald-400/60 hover:text-emerald-400"><X className="w-4 h-4" /></button>
+                </motion.div>
+              )}
+
               <div className="flex items-center justify-between mb-6">
                 <div>
                   <h1 className="font-display font-black text-white text-2xl uppercase">Announcements</h1>
@@ -3004,6 +3045,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 <div className="flex flex-col gap-3">
                   {announcements.map((a, i) => {
                     const tColor = typeColors[a.type as AnnouncementType] ?? typeColors.announcement;
+                    const isBroadcasting = broadcastingId === a.id;
                     return (
                       <motion.div key={a.id} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.04 }}
                         className={`bg-card border rounded-xl p-4 flex items-start gap-4 hover:border-white/15 transition-all ${a.pinned ? "border-primary/30" : "border-border/40"}`}>
@@ -3021,6 +3063,13 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </div>
                         {isOwner && (
                           <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              onClick={() => broadcastAnnouncement(a.id)}
+                              disabled={isBroadcasting}
+                              title="Broadcast this announcement via email to all registered players"
+                              className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors flex items-center gap-1 text-xs">
+                              {isBroadcasting ? <Loader2 className="w-4 h-4 animate-spin text-primary" /> : <Mail className="w-4 h-4" />}
+                            </button>
                             <button onClick={() => togglePin(a)} className={`p-1.5 rounded-lg transition-colors ${a.pinned ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-white hover:bg-white/5"}`}>
                               {a.pinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
                             </button>
@@ -7148,6 +7197,26 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       </label>
                     </div>
                   </div>
+
+                  {/* Email Broadcast Toggle */}
+                  <div className="p-3.5 rounded-xl bg-primary/5 border border-primary/20 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-2 rounded-lg bg-primary/10 text-primary">
+                        <Mail className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="text-xs font-heading font-bold text-white uppercase tracking-wider">Email Registered Players</div>
+                        <div className="text-[11px] text-muted-foreground font-sans">Automatically dispatch announcement to all registered emails</div>
+                      </div>
+                    </div>
+                    <label className="flex items-center cursor-pointer shrink-0">
+                      <div onClick={() => setForm(f => ({ ...f, notifyEmail: !f.notifyEmail }))}
+                        className={`w-11 h-6 rounded-full transition-colors relative ${form.notifyEmail ? "bg-primary" : "bg-muted"}`}>
+                        <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform ${form.notifyEmail ? "translate-x-5" : "translate-x-0.5"}`} />
+                      </div>
+                    </label>
+                  </div>
+
                   {saveError && <p className="text-red-400 text-sm font-sans">{saveError}</p>}
                   <div className="flex gap-3 pt-2">
                     <button type="button" onClick={() => setShowForm(false)}
