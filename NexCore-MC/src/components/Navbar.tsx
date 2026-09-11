@@ -19,51 +19,7 @@ const AVATAR_COLORS = [
   "from-cyan-500 to-teal-600",
 ];
 
-function getColor(name: string) {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
-  return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
-}
-
-function MinecraftAvatar({ username, size = 28, className = "" }: { username: string; size?: number; className?: string }) {
-  const [status, setStatus] = useState<"loading" | "ok" | "fallback">("loading");
-
-  const sources = [
-    `https://mc-heads.net/avatar/${encodeURIComponent(username)}/${size * 2}`,
-    `https://minotar.net/avatar/${encodeURIComponent(username)}/${size * 2}`,
-  ];
-  const [srcIndex, setSrcIndex] = useState(0);
-
-  const tryNext = () => {
-    if (srcIndex + 1 < sources.length) setSrcIndex(i => i + 1);
-    else setStatus("fallback");
-  };
-
-  if (status === "fallback") {
-    const color = getColor(username);
-    return (
-      <div
-        className={`flex items-center justify-center rounded-lg bg-gradient-to-br ${color} font-display font-black text-white shrink-0 ${className}`}
-        style={{ width: size, height: size, fontSize: size * 0.45 }}
-      >
-        {username[0]?.toUpperCase()}
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={sources[srcIndex]}
-      alt={`${username}'s skin`}
-      width={size}
-      height={size}
-      onLoad={() => setStatus("ok")}
-      onError={tryNext}
-      className={`rounded-lg object-cover border border-white/15 shrink-0 ${className}`}
-      style={{ width: size, height: size, imageRendering: "pixelated" }}
-    />
-  );
-}
+import { MinecraftAvatar } from "./MinecraftAvatar";
 
 export function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);

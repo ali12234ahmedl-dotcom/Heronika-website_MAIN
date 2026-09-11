@@ -99,14 +99,22 @@ router.get("/users", requireAuth, requireOwner, async (_req, res) => {
   } catch (err) { console.error(err); res.status(500).json({ error: "Failed to fetch users" }); }
 });
 
-router.patch("/users/:id", requireAuth, requireOwner, async (req: AuthReq, res) => {
+router.patch("/users/:id", requireAuth, async (req: AuthReq, res) => {
   try {
     const id = Number(req.params.id);
+    const isSelf = req.admin?.id === id;
+    const isOwnerUser = req.admin?.role && ["apex", "administrator", "admin", "owner", "co-owner"].includes(req.admin.role.toLowerCase());
+    
+    if (!isSelf && !isOwnerUser) {
+      res.status(403).json({ error: "Access denied. Requires Owner permissions or modifying your own account." });
+      return;
+    }
+
     const { role, password, username, permissions } = req.body;
 
     const updates: Record<string, unknown> = {};
-    if (role) updates.role = role.trim();
-    if (username) {
+    if (role && isOwnerUser) updates.role = role.trim();
+    if (username && (isSelf || isOwnerUser)) {
       if (typeof username !== "string" || username.trim().length < 2) { res.status(400).json({ error: "Username too short" }); return; }
       updates.username = username.trim();
     }
@@ -115,7 +123,7 @@ router.patch("/users/:id", requireAuth, requireOwner, async (req: AuthReq, res) 
       updates.passwordHash = await bcrypt.hash(password, 12);
     }
     if ("avatarUrl" in req.body) updates.avatarUrl = req.body.avatarUrl || null;
-    if ("permissions" in req.body) {
+    if ("permissions" in req.body && isOwnerUser) {
       updates.permissions = Array.isArray(permissions) ? JSON.stringify(permissions) : (permissions || null);
     }
 

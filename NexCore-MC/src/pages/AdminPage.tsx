@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useAnnouncements, type Announcement, type AnnouncementType } from "@/hooks/useAnnouncements";
 import { useServerSettings } from "@/contexts/ServerSettingsContext";
 import { FormattedRuleText } from "./RulesPage";
+import { ImageUploadInput } from "@/components/ImageUploadInput";
+import { MinecraftAvatar } from "@/components/MinecraftAvatar";
 import {
   LogIn, Plus, Trash2, Edit3, Pin, PinOff, LogOut, Shield, Crown, Bell, X, Check,
   User, ShoppingCart, Clock, CheckCircle, XCircle, BarChart3, Users, Settings,
@@ -2711,6 +2713,7 @@ export default function AdminPage() {
       const d = await r.json();
       if (!r.ok) { setAvatarError(d.error || "Failed to update"); return; }
       setAvatarSuccess("Profile photo updated!");
+      setAdmin(prev => prev ? { ...prev, avatarUrl: d.avatarUrl || null } : null);
       setStaffList(prev => prev.map(s => s.id === admin?.id ? { ...s, avatarUrl: d.avatarUrl } : s));
     } catch { setAvatarError("Network error"); }
     finally { setAvatarLoading(false); }
@@ -3813,11 +3816,23 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             onChange={e => setStaffForm(f => ({ ...f, discordUsername: e.target.value }))}
                             className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
                         </div>
-                        <div>
-                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1">Avatar URL (Optional)</label>
-                          <input type="text" placeholder="https://..." value={staffForm.avatarUrl || ""}
-                            onChange={e => setStaffForm(f => ({ ...f, avatarUrl: e.target.value }))}
-                            className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                        <div className="sm:col-span-2">
+                          <ImageUploadInput
+                            label="Avatar / Skin (Optional)"
+                            value={staffForm.avatarUrl || ""}
+                            onChange={url => setStaffForm(f => ({ ...f, avatarUrl: url }))}
+                            placeholder="Paste photo URL or upload file..."
+                            helpText="Upload a photo or leave empty to fetch skin via Mojang / Ely.by / Minotar fallbacks."
+                          />
+                          <div className="mt-2.5 p-2.5 rounded-xl border border-border/40 bg-muted/10 flex items-center gap-3">
+                            <MinecraftAvatar username={staffForm.username || "Steve"} avatarUrl={staffForm.avatarUrl} size={36} />
+                            <div className="text-xs">
+                              <div className="font-heading font-bold text-white">Avatar Preview</div>
+                              <div className="text-[11px] text-muted-foreground font-sans">
+                                {staffForm.avatarUrl ? "Custom Image Uploaded" : `Auto-fetching skin for '${staffForm.username || "Steve"}' with non-premium fallback`}
+                              </div>
+                            </div>
+                          </div>
                         </div>
                       </div>
                       <p className="text-xs text-muted-foreground font-sans italic">
@@ -3855,14 +3870,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       <motion.div key={s.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: i * 0.04 }}
                         className="grid grid-cols-[1fr_auto_1fr_auto] gap-4 px-5 py-4 items-center border-b border-border/20 last:border-0 hover:bg-white/3 transition-colors">
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-9 h-9 rounded-lg overflow-hidden border border-border/50 shrink-0 bg-background">
-                            <img
-                              src={s.avatarUrl || `https://mc-heads.net/avatar/${encodeURIComponent(s.username)}/36`}
-                              alt={s.username}
-                              className="w-full h-full object-cover"
-                              onError={e => { (e.target as HTMLImageElement).src = `${BASE}images/nexcore-logo.webp`; }}
-                            />
-                          </div>
+                          <MinecraftAvatar username={s.username} avatarUrl={s.avatarUrl} size={36} />
                           <div className="min-w-0">
                             <div className="font-heading font-bold text-white truncate">{s.username}</div>
                             <div className="text-[11px] text-muted-foreground font-sans">{new Date(s.createdAt).toLocaleDateString()}</div>
@@ -3967,15 +3975,13 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </div>
 
                         <div>
-                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1">Photo URL (Optional)</label>
-                          <div className="flex gap-2">
-                            <input value={staffEditAvatarUrl} onChange={e => setStaffEditAvatarUrl(e.target.value)} placeholder="https://..."
-                              className="flex-1 bg-background border border-border/50 rounded-xl px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
-                            {staffEditAvatarUrl && (
-                              <img src={staffEditAvatarUrl} alt="preview" className="w-9 h-9 rounded-lg object-cover border border-border/50 shrink-0"
-                                onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
-                            )}
-                          </div>
+                          <ImageUploadInput
+                            label="Photo / Avatar (Optional)"
+                            value={staffEditAvatarUrl}
+                            onChange={setStaffEditAvatarUrl}
+                            placeholder="https://... or upload file"
+                            helpText="Upload a file or leave empty to use Minecraft skin"
+                          />
                         </div>
 
                         <div>
@@ -4620,25 +4626,21 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   <p className="text-muted-foreground text-xs font-sans mb-4">
                     Set the browser tab icon (favicon) and site logo URL. Use a direct image link (PNG, ICO, WebP, SVG).
                   </p>
-                  <div className="space-y-3">
-                    <div>
-                      <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Favicon URL</label>
-                      <div className="flex gap-2 items-center">
-                        {siteForm.faviconUrl && <img src={siteForm.faviconUrl} alt="favicon preview" className="w-6 h-6 rounded object-cover border border-border/40" onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />}
-                        <input value={siteForm.faviconUrl} onChange={e => setSiteForm(f => ({ ...f, faviconUrl: e.target.value }))}
-                          placeholder="https://example.com/icon.png"
-                          className="flex-1 bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Logo URL (for navbar/cards)</label>
-                      <div className="flex gap-2 items-center">
-                        {siteForm.logoUrl && <img src={siteForm.logoUrl} alt="logo preview" className="w-8 h-8 rounded object-cover border border-border/40" onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />}
-                        <input value={siteForm.logoUrl} onChange={e => setSiteForm(f => ({ ...f, logoUrl: e.target.value }))}
-                          placeholder="https://example.com/logo.png"
-                          className="flex-1 bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
-                      </div>
-                    </div>
+                  <div className="space-y-4">
+                    <ImageUploadInput
+                      label="Favicon (Browser tab icon)"
+                      value={siteForm.faviconUrl}
+                      onChange={url => setSiteForm(f => ({ ...f, faviconUrl: url }))}
+                      placeholder="https://example.com/icon.png or upload image"
+                      helpText="Direct image link or local image file for browser tab icon."
+                    />
+                    <ImageUploadInput
+                      label="Logo (Navbar / Header logo)"
+                      value={siteForm.logoUrl}
+                      onChange={url => setSiteForm(f => ({ ...f, logoUrl: url }))}
+                      placeholder="https://example.com/logo.png or upload image"
+                      helpText="Direct image link or local image file for site navbar header."
+                    />
                     <button type="button" disabled={siteLoading} onClick={saveSiteSettings as unknown as React.MouseEventHandler}
                       className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all disabled:opacity-60">
                       {siteLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
@@ -4692,28 +4694,13 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
                   <ImageIcon className="w-4 h-4 text-primary" /> Profile Photo
                 </h3>
-                <form onSubmit={updateMyAvatar} className="space-y-3">
-                  <div className="flex items-center gap-4 mb-2">
-                    <div className="w-16 h-16 rounded-xl overflow-hidden border-2 border-border/50 bg-background shrink-0">
-                      <img
-                        src={avatarForm.trim() || `https://mc-heads.net/avatar/${encodeURIComponent(admin.username)}/64`}
-                        alt="Preview"
-                        className="w-full h-full object-cover"
-                        onError={e => { (e.target as HTMLImageElement).src = `${import.meta.env.BASE_URL}images/nexcore-logo.webp`; }}
-                      />
-                    </div>
-                    <div className="flex-1">
-                      <p className="text-xs text-muted-foreground font-sans leading-relaxed">
-                        Paste any image URL below. Leave empty to use your Minecraft skin.
-                      </p>
-                    </div>
-                  </div>
-                  <input
-                    type="text"
+                <form onSubmit={updateMyAvatar} className="space-y-4">
+                  <ImageUploadInput
+                    label="Profile Photo"
                     value={avatarForm}
-                    onChange={e => setAvatarForm(e.target.value)}
-                    placeholder="https://example.com/photo.png or /images/photo.png"
-                    className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
+                    onChange={setAvatarForm}
+                    placeholder="https://example.com/photo.png or upload image file..."
+                    helpText="Upload any image file from your device or paste an image URL. Leave empty to use your Minecraft skin."
                   />
                   {avatarError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {avatarError}</p>}
                   {avatarSuccess && <p className="text-green-400 text-sm font-sans">✓ {avatarSuccess}</p>}

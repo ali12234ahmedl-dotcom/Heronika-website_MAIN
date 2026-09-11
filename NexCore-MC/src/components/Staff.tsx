@@ -4,6 +4,8 @@ import { Loader2, Shield, Code2, Hammer } from "lucide-react";
 import type { ReactNode } from "react";
 import { useServerSettings } from "@/contexts/ServerSettingsContext";
 
+import { MinecraftAvatar } from "./MinecraftAvatar";
+
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 const STAFF_LADDER = ["Apex", "Administrator", "Supervisor", "Associate", "Tier Test Coordinator", "Tier Test Manager", "Apprentice", "owner", "co-owner", "admin", "staff"];
@@ -32,7 +34,6 @@ function teamGroup(
             start: member.roleStartColor || fallback.start,
             end: member.roleEndColor || fallback.end,
           };
-          const avatarUrl = member.avatarUrl || `https://mc-heads.net/avatar/${encodeURIComponent(member.username)}/128`;
           return (
             <motion.div
               key={member.id}
@@ -43,14 +44,12 @@ function teamGroup(
               className="group bg-background border border-border/50 rounded-2xl p-6 text-center hover:border-primary/40 transition-colors"
             >
               <div className="mb-6 flex items-center justify-center">
-                <div className="w-32 h-32 rounded-full overflow-hidden border-2 border-primary/40 shadow-[0_0_20px_hsl(var(--primary)_/_0.2)] group-hover:scale-105 transition-transform duration-500 bg-card">
-                  <img
-                    src={avatarUrl}
-                    alt={member.username}
-                    className="w-full h-full object-cover"
-                    onError={e => {
-                      (e.target as HTMLImageElement).src = `${BASE}images/nexcore-logo.webp`;
-                    }}
+                <div className="w-32 h-32 rounded-full overflow-hidden border-2 border-primary/40 shadow-[0_0_20px_hsl(var(--primary)_/_0.2)] group-hover:scale-105 transition-transform duration-500 bg-card flex items-center justify-center">
+                  <MinecraftAvatar
+                    username={member.username}
+                    avatarUrl={member.avatarUrl}
+                    size={128}
+                    className="w-full h-full rounded-full border-none"
                   />
                 </div>
               </div>
