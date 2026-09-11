@@ -8,6 +8,7 @@ import {
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
+import { AuthGateCard } from "@/components/AuthGateCard";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -314,7 +315,13 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
 
                 {appsOpen && (
                   <>
-                    {formConfig ? (
+                    {!player ? (
+                      <AuthGateCard
+                        title={`Sign In to Apply for ${meta.teamTag}`}
+                        description={`You must be logged in to your account to submit a ${meta.teamTag} application. This allows us to track your status and notify you on decision.`}
+                        typeLabel={`${meta.teamTag} Application Locked`}
+                      />
+                    ) : formConfig ? (
                       <form onSubmit={handleSubmit}
                         className="bg-card border border-border/40 rounded-2xl overflow-hidden">
                         <div className="h-1 bg-gradient-to-r from-primary to-accent" />

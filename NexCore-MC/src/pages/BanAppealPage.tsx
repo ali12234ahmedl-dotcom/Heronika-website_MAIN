@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
+import { AuthGateCard } from "@/components/AuthGateCard";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -260,7 +261,13 @@ export default function BanAppealPage() {
                 {}
                 {appealsOpen && (
                   <>
-                    {formConfig ? (
+                    {!player ? (
+                      <AuthGateCard
+                        title="Sign In to Submit Ban Appeal"
+                        description="You must be signed in to your account to submit a ban appeal. This allows our staff team to verify your account and process your request."
+                        typeLabel="Ban Appeal Locked"
+                      />
+                    ) : formConfig ? (
                       <form onSubmit={handleSubmit} className="bg-card border border-border/40 rounded-2xl overflow-hidden">
                         <div className="h-1 bg-gradient-to-r from-primary to-accent" />
                         <div className="p-8 space-y-6">

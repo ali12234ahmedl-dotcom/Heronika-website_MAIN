@@ -4,6 +4,8 @@ import { motion } from "framer-motion";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
+import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
+import { AuthGateCard } from "@/components/AuthGateCard";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -55,9 +57,20 @@ export function SupportActionPage({
   accentClass,
   icon,
 }: SupportActionPageProps) {
+  const { player } = usePlayerAuth();
   const [formConfig, setFormConfig] = useState<FormConfig | null>(null);
   const [form, setForm] = useState<Record<string, string>>(EMPTY_FORM);
   const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    if (player) {
+      setForm(prev => ({
+        ...prev,
+        name: prev.name || player.username,
+        minecraftUsername: prev.minecraftUsername || player.minecraftUsername || player.username,
+      }));
+    }
+  }, [player]);
 
   useEffect(() => {
     fetch(`${BASE}/api/support/form`)
@@ -170,21 +183,29 @@ export function SupportActionPage({
 
       <section className="pb-16">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 grid gap-6">
-          <motion.form onSubmit={handleSubmit} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="rounded-2xl border border-border/50 bg-card p-6 md:p-8 space-y-6">
-            <div>
-              <h2 className="font-display font-black text-white text-2xl uppercase mb-2">Request details</h2>
-              <p className="text-sm text-muted-foreground font-sans">Use the same fields for every request. Staff can read the context faster when you keep it simple and complete.</p>
-            </div>
+          {!player ? (
+            <AuthGateCard
+              title={`Sign In to Submit ${eyebrow}`}
+              description={`You must be signed in to your account to submit a ${eyebrow} request. This ensures our support staff can process your request accurately.`}
+              typeLabel={`${eyebrow} Form Locked`}
+            />
+          ) : (
+            <motion.form onSubmit={handleSubmit} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="rounded-2xl border border-border/50 bg-card p-6 md:p-8 space-y-6">
+              <div>
+                <h2 className="font-display font-black text-white text-2xl uppercase mb-2">Request details</h2>
+                <p className="text-sm text-muted-foreground font-sans">Use the same fields for every request. Staff can read the context faster when you keep it simple and complete.</p>
+              </div>
 
-            <div className="grid gap-5 md:grid-cols-2">
-              {activeFields.map(renderField)}
-            </div>
+              <div className="grid gap-5 md:grid-cols-2">
+                {activeFields.map(renderField)}
+              </div>
 
-            <button type="submit" className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-heading font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-fuchsia-500 to-violet-600 text-white hover:scale-[1.02] transition-transform">
-              Save request
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </motion.form>
+              <button type="submit" className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-heading font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-fuchsia-500 to-violet-600 text-white hover:scale-[1.02] transition-transform">
+                Save request
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </motion.form>
+          )}
 
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.16 }} className="rounded-2xl border border-border/50 bg-card p-6 md:p-8">
             <h2 className="font-display font-black text-white text-2xl uppercase mb-4">Next step</h2>

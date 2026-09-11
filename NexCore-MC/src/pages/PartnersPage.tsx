@@ -4,6 +4,8 @@ import { Youtube, ExternalLink, Users, Star, Send, Loader2, AlertTriangle, Check
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { useServerSettings } from "@/contexts/ServerSettingsContext";
+import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
+import { AuthGateCard } from "@/components/AuthGateCard";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -29,6 +31,7 @@ function getPlatformIcon(platform: string) {
 
 export default function PartnersPage() {
   const { partnerAppsOpen } = useServerSettings();
+  const { player } = usePlayerAuth();
   const [partners, setPartners] = useState<Partner[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -227,6 +230,12 @@ export default function PartnersPage() {
               <div className="py-3 px-4 rounded-xl bg-muted/20 border border-border/40 text-muted-foreground font-heading text-sm">
                 Partner applications are currently closed. Check back later!
               </div>
+            ) : !player ? (
+              <AuthGateCard
+                title="Sign In to Apply for Partnership"
+                description="You must be signed in to your account to submit a partner application. This allows our team to contact you directly."
+                typeLabel="Partner Application Locked"
+              />
             ) : !showForm ? (
               <button onClick={() => setShowForm(true)}
                 className="px-8 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all">
