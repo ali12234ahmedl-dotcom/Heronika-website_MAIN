@@ -1,11 +1,9 @@
 import { Router } from "express";
 import { db } from "../../lib/db/src/index.js";
 import { siteSettingsTable } from "../../lib/db/src/schema/index.js";
-import { eq, desc } from "drizzle-orm";
 import { requireAuth, requireOwner } from "../middlewares/auth.js";
 import type { AdminPayload } from "../middlewares/auth.js";
 import type { Request } from "express";
-import nodemailer from "nodemailer";
 
 type AuthReq = Request & { admin?: AdminPayload };
 
@@ -33,11 +31,6 @@ const DEFAULTS = {
   logoUrl: "",
   tickerText: "",
   partnerAppsOpen: false,
-  smtpHost: "",
-  smtpPort: "587",
-  smtpUser: "",
-  smtpPass: "",
-  smtpFrom: "",
 };
 
 router.get("/", async (_req, res) => {
@@ -57,8 +50,7 @@ router.patch("/", requireAuth, requireOwner, async (req: AuthReq, res) => {
       bannerEnabled, bannerText, bannerColor, bannerLink,
       maintenanceMode, maintenanceMessage, maintenanceSubtitle,
       faviconUrl, logoUrl, tickerText, partnerAppsOpen,
-      discordWebhookUrl, discordBotToken, discordGuildId, discordChannelId, discordStaffRoleId,
-      smtpHost, smtpPort, smtpUser, smtpPass, smtpFrom,
+      discordWebhookUrl, discordBotToken, discordGuildId, discordChannelId, discordStaffRoleId
     } = req.body;
     const updates: Record<string, unknown> = {};
     if (serverName?.trim()) updates.serverName = serverName.trim();
@@ -82,11 +74,6 @@ router.patch("/", requireAuth, requireOwner, async (req: AuthReq, res) => {
     if (logoUrl !== undefined) updates.logoUrl = logoUrl;
     if (tickerText !== undefined) updates.tickerText = tickerText;
     if (partnerAppsOpen !== undefined) updates.partnerAppsOpen = partnerAppsOpen;
-    if (smtpHost !== undefined) updates.smtpHost = smtpHost.trim();
-    if (smtpPort !== undefined) updates.smtpPort = smtpPort.toString().trim();
-    if (smtpUser !== undefined) updates.smtpUser = smtpUser.trim();
-    if (smtpPass !== undefined) updates.smtpPass = smtpPass.trim();
-    if (smtpFrom !== undefined) updates.smtpFrom = smtpFrom.trim();
     if (req.body.roleColors !== undefined) {
       updates.roleColors = typeof req.body.roleColors === "object" ? JSON.stringify(req.body.roleColors) : req.body.roleColors;
     }
@@ -190,46 +177,6 @@ router.put("/role-colors", requireAuth, requireOwner, async (req: AuthReq, res) 
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Failed to update role colors" });
-  }
-});
-
-
-// Test SMTP email — fires a test email to verify settings
-router.post("/test-email", requireAuth, requireOwner, async (req: AuthReq, res) => {
-  try {
-    const { pool } = await import("../../lib/db/src/index.js");
-    const result = await pool.query("SELECT smtp_host, smtp_port, smtp_user, smtp_pass, smtp_from, server_name FROM site_settings LIMIT 1");
-    const s = result.rows[0];
-
-    if (!s?.smtp_host || !s?.smtp_user || !s?.smtp_pass) {
-      res.status(400).json({ error: "SMTP settings are not configured yet. Fill in all fields and save first." });
-      return;
-    }
-
-    const toAddress: string = req.body?.to || s.smtp_user;
-    const transporter = nodemailer.createTransport({
-      host: s.smtp_host,
-      port: parseInt(s.smtp_port ?? "587"),
-      secure: parseInt(s.smtp_port ?? "587") === 465,
-      auth: { user: s.smtp_user, pass: s.smtp_pass },
-      tls: { rejectUnauthorized: false },
-    });
-
-    await transporter.sendMail({
-      from: `"${s.server_name || "HERONIKA NETWORK"}" <${s.smtp_from || s.smtp_user}>`,
-      to: toAddress,
-      subject: `✅ Test Email — ${s.server_name || "HERONIKA NETWORK"} Panel`,
-      html: `<div style="font-family:sans-serif;padding:24px;background:#0f0f0f;color:#e5e7eb;border-radius:12px;">
-        <h2 style="color:#a78bfa;">✅ Email is working!</h2>
-        <p>Your SMTP settings are configured correctly on the ${s.server_name || "HERONIKA NETWORK"} admin panel.</p>
-        <p style="color:#6b7280;font-size:12px;">Sent at ${new Date().toISOString()}</p>
-      </div>`,
-    });
-
-    res.json({ ok: true, message: `Test email sent to ${toAddress}. Check your inbox!` });
-  } catch (err: any) {
-    console.error("Test email error:", err);
-    res.status(500).json({ error: err?.message || "Failed to send test email. Check your SMTP credentials." });
   }
 });
 

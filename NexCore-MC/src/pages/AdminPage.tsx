@@ -980,7 +980,6 @@ export default function AdminPage() {
     bannerEnabled: false, bannerText: "", bannerColor: "primary", bannerLink: "",
     maintenanceMode: false, maintenanceMessage: "We are performing scheduled maintenance.", maintenanceSubtitle: "We'll be back shortly. Follow our Discord for live updates.",
     faviconUrl: "/images/heronika-favicon.png", logoUrl: "/images/heronika-logo.png", tickerText: "",
-    smtpHost: "", smtpPort: "587", smtpUser: "", smtpPass: "", smtpFrom: "",
   });
 
   
@@ -1965,11 +1964,6 @@ export default function AdminPage() {
           faviconUrl: d.faviconUrl ?? "",
           logoUrl: d.logoUrl ?? "",
           tickerText: d.tickerText ?? "",
-          smtpHost: d.smtpHost ?? "",
-          smtpPort: d.smtpPort ?? "587",
-          smtpUser: d.smtpUser ?? "",
-          smtpPass: d.smtpPass ?? "",
-          smtpFrom: d.smtpFrom ?? "",
         });
       }
     } catch {  }
@@ -4534,71 +4528,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 </div>
               )}
 
-              {/* Email / SMTP Settings (owner only) */}
-              {isOwner && (
-                <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
-                  <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-1 flex items-center gap-2">
-                    <span className="text-lg">📧</span> Email / SMTP Settings
-                  </h3>
-                  <p className="text-muted-foreground text-xs font-sans mb-4">
-                    Configure outbound email so announcements are automatically sent to all registered players. Works with Gmail, Outlook, Mailgun, or any SMTP provider.
-                  </p>
-                  <div className="space-y-3">
-                    {[
-                      { key: "smtpHost",  label: "SMTP Host",           placeholder: "e.g. smtp.gmail.com",          hint: "Your email provider's SMTP server address" },
-                      { key: "smtpPort",  label: "SMTP Port",           placeholder: "587 (TLS) or 465 (SSL)",       hint: "Use 587 for most providers (TLS). Use 465 for SSL." },
-                      { key: "smtpUser",  label: "SMTP Username / Email", placeholder: "e.g. noreply@heronika.net",  hint: "The email address you log in with" },
-                      { key: "smtpPass",  label: "SMTP Password / App Password", placeholder: "Your app password", hint: "For Gmail: use an App Password (not your regular password)" },
-                      { key: "smtpFrom",  label: "From Address (optional)", placeholder: "e.g. HERONIKA <noreply@heronika.net>", hint: "Displayed as the sender. Leave blank to use SMTP username." },
-                    ].map(({ key, label, placeholder, hint }) => (
-                      <div key={key}>
-                        <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">{label}</label>
-                        <input
-                          type={key === "smtpPass" ? "password" : "text"}
-                          value={(siteForm as unknown as Record<string, string>)[key] ?? ""}
-                          onChange={e => setSiteForm(f => ({ ...f, [key]: e.target.value }))}
-                          placeholder={placeholder}
-                          autoComplete={key === "smtpPass" ? "new-password" : "off"}
-                          className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
-                        />
-                        <p className="text-muted-foreground text-[11px] mt-1 font-sans">{hint}</p>
-                      </div>
-                    ))}
-                    <div className="p-3 rounded-xl bg-blue-500/8 border border-blue-500/20 text-blue-300 text-[11px] font-sans leading-relaxed">
-                      💡 <strong>Gmail tip:</strong> Enable 2FA on your Google account, then go to <em>Google Account → Security → App Passwords</em> and generate a password for "Mail".
-                    </div>
-                    <button
-                      type="button"
-                      disabled={siteLoading}
-                      onClick={saveSiteSettings as unknown as React.MouseEventHandler}
-                      className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all disabled:opacity-60"
-                    >
-                      {siteLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                      Save Email Settings
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const res = await fetch(`${BASE}/api/settings/test-email`, {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-                          body: JSON.stringify({ to: (siteForm as any).smtpUser }),
-                        });
-                        const d = await res.json();
-                        if (res.ok) setSiteSuccess(d.message || "Test email sent!");
-                        else setSiteError(d.error || "Failed to send test email.");
-                      }}
-                      className="w-full flex items-center justify-center gap-2 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20 transition-all"
-                    >
-                      📨 Send Test Email
-                    </button>
-                    {siteError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {siteError}</p>}
-                    {siteSuccess && <p className="text-green-400 text-sm font-sans">✓ {siteSuccess}</p>}
-                  </div>
-                </div>
-              )}
-
-
+              {/* Banner / Alert Bar (owner only) */}
               {isOwner && (
                 <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
                   <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-1 flex items-center gap-2">

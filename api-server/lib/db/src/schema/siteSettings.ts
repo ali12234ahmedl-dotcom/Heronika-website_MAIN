@@ -33,11 +33,6 @@ export const siteSettingsTable = sqliteTable("site_settings", {
   partnerFormConfig: text("partner_form_config"),
   banAppealsOpen: integer("ban_appeals_open", { mode: "boolean" }).default(false),
   roleColors: text("role_colors"),
-  smtpHost: text("smtp_host").default(""),
-  smtpPort: text("smtp_port").default("587"),
-  smtpUser: text("smtp_user").default(""),
-  smtpPass: text("smtp_pass").default(""),
-  smtpFrom: text("smtp_from").default(""),
   updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 

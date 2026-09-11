@@ -3,7 +3,6 @@ import { db } from "../../lib/db/src/index.js";
 import { announcementsTable } from "../../lib/db/src/schema/index.js";
 import { eq, desc } from "drizzle-orm";
 import { requireAuth, requireOwner } from "../middlewares/auth.js";
-import { sendMassAnnouncementEmail } from "../utils/massMailer.js";
 import type { Request } from "express";
 import type { AdminPayload } from "../middlewares/auth.js";
 
@@ -44,15 +43,6 @@ router.post("/", requireAuth, requireOwner, async (req: AuthRequest, res) => {
         authorRole: admin.role,
       })
       .returning();
-
-    // Trigger mass email to all registered users asynchronously
-    sendMassAnnouncementEmail({
-      title: created.title,
-      body: created.body,
-      type: created.type,
-      authorName: admin.username,
-    }).catch(() => {});
-
     res.status(201).json(created);
   } catch (err) {
     console.error(err);

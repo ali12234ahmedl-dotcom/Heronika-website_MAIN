@@ -1,7 +1,6 @@
-import { Router, type Request } from "express";
+import { Router } from "express";
 import { pool } from "../../lib/db/src/index.js";
 import { requireAuth, requireOwner } from "../middlewares/auth.js";
-import { notifyApplicationStatusChange } from "../utils/discordNotifier.js";
 
 const router = Router();
 
@@ -180,7 +179,7 @@ router.get("/", requireAuth, async (_req, res) => {
   } finally { client.release(); }
 });
 
-router.patch("/:id", requireAuth, async (req: Request & { admin?: any }, res) => {
+router.patch("/:id", requireAuth, async (req, res) => {
   const client = await pool.connect();
   try {
     const { status, adminNotes } = req.body;
@@ -191,18 +190,7 @@ router.patch("/:id", requireAuth, async (req: Request & { admin?: any }, res) =>
        WHERE id = $3 RETURNING *`,
       [status ?? null, adminNotes ?? null, req.params.id]
     );
-    const updated = rows[0];
-    if (updated) {
-      notifyApplicationStatusChange({
-        appType: "Builder",
-        username: updated.minecraft_username || updated.username || "Applicant",
-        discordUsername: updated.discord_username,
-        status: updated.status || "pending",
-        adminNotes: updated.admin_notes,
-        reviewerName: req.admin?.username,
-      }).catch(() => {});
-    }
-    res.json(updated);
+    res.json(rows[0]);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Failed to update." });
