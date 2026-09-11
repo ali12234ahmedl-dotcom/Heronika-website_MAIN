@@ -23,9 +23,19 @@ interface AdminUser {
   roleStartColor?: string | null;
   roleEndColor?: string | null;
   permissions?: string[] | string | null;
+  overrides?: Record<string, boolean> | string | null;
   createdAt: string;
 }
-interface PlayerAccount { id: number; username: string; minecraftUsername: string; email: string | null; suspended: boolean; role: string; createdAt: string; }
+interface PlayerAccount {
+  id: number;
+  username: string;
+  minecraftUsername: string;
+  email: string | null;
+  suspended: boolean;
+  role: string;
+  overrides?: Record<string, boolean> | string | null;
+  createdAt: string;
+}
 interface Order {
   id: number; playerUsername: string; minecraftUsername: string;
   itemName: string; itemType: string; gamemode: string;
@@ -40,7 +50,7 @@ interface Stats {
   recentOrders: Order[]; recentPlayers: PlayerAccount[];
 }
 
-type TabId = "dashboard" | "announcements" | "orders" | "players" | "public-chat" | "store" | "gamemodes" | "vote-sites" | "faq" | "coupons" | "staff" | "settings" | "staff-apps" | "builder-apps" | "developer-apps" | "rules" | "ban-appeals" | "mute-appeals" | "reports" | "suggestions" | "feedback" | "partners" | "partner-apps" | "tier-tests" | "logs";
+type TabId = "dashboard" | "announcements" | "orders" | "players" | "public-chat" | "store" | "gamemodes" | "vote-sites" | "faq" | "coupons" | "staff" | "permissions" | "settings" | "staff-apps" | "builder-apps" | "developer-apps" | "rules" | "ban-appeals" | "mute-appeals" | "reports" | "suggestions" | "feedback" | "partners" | "partner-apps" | "tier-tests" | "logs";
 
 interface Partner {
   id: number; name: string; platform: string; channelUrl: string;
@@ -138,26 +148,27 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode; ownerOnly?: boole
   { id: "orders",        label: "Orders",         icon: <ShoppingCart className="w-4 h-4" /> },
   { id: "players",       label: "Players",        icon: <Users className="w-4 h-4" /> },
   { id: "public-chat",   label: "Public Chat",     icon: <MessageCircle className="w-4 h-4" /> },
-  { id: "store",         label: "Store",          icon: <Store className="w-4 h-4" />, ownerOnly: true },
-  { id: "gamemodes",     label: "Gamemodes",      icon: <Swords className="w-4 h-4" />, ownerOnly: true },
-  { id: "vote-sites",    label: "Vote Sites",     icon: <Globe className="w-4 h-4" />, ownerOnly: true },
-  { id: "faq",           label: "FAQ",            icon: <HelpCircle className="w-4 h-4" />, ownerOnly: true },
-  { id: "coupons",       label: "Coupons",        icon: <Ticket className="w-4 h-4" />, ownerOnly: true },
-  { id: "staff",         label: "Team Members",   icon: <Shield className="w-4 h-4" />, ownerOnly: true },
-  { id: "staff-apps",   label: "Staff Apps",     icon: <ClipboardList className="w-4 h-4" />, ownerOnly: true },
-  { id: "builder-apps", label: "Builder Apps",   icon: <Hammer className="w-4 h-4" />, ownerOnly: true },
-  { id: "developer-apps", label: "Developer Apps", icon: <Code2 className="w-4 h-4" />, ownerOnly: true },
-  { id: "rules",        label: "Rules & Info",   icon: <BookOpen className="w-4 h-4" />, ownerOnly: true },
-  { id: "ban-appeals",   label: "Ban Appeals",    icon: <Ban className="w-4 h-4" />, ownerOnly: true },
-  { id: "mute-appeals",  label: "Mute Appeals",   icon: <MessageCircleMore className="w-4 h-4" />, ownerOnly: true },
-  { id: "reports",       label: "Reports",        icon: <Flag className="w-4 h-4" />, ownerOnly: true },
-  { id: "suggestions",   label: "Suggestions",    icon: <Sparkles className="w-4 h-4" />, ownerOnly: true },
-  { id: "feedback",      label: "Feedback",       icon: <MessageSquareText className="w-4 h-4" />, ownerOnly: true },
-  { id: "partners",      label: "Partners",       icon: <Star className="w-4 h-4" />, ownerOnly: true },
-  { id: "partner-apps",  label: "Partner Apps",   icon: <Send className="w-4 h-4" />, ownerOnly: true },
+  { id: "store",         label: "Store",          icon: <Store className="w-4 h-4" /> },
+  { id: "gamemodes",     label: "Gamemodes",      icon: <Swords className="w-4 h-4" /> },
+  { id: "vote-sites",    label: "Vote Sites",     icon: <Globe className="w-4 h-4" /> },
+  { id: "faq",           label: "FAQ",            icon: <HelpCircle className="w-4 h-4" /> },
+  { id: "coupons",       label: "Coupons",        icon: <Ticket className="w-4 h-4" /> },
+  { id: "staff",         label: "Team Members",   icon: <Shield className="w-4 h-4" /> },
+  { id: "permissions",   label: "Permissions",    icon: <KeyRound className="w-4 h-4" /> },
+  { id: "staff-apps",   label: "Staff Apps",     icon: <ClipboardList className="w-4 h-4" /> },
+  { id: "builder-apps", label: "Builder Apps",   icon: <Hammer className="w-4 h-4" /> },
+  { id: "developer-apps", label: "Developer Apps", icon: <Code2 className="w-4 h-4" /> },
+  { id: "rules",        label: "Rules & Info",   icon: <BookOpen className="w-4 h-4" /> },
+  { id: "ban-appeals",   label: "Ban Appeals",    icon: <Ban className="w-4 h-4" /> },
+  { id: "mute-appeals",  label: "Mute Appeals",   icon: <MessageCircleMore className="w-4 h-4" /> },
+  { id: "reports",       label: "Reports",        icon: <Flag className="w-4 h-4" /> },
+  { id: "suggestions",   label: "Suggestions",    icon: <Sparkles className="w-4 h-4" /> },
+  { id: "feedback",      label: "Feedback",       icon: <MessageSquareText className="w-4 h-4" /> },
+  { id: "partners",      label: "Partners",       icon: <Star className="w-4 h-4" /> },
+  { id: "partner-apps",  label: "Partner Apps",   icon: <Send className="w-4 h-4" /> },
   { id: "tier-tests",    label: "Tier Tests",     icon: <Trophy className="w-4 h-4" /> },
   { id: "settings",      label: "Settings",       icon: <Settings className="w-4 h-4" /> },
-  { id: "logs",          label: "Audit Logs",     icon: <ScrollText className="w-4 h-4" />, ownerOnly: true },
+  { id: "logs",          label: "Audit Logs",     icon: <ScrollText className="w-4 h-4" /> },
 ];
 
 
@@ -196,7 +207,7 @@ const COLOR_PRESETS = [
 ];
 
 const TAB_PERMISSIONS: Record<TabId, string> = {
-  dashboard: "*",
+  dashboard: "dashboard",
   announcements: "manage_content",
   orders: "manage_store",
   players: "manage_players",
@@ -205,36 +216,68 @@ const TAB_PERMISSIONS: Record<TabId, string> = {
   gamemodes: "manage_gamemodes",
   "vote-sites": "manage_content",
   faq: "manage_content",
-  coupons: "manage_content",
+  coupons: "manage_store",
   staff: "manage_staff",
-  "staff-apps": "manage_appeals",
-  "builder-apps": "manage_appeals",
-  "developer-apps": "manage_appeals",
+  permissions: "manage_permissions",
+  "staff-apps": "manage_staff_apps",
+  "builder-apps": "manage_builder_apps",
+  "developer-apps": "manage_dev_apps",
   rules: "manage_rules",
-  "ban-appeals": "manage_appeals",
-  "mute-appeals": "manage_appeals",
-  reports: "manage_appeals",
-  suggestions: "manage_appeals",
-  feedback: "manage_appeals",
-  partners: "manage_content",
-  "partner-apps": "manage_appeals",
+  "ban-appeals": "manage_ban_appeals",
+  "mute-appeals": "manage_mute_appeals",
+  reports: "manage_reports",
+  suggestions: "manage_suggestions",
+  feedback: "manage_feedback",
+  partners: "manage_partners",
+  "partner-apps": "manage_partners",
   "tier-tests": "manage_tier_tests",
   settings: "manage_staff",
-  logs: "*",
+  logs: "manage_audit_logs",
 };
 
-const PERMISSION_DEFINITIONS = [
-  { key: "manage_players", label: "Manage Players", desc: "View, edit roles, suspend, and reset player passwords" },
-  { key: "manage_roles", label: "Manage Roles & Badges", desc: "Create, edit colors, and delete custom roles" },
-  { key: "manage_rules", label: "Manage Rules", desc: "Add, edit formatting, reorder, and delete server rules" },
-  { key: "manage_staff", label: "Manage Staff", desc: "Create staff accounts, edit roles, and assign custom permissions" },
-  { key: "manage_content", label: "Manage Website Content", desc: "Announcements, FAQ, Vote Sites, Coupons, Partners, Theme" },
-  { key: "manage_gamemodes", label: "Manage Game Modes", desc: "Add, edit, reorder, and delete server game modes" },
-  { key: "manage_store", label: "Manage Store & Orders", desc: "Store items, categories, and fulfill player orders" },
-  { key: "manage_appeals", label: "Manage Applications & Appeals", desc: "Staff apps, builder/dev apps, ban appeals, reports, feedback" },
-  { key: "manage_chat", label: "Manage Public Chat", desc: "View and moderate real-time public chat logs" },
-  { key: "manage_tier_tests", label: "Manage Tier Tests", desc: "Add and manage player tier test leaderboard entries" },
+export interface PermissionDefinition {
+  key: string;
+  label: string;
+  desc: string;
+  category: "Applications & Appeals" | "Community & Content" | "Administration & Management";
+}
+
+const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
+  // Applications & Appeals
+  { key: "manage_staff_apps", label: "Staff Applications", desc: "Access and review staff application submissions", category: "Applications & Appeals" },
+  { key: "manage_builder_apps", label: "Builder Applications", desc: "Access and review builder team application submissions", category: "Applications & Appeals" },
+  { key: "manage_dev_apps", label: "Developer Applications", desc: "Access and review dev team application submissions", category: "Applications & Appeals" },
+  { key: "manage_ban_appeals", label: "Ban Appeals", desc: "Access and review submitted player ban appeals", category: "Applications & Appeals" },
+  { key: "manage_mute_appeals", label: "Mute Appeals", desc: "Access and review player mute appeal submissions", category: "Applications & Appeals" },
+  { key: "manage_reports", label: "Player Reports", desc: "Review and act on player reports and tickets", category: "Applications & Appeals" },
+  
+  // Community & Content
+  { key: "manage_rules", label: "Rules & Informations", desc: "Edit server rules, staff information, and guidelines", category: "Community & Content" },
+  { key: "manage_suggestions", label: "Suggestions", desc: "Review, approve, or reject player suggestions", category: "Community & Content" },
+  { key: "manage_feedback", label: "Player Feedback", desc: "Review player feedback and rating submissions", category: "Community & Content" },
+  { key: "manage_partners", label: "Partners & Partner Apps", desc: "Manage content partners and partner applications", category: "Community & Content" },
+  { key: "manage_content", label: "Website Content", desc: "Announcements, FAQ, Vote Sites, and site content", category: "Community & Content" },
+
+  // Administration & Management
+  { key: "manage_staff", label: "Team & Staff Management", desc: "Create staff accounts and manage team members", category: "Administration & Management" },
+  { key: "manage_players", label: "Players Management", desc: "View players, manage ranks, suspend, reset passwords", category: "Administration & Management" },
+  { key: "manage_tier_tests", label: "Tier Test System", desc: "Manage tier test categories, players, and leaderboard", category: "Administration & Management" },
+  { key: "manage_store", label: "Store & Coupons", desc: "Manage store packages, coupons, and orders", category: "Administration & Management" },
+  { key: "manage_permissions", label: "Global Role Permissions", desc: "Configure base role permissions matrix & overrides", category: "Administration & Management" },
+  { key: "manage_audit_logs", label: "Audit Logs", desc: "View detailed audit logs of all staff & admin actions", category: "Administration & Management" },
 ];
+
+const DEFAULT_ROLE_BASE_PERMISSIONS: Record<string, string[]> = {
+  Apprentice: ["manage_rules", "manage_staff_apps", "manage_dev_apps", "manage_tier_tests"],
+  Associate: ["manage_staff_apps"],
+  Supervisor: ["*"],
+  "Tier Test Coordinator": ["manage_tier_tests"],
+  "Tier Test Manager": ["manage_tier_tests"],
+  Builder: ["manage_builder_apps"],
+  Developer: ["manage_dev_apps"],
+  "Developer+": ["manage_dev_apps"],
+  Staff: ["manage_staff_apps", "manage_rules"],
+};
 
 const DEFAULT_ROLES = [
   "Apex", "Administrator", "Supervisor", "Associate", "Tier Test Coordinator", "Tier Test Manager", "Apprentice",
@@ -899,7 +942,7 @@ export default function AdminPage() {
   const [staffList, setStaffList] = useState<AdminUser[]>([]);
   const [staffLoading, setStaffLoading] = useState(false);
   const [showAddStaff, setShowAddStaff] = useState(false);
-  const [staffForm, setStaffForm] = useState({ username: "", password: "", role: "staff" });
+  const [staffForm, setStaffForm] = useState<{ username: string; password?: string; role: string; discordUsername?: string; avatarUrl?: string }>({ username: "", password: "", role: "Apprentice", discordUsername: "", avatarUrl: "" });
   const [staffPermissionsDraft, setStaffPermissionsDraft] = useState<string[]>([]);
   const [staffError, setStaffError] = useState("");
   const [staffSuccess, setStaffSuccess] = useState("");
@@ -1126,41 +1169,74 @@ export default function AdminPage() {
   const [auditExpandedId, setAuditExpandedId] = useState<number | null>(null);
   const AUDIT_PAGE_SIZE = 25;
 
-  // ── Extra UI states
+  // ── Permissions Tab & Overrides state
+  const [selectedRoleForPerms, setSelectedRoleForPerms] = useState<string>("Apprentice");
+  const [roleBasePermsDraft, setRoleBasePermsDraft] = useState<string[]>(DEFAULT_ROLE_BASE_PERMISSIONS.Apprentice || []);
+  const [overrideModalMember, setOverrideModalMember] = useState<PlayerAccount | AdminUser | null>(null);
+  const [overrideMemberType, setOverrideMemberType] = useState<"player" | "staff">("player");
+  const [memberOverridesDraft, setMemberOverridesDraft] = useState<Record<string, boolean>>({});
+  const [overrideSaving, setOverrideSaving] = useState(false);
+  const [overrideSuccess, setOverrideSuccess] = useState("");
+  const [overrideError, setOverrideError] = useState("");
+
   const [colorSaving, setColorSaving] = useState(false);
   const [colorSuccess, setColorSuccess] = useState("");
 
   const isExecutive = Boolean(admin?.role && ["apex", "administrator", "admin", "owner", "co-owner"].includes(admin.role.toLowerCase().trim()));
-  
-  const adminPerms: string[] = (() => {
-    let perms: string[] = [];
-    if (admin) {
-      if (Array.isArray(admin.permissions)) perms = [...admin.permissions];
-      else if (typeof admin.permissions === "string") {
-        try {
-          const parsed = JSON.parse(admin.permissions);
-          if (Array.isArray(parsed)) perms = [...parsed];
-        } catch {}
+
+  const parseOverridesMap = (input: any): Record<string, boolean> => {
+    if (!input) return {};
+    if (typeof input === "object" && !Array.isArray(input)) return input as Record<string, boolean>;
+    if (typeof input === "string") {
+      try {
+        const parsed = JSON.parse(input);
+        if (typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Record<string, boolean>;
+      } catch {}
+    }
+    return {};
+  };
+
+  const hasPermission = (permKey: string, targetMember?: { role?: string; permissions?: any; overrides?: any } | null) => {
+    if (isExecutive) return true;
+    if (permKey === "dashboard") return true;
+
+    // 1. Member Overrides Check (Allow / Deny)
+    const overrides = parseOverridesMap(targetMember?.overrides ?? admin?.overrides);
+    if (overrides[permKey] === true) return true;
+    if (overrides[permKey] === false) return false;
+
+    // 2. Direct Legacy User Permissions Array
+    let directPerms: string[] = [];
+    const userPerms = targetMember?.permissions ?? admin?.permissions;
+    if (Array.isArray(userPerms)) directPerms = userPerms;
+    else if (typeof userPerms === "string") {
+      try {
+        const parsed = JSON.parse(userPerms);
+        if (Array.isArray(parsed)) directPerms = parsed;
+      } catch {}
+    }
+    if (directPerms.includes("*") || directPerms.includes(permKey)) return true;
+
+    // 3. Role Base Permissions Check across all assigned roles
+    const userRoleStr = targetMember?.role ?? admin?.role;
+    const userRoles = parseRoles(userRoleStr || "");
+    for (const rName of userRoles) {
+      const roleConfig = resolveRoleColorEntry(rName, roleColorsDraft, roleColors, serverRoleColors);
+      const rolePerms = roleConfig?.permissions || DEFAULT_ROLE_BASE_PERMISSIONS[rName] || DEFAULT_ROLE_BASE_PERMISSIONS[rName.toLowerCase()];
+      if (Array.isArray(rolePerms)) {
+        if (rolePerms.includes("*") || rolePerms.includes(permKey)) return true;
       }
     }
-    const adminRoleKey = String(admin?.role || "").trim();
-    const roleConfig =
-      roleColorsDraft[adminRoleKey] ||
-      roleColorsDraft[adminRoleKey.toLowerCase()] ||
-      roleColors[adminRoleKey] ||
-      roleColors[adminRoleKey.toLowerCase()] ||
-      serverRoleColors[adminRoleKey] ||
-      serverRoleColors[adminRoleKey.toLowerCase()];
-    if (roleConfig?.permissions && Array.isArray(roleConfig.permissions)) {
-      perms = Array.from(new Set([...perms, ...roleConfig.permissions]));
-    }
-    return perms;
-  })();
 
-  const hasPermission = (permKey: string) => {
-    if (isExecutive) return true;
-    if (adminPerms.includes("*")) return true;
-    return adminPerms.includes(permKey);
+    // 4. Legacy Aliases / Fallbacks
+    if (permKey === "manage_staff_apps" || permKey === "manage_builder_apps" || permKey === "manage_dev_apps") {
+      if (directPerms.includes("manage_appeals") || directPerms.includes("manage_staff")) return true;
+    }
+    if (permKey === "manage_ban_appeals" || permKey === "manage_mute_appeals" || permKey === "manage_reports") {
+      if (directPerms.includes("manage_appeals")) return true;
+    }
+
+    return false;
   };
 
   const hasTabAccess = (tabId: TabId) => {
@@ -1172,10 +1248,7 @@ export default function AdminPage() {
   };
 
   const isOwner = isExecutive || hasPermission("manage_staff");
-  // Only Apex, Administrator, Admin, Owner, and Co-Owner can manage roles & role permissions
-  const canManageRoles = Boolean(
-    admin?.role && ["apex", "administrator", "admin", "owner", "co-owner"].includes(admin.role.toLowerCase().trim())
-  );
+  const canManageRoles = isExecutive || hasPermission("manage_permissions");
 
   // Deduplicated custom role names (roles added in Settings that are NOT built-in DEFAULT_ROLES)
   const uniqueCustomRoles = Array.from(
@@ -1649,24 +1722,87 @@ export default function AdminPage() {
     setPlayerAction(null);
   };
 
+  // ── Permission Overrides & Member functions ─────────────────────────
+  const openMemberOverrides = (member: PlayerAccount | AdminUser, memberType: "player" | "staff" = "player") => {
+    setOverrideModalMember(member);
+    setOverrideMemberType(memberType);
+    setOverrideError("");
+    setOverrideSuccess("");
+    const existingMap = parseOverridesMap(member.overrides);
+    setMemberOverridesDraft({ ...existingMap });
+  };
+
+  const saveMemberOverrides = async () => {
+    if (!overrideModalMember || !token) return;
+    setOverrideSaving(true);
+    setOverrideError("");
+    setOverrideSuccess("");
+    try {
+      const endpoint = overrideMemberType === "staff"
+        ? `${BASE}/api/admin/users/${overrideModalMember.id}`
+        : `${BASE}/api/players/${overrideModalMember.id}`;
+      
+      const r = await fetch(endpoint, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ overrides: JSON.stringify(memberOverridesDraft) }),
+      });
+      if (r.ok) {
+        const updated = await r.json();
+        if (overrideMemberType === "staff") {
+          setStaffList(prev => prev.map(s => s.id === overrideModalMember.id ? { ...s, overrides: memberOverridesDraft } : s));
+        } else {
+          setPlayers(prev => prev.map(p => p.id === overrideModalMember.id ? { ...p, overrides: memberOverridesDraft } : p));
+          if (selectedPlayer?.id === overrideModalMember.id) {
+            setSelectedPlayer(prev => prev ? { ...prev, overrides: memberOverridesDraft } : null);
+          }
+        }
+        setOverrideSuccess("Permission overrides updated successfully!");
+        setTimeout(() => setOverrideModalMember(null), 1000);
+      } else {
+        const d = await r.json().catch(() => ({}));
+        setOverrideError(d.error || "Failed to save overrides");
+      }
+    } catch {
+      setOverrideError("Network error saving overrides");
+    } finally {
+      setOverrideSaving(false);
+    }
+  };
+
+  const updateRolePermissionsInDraft = (roleName: string, perms: string[]) => {
+    setRoleColorsDraft(prev => {
+      const next = normalizeRoleColorMap(prev);
+      const key = String(roleName || "").trim();
+      if (!key) return next;
+      const existing = next[key] || next[key.toLowerCase()] || { start: "#38bdf8", end: "#14b8a6", name: roleName };
+      next[key] = { ...existing, permissions: perms };
+      next[key.toLowerCase()] = { ...existing, permissions: perms };
+      return next;
+    });
+  };
+
   // ── Staff management functions ──────────────────────────────────────
   const addStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     setStaffError(""); setStaffSuccess("");
     try {
-      const permsPayload = ["apex", "administrator"].includes(staffForm.role.toLowerCase())
-        ? ["*"]
-        : staffPermissionsDraft;
+      const autoPassword = `NexCore_${Math.random().toString(36).substring(2, 10)}!`;
       const r = await fetch(`${BASE}/api/admin/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ ...staffForm, permissions: permsPayload }),
+        body: JSON.stringify({
+          username: staffForm.username,
+          password: autoPassword,
+          role: staffForm.role || "Apprentice",
+          avatarUrl: staffForm.avatarUrl || null,
+          discordUsername: staffForm.discordUsername || null,
+        }),
       });
       const d = await r.json();
       if (!r.ok) { setStaffError(d.error || "Failed"); return; }
-      setStaffSuccess(`Account "${staffForm.username}" created!`);
-      setStaffForm({ username: "", password: "", role: "staff" });
-      setStaffPermissionsDraft([]);
+      setStaffSuccess(`Team member "${staffForm.username}" added!`);
+      setStaffForm({ username: "", password: "", role: "Apprentice", discordUsername: "", avatarUrl: "" });
       setShowAddStaff(false);
       fetchStaff();
     } catch { setStaffError("Network error"); }
@@ -3130,6 +3266,11 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             <Shield className="w-4 h-4" /> Manage Roles (Multi-Role)
                             <ChevronRight className="w-4 h-4 ml-auto opacity-50" />
                           </button>
+                          <button onClick={() => openMemberOverrides(selectedPlayer, "player")}
+                            className="flex items-center gap-3 px-4 py-3 rounded-xl border border-primary/30 hover:bg-primary/5 text-primary transition-colors text-sm font-heading font-bold text-left">
+                            <KeyRound className="w-4 h-4" /> Permission Overrides (Discord-style)
+                            <ChevronRight className="w-4 h-4 ml-auto opacity-50" />
+                          </button>
                           <button onClick={() => { setPlayerAction("edit"); setPlayerActionError(""); setPlayerActionSuccess(""); }}
                             className="flex items-center gap-3 px-4 py-3 rounded-xl border border-white/10 hover:bg-white/5 text-white transition-colors text-sm font-heading font-bold text-left">
                             <Edit2 className="w-4 h-4 text-blue-400" /> Edit Player Info
@@ -3651,73 +3792,44 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     className="mb-6 bg-card border border-primary/20 rounded-2xl overflow-hidden">
                     <div className="h-0.5 bg-gradient-to-r from-primary to-accent" />
                     <form onSubmit={addStaff} className="p-5 space-y-4">
-                      <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-2">Create Staff Account</h3>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-2">Add Team Member</h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                         <div>
-                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1">Username</label>
-                          <input type="text" placeholder="StaffUsername" required value={staffForm.username}
+                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1">Username / IGN</label>
+                          <input type="text" placeholder="Minecraft Username" required value={staffForm.username}
                             onChange={e => setStaffForm(f => ({ ...f, username: e.target.value }))}
                             className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
                         </div>
                         <div>
-                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1">Password</label>
-                          <input type="password" placeholder="••••••••" required value={staffForm.password}
-                            onChange={e => setStaffForm(f => ({ ...f, password: e.target.value }))}
-                            className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
-                        </div>
-                        <div>
-                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1">Role</label>
+                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1">Role / Rank</label>
                           <select value={staffForm.role} onChange={e => setStaffForm(f => ({ ...f, role: e.target.value }))}
                             className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
                             {activeStaffRoles.map(r => <option key={r} value={r}>{r}</option>)}
                           </select>
                         </div>
-                      </div>
-
-                      {/* Granular Permissions Checkbox Matrix */}
-                      <div className="pt-2 border-t border-border/30">
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs font-heading uppercase tracking-wider text-white font-bold">Assign Custom Permissions</span>
-                          <div className="flex gap-2">
-                            <button type="button" onClick={() => setStaffPermissionsDraft(PERMISSION_DEFINITIONS.map(p => p.key))} className="text-[11px] font-heading uppercase text-primary hover:underline">Select All</button>
-                            <span className="text-muted-foreground text-xs">·</span>
-                            <button type="button" onClick={() => setStaffPermissionsDraft([])} className="text-[11px] font-heading uppercase text-muted-foreground hover:text-white">Clear All</button>
-                          </div>
+                        <div>
+                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1">Discord (Optional)</label>
+                          <input type="text" placeholder="user#0000" value={staffForm.discordUsername || ""}
+                            onChange={e => setStaffForm(f => ({ ...f, discordUsername: e.target.value }))}
+                            className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
                         </div>
-
-                        {["apex", "administrator"].includes(staffForm.role.toLowerCase()) ? (
-                          <div className="p-3 rounded-xl bg-primary/10 border border-primary/20 text-xs font-sans text-primary flex items-center gap-2">
-                            <Crown className="w-4 h-4 shrink-0" />
-                            <span>This executive role automatically receives full access (<strong>*</strong>) to all Admin Panel sections.</span>
-                          </div>
-                        ) : (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            {PERMISSION_DEFINITIONS.map(p => {
-                              const checked = staffPermissionsDraft.includes(p.key);
-                              return (
-                                <label key={p.key} className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ${checked ? "border-primary/50 bg-primary/10" : "border-border/40 bg-background/50 hover:bg-background"}`}>
-                                  <input type="checkbox" checked={checked} onChange={e => {
-                                    if (e.target.checked) setStaffPermissionsDraft(prev => [...prev, p.key]);
-                                    else setStaffPermissionsDraft(prev => prev.filter(k => k !== p.key));
-                                  }} className="mt-0.5 rounded border-border/60 text-primary focus:ring-primary" />
-                                  <div>
-                                    <div className="text-xs font-heading font-bold text-white">{p.label}</div>
-                                    <div className="text-[10px] text-muted-foreground font-sans leading-snug">{p.desc}</div>
-                                  </div>
-                                </label>
-                              );
-                            })}
-                          </div>
-                        )}
+                        <div>
+                          <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1">Avatar URL (Optional)</label>
+                          <input type="text" placeholder="https://..." value={staffForm.avatarUrl || ""}
+                            onChange={e => setStaffForm(f => ({ ...f, avatarUrl: e.target.value }))}
+                            className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                        </div>
                       </div>
-
+                      <p className="text-xs text-muted-foreground font-sans italic">
+                        Permissions & tab access for this member will automatically inherit from their assigned role ({staffForm.role}) and can be customized anytime via Overrides.
+                      </p>
                       {staffError && <p className="text-red-400 text-sm font-sans">{staffError}</p>}
                       {staffSuccess && <p className="text-green-400 text-sm font-sans">✓ {staffSuccess}</p>}
 
                       <div className="flex justify-end gap-2 pt-2">
                         <button type="button" onClick={() => setShowAddStaff(false)} className="px-4 py-2 rounded-xl border border-border/50 text-muted-foreground hover:text-white text-xs font-heading uppercase">Cancel</button>
-                        <button type="submit" className="px-5 py-2 rounded-xl bg-primary text-white font-heading font-bold uppercase text-xs hover:bg-primary/90 transition-colors">
-                          Create Account
+                        <button type="submit" className="px-5 py-2 rounded-xl bg-gradient-to-r from-primary to-accent text-white font-heading font-bold uppercase text-xs hover:scale-105 transition-all">
+                          Add Member
                         </button>
                       </div>
                     </form>
@@ -3778,6 +3890,9 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           )}
                         </div>
                         <div className="flex items-center gap-1.5 justify-end">
+                          <button onClick={() => openMemberOverrides(s, "staff")} className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors" title="Permission Overrides">
+                            <KeyRound className="w-4 h-4" />
+                          </button>
                           <button onClick={() => {
                             setEditingStaff(s);
                             setStaffEditRole(s.role);
@@ -5909,7 +6024,145 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-        {activeTab === "tier-tests" && (isOwner || hasPermission("manage_tier_tests")) && token && (
+          {/* ── Global Permissions Matrix Tab ──────────────── */}
+          {activeTab === "permissions" && (isOwner || hasPermission("manage_permissions")) && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between flex-wrap gap-3">
+                <div>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Global Role Permissions</h1>
+                  <p className="text-muted-foreground text-sm font-sans">Configure base permission matrix for each role across the server</p>
+                </div>
+                <button
+                  onClick={saveRoleColors}
+                  disabled={roleColorsSaving}
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white shadow-[0_0_15px_hsl(var(--primary)_/_0.3)] hover:scale-105 transition-all disabled:opacity-60"
+                >
+                  {roleColorsSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save All Role Permissions
+                </button>
+              </div>
+
+              {colorSuccess && (
+                <div className="p-4 rounded-2xl bg-green-500/10 border border-green-500/30 text-green-400 text-sm font-sans flex items-center gap-2">
+                  <Check className="w-4 h-4 shrink-0" /> {colorSuccess}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-6">
+                {/* Role Selection Column */}
+                <div className="bg-card border border-border/40 rounded-2xl p-4 space-y-2">
+                  <h3 className="text-xs font-heading font-bold uppercase tracking-wider text-muted-foreground px-2 mb-3">Select Role</h3>
+                  <div className="space-y-1 max-h-[500px] overflow-y-auto pr-1">
+                    {activeAllRoles.map(roleName => {
+                      const isSelected = selectedRoleForPerms.toLowerCase() === roleName.toLowerCase();
+                      const g = roleGradientFor(roleName);
+                      const roleConfig = resolveRoleColorEntry(roleName, roleColorsDraft, roleColors, serverRoleColors);
+                      const permList = roleConfig?.permissions || DEFAULT_ROLE_BASE_PERMISSIONS[roleName] || DEFAULT_ROLE_BASE_PERMISSIONS[roleName.toLowerCase()] || [];
+                      const isFull = permList.includes("*");
+                      return (
+                        <button
+                          key={roleName}
+                          onClick={() => {
+                            setSelectedRoleForPerms(roleName);
+                            setRoleBasePermsDraft([...permList]);
+                          }}
+                          className={`w-full flex items-center justify-between p-3 rounded-xl text-left border transition-all ${isSelected ? "border-primary bg-primary/10 shadow-sm" : "border-border/20 bg-background/40 hover:bg-background/80"}`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="w-3 h-3 rounded-full shrink-0" style={{ background: `linear-gradient(135deg, ${g.start}, ${g.end})` }} />
+                            <span className="font-heading font-bold text-white text-xs truncate">{roleName}</span>
+                          </div>
+                          <span className="text-[10px] font-heading font-bold px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-muted-foreground">
+                            {isFull ? "Full Access" : `${permList.length} perms`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Permission Matrix Grid for Selected Role */}
+                <div className="bg-card border border-border/40 rounded-2xl p-6 space-y-6">
+                  <div className="flex items-center justify-between pb-4 border-b border-border/30 flex-wrap gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="w-4 h-4 rounded-full" style={{ background: `linear-gradient(135deg, ${roleGradientFor(selectedRoleForPerms).start}, ${roleGradientFor(selectedRoleForPerms).end})` }} />
+                      <div>
+                        <h2 className="font-display font-black text-white text-xl uppercase">{selectedRoleForPerms} Base Permissions</h2>
+                        <p className="text-xs text-muted-foreground font-sans">Set default access rights for members assigned the {selectedRoleForPerms} role</p>
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const allKeys = PERMISSION_DEFINITIONS.map(p => p.key);
+                          setRoleBasePermsDraft(allKeys);
+                          updateRolePermissionsInDraft(selectedRoleForPerms, allKeys);
+                        }}
+                        className="text-xs font-heading uppercase px-3 py-1.5 rounded-lg border border-primary/40 text-primary hover:bg-primary/10 transition-colors"
+                      >
+                        Allow All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRoleBasePermsDraft([]);
+                          updateRolePermissionsInDraft(selectedRoleForPerms, []);
+                        }}
+                        className="text-xs font-heading uppercase px-3 py-1.5 rounded-lg border border-border/50 text-muted-foreground hover:text-white transition-colors"
+                      >
+                        Deny All
+                      </button>
+                    </div>
+                  </div>
+
+                  {["apex", "administrator", "owner", "co-owner"].includes(selectedRoleForPerms.toLowerCase()) ? (
+                    <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-sans flex items-center gap-3">
+                      <Crown className="w-5 h-5 shrink-0" />
+                      <span>This executive role has full administrative access (<strong>*</strong>) across all tabs and features by default.</span>
+                    </div>
+                  ) : (
+                    <div className="space-y-6">
+                      {(["Applications & Appeals", "Community & Content", "Administration & Management"] as const).map(catName => (
+                        <div key={catName} className="space-y-3">
+                          <h3 className="text-xs font-heading font-bold uppercase tracking-wider text-primary flex items-center gap-2">
+                            <Shield className="w-3.5 h-3.5" /> {catName}
+                          </h3>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            {PERMISSION_DEFINITIONS.filter(p => p.category === catName).map(p => {
+                              const isAllowed = roleBasePermsDraft.includes("*") || roleBasePermsDraft.includes(p.key);
+                              return (
+                                <div
+                                  key={p.key}
+                                  onClick={() => {
+                                    const nextPerms = isAllowed
+                                      ? roleBasePermsDraft.filter(k => k !== p.key && k !== "*")
+                                      : [...roleBasePermsDraft.filter(k => k !== "*"), p.key];
+                                    setRoleBasePermsDraft(nextPerms);
+                                    updateRolePermissionsInDraft(selectedRoleForPerms, nextPerms);
+                                  }}
+                                  className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-start justify-between gap-3 ${isAllowed ? "border-primary/50 bg-primary/10 shadow-sm" : "border-border/30 bg-background/40 hover:bg-background"}`}
+                                >
+                                  <div>
+                                    <div className="text-xs font-heading font-bold text-white mb-0.5">{p.label}</div>
+                                    <div className="text-[11px] text-muted-foreground font-sans leading-snug">{p.desc}</div>
+                                  </div>
+                                  <div className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 ${isAllowed ? "bg-primary" : "bg-muted-foreground/30"}`}>
+                                    <div className={`w-4 h-4 rounded-full bg-white transition-transform ${isAllowed ? "translate-x-4" : "translate-x-0"}`} />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "tier-tests" && (isOwner || hasPermission("manage_tier_tests")) && token && (
             <TierTestsSection token={token} />
           )}
 
@@ -6918,6 +7171,93 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     </button>
                   </div>
                 </form>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ── Discord-style Permission Overrides Modal ──────── */}
+      <AnimatePresence>
+        {overrideModalMember && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+            onClick={e => e.target === e.currentTarget && setOverrideModalMember(null)}>
+            <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-card border border-border/50 rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+              <div className="h-1 bg-gradient-to-r from-primary to-accent" />
+              <div className="p-5 border-b border-border/30 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
+                    <KeyRound className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-display font-black text-white uppercase">Permission Overrides</h2>
+                    <p className="text-xs text-muted-foreground font-sans">Custom overrides for <strong className="text-white">{overrideModalMember.username}</strong> ({overrideModalMember.role})</p>
+                  </div>
+                </div>
+                <button onClick={() => setOverrideModalMember(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+              </div>
+
+              <div className="p-5 flex-1 overflow-y-auto space-y-5">
+                <div className="bg-background/60 border border-border/30 rounded-xl p-3.5 text-xs text-muted-foreground font-sans space-y-1.5">
+                  <p>🟢 <strong className="text-green-400">ALLOW:</strong> Explicitly grants permission to this member, overriding role settings.</p>
+                  <p>🔴 <strong className="text-red-400">DENY:</strong> Explicitly revokes permission from this member, overriding role settings.</p>
+                  <p>⚪ <strong className="text-white">INHERIT:</strong> Uses the member's default base role permissions.</p>
+                </div>
+
+                {(["Applications & Appeals", "Community & Content", "Administration & Management"] as const).map(catName => (
+                  <div key={catName} className="space-y-2.5">
+                    <h3 className="text-xs font-heading font-bold uppercase tracking-wider text-primary">{catName}</h3>
+                    <div className="space-y-2">
+                      {PERMISSION_DEFINITIONS.filter(p => p.category === catName).map(p => {
+                        const stateVal = memberOverridesDraft[p.key];
+                        return (
+                          <div key={p.key} className="flex items-center justify-between p-3 rounded-xl border border-border/30 bg-background/40 gap-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-heading font-bold text-white truncate">{p.label}</div>
+                              <div className="text-[11px] text-muted-foreground font-sans line-clamp-1">{p.desc}</div>
+                            </div>
+                            <div className="flex items-center gap-1 bg-background border border-border/40 p-1 rounded-xl shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setMemberOverridesDraft(prev => ({ ...prev, [p.key]: true }))}
+                                className={`px-2.5 py-1 rounded-lg text-xs font-heading font-bold transition-all flex items-center gap-1 ${stateVal === true ? "bg-green-500/20 text-green-400 border border-green-500/40" : "text-muted-foreground hover:text-white"}`}
+                              >
+                                <Check className="w-3 h-3" /> Allow
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setMemberOverridesDraft(prev => { const n = { ...prev }; delete n[p.key]; return n; })}
+                                className={`px-2.5 py-1 rounded-lg text-xs font-heading font-bold transition-all ${stateVal === undefined || stateVal === null ? "bg-white/10 text-white border border-white/20" : "text-muted-foreground hover:text-white"}`}
+                              >
+                                Inherit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setMemberOverridesDraft(prev => ({ ...prev, [p.key]: false }))}
+                                className={`px-2.5 py-1 rounded-lg text-xs font-heading font-bold transition-all flex items-center gap-1 ${stateVal === false ? "bg-red-500/20 text-red-400 border border-red-500/40" : "text-muted-foreground hover:text-white"}`}
+                              >
+                                <X className="w-3 h-3" /> Deny
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {overrideError && <div className="px-5 text-red-400 text-xs font-sans">{overrideError}</div>}
+              {overrideSuccess && <div className="px-5 text-green-400 text-xs font-sans">{overrideSuccess}</div>}
+
+              <div className="p-4 border-t border-border/30 flex justify-end gap-3 bg-background/50">
+                <button type="button" onClick={() => setOverrideModalMember(null)} className="px-4 py-2 rounded-xl border border-border/50 text-muted-foreground hover:text-white text-xs font-heading uppercase">Cancel</button>
+                <button type="button" onClick={saveMemberOverrides} disabled={overrideSaving}
+                  className="flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-primary to-accent text-white font-heading font-bold uppercase text-xs hover:scale-105 transition-all disabled:opacity-60">
+                  {overrideSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save Overrides
+                </button>
               </div>
             </motion.div>
           </motion.div>
