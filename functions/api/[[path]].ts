@@ -1,5 +1,5 @@
 import type { Client } from "@libsql/client/web";
-import { eq, desc, asc, count, sql, and, gt, or } from "drizzle-orm";
+import { eq, desc, asc, count, sql, and, gt, or, isNull } from "drizzle-orm";
 import * as schema from "../../api-server/lib/db/src/schema";
 import { createDb, type Db } from "../lib/db";
 import { initDb } from "../lib/init";
@@ -665,7 +665,7 @@ route("POST", ["admin", "login"], async (ctx) => {
 route("POST", ["admin", "register"], async (ctx) => {
   const adminRes = await requireOwnerOf(ctx);
   if (adminRes instanceof Response) return adminRes;
-  const { username, password, role = "staff", roleStartColor, roleEndColor } = ctx.body as any || {};
+  const { username, password, role = "staff", roleStartColor, roleEndColor, avatarUrl, hidden = 0 } = ctx.body as any || {};
   if (!username || !password) return error("username and password required", 400);
   const roleClean = String(role).trim();
   if (!roleClean || !/^[\w\s+\-.]+$/i.test(roleClean)) return error("Invalid role name. Use letters, numbers, spaces, +, - only.", 400);
@@ -673,8 +673,16 @@ route("POST", ["admin", "register"], async (ctx) => {
   try {
     const [created] = await ctx.db
       .insert(schema.adminUsersTable)
-      .values({ username: String(username), passwordHash: hash, role: String(role), roleStartColor: roleStartColor || null, roleEndColor: roleEndColor || null })
-      .returning({ id: schema.adminUsersTable.id, username: schema.adminUsersTable.username, role: schema.adminUsersTable.role });
+      .values({
+        username: String(username),
+        passwordHash: hash,
+        role: String(role),
+        avatarUrl: avatarUrl ? String(avatarUrl).trim() : null,
+        roleStartColor: roleStartColor || null,
+        roleEndColor: roleEndColor || null,
+        hidden: hidden ? 1 : 0,
+      })
+      .returning({ id: schema.adminUsersTable.id, username: schema.adminUsersTable.username, role: schema.adminUsersTable.role, hidden: schema.adminUsersTable.hidden });
     return json(created, 201);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -695,7 +703,8 @@ route("GET", ["admin", "me"], async (ctx) => {
     permissions: row.permissions, 
     roleStartColor: row.roleStartColor, 
     roleEndColor: row.roleEndColor, 
-    avatarUrl: row.avatarUrl 
+    avatarUrl: row.avatarUrl,
+    hidden: row.hidden
   });
 });
 
@@ -712,6 +721,7 @@ route("GET", ["admin", "public-staff"], async (ctx) => {
       roleEndColor: schema.adminUsersTable.roleEndColor,
     })
     .from(schema.adminUsersTable)
+    .where(or(eq(schema.adminUsersTable.hidden, 0), isNull(schema.adminUsersTable.hidden)))
     .orderBy(schema.adminUsersTable.id);
   return json(users.map(m => {
     const rc = roleColors[m.role] ?? roleColors[m.role.toLowerCase()];
@@ -1245,6 +1255,8 @@ route("GET", ["admin", "users"], async (ctx) => {
       avatarUrl: schema.adminUsersTable.avatarUrl,
       roleStartColor: schema.adminUsersTable.roleStartColor,
       roleEndColor: schema.adminUsersTable.roleEndColor,
+      permissions: schema.adminUsersTable.permissions,
+      hidden: schema.adminUsersTable.hidden,
       createdAt: schema.adminUsersTable.createdAt,
     })
     .from(schema.adminUsersTable);
@@ -1254,7 +1266,7 @@ route("GET", ["admin", "users"], async (ctx) => {
 route("PATCH", ["admin", "users", ":id"], async (ctx) => {
   const adminRes = await requireOwnerOf(ctx);
   if (adminRes instanceof Response) return adminRes;
-const id = Number(ctx.pathParams.id);
+  const id = Number(ctx.pathParams.id);
   const body = ctx.body as any || {};
   const { role, password, username, roleStartColor, roleEndColor } = body;
   if (role && !/^[\w\s+\-.]+$/i.test(String(role).trim())) return error("Invalid role name. Use letters, numbers, spaces, +, - only.", 400);
@@ -1271,6 +1283,9 @@ const id = Number(ctx.pathParams.id);
   if ("avatarUrl" in body) updates.avatarUrl = body.avatarUrl || null;
   if ("roleStartColor" in body) updates.roleStartColor = String(body.roleStartColor || "") || null;
   if ("roleEndColor" in body) updates.roleEndColor = String(body.roleEndColor || "") || null;
+  if ("hidden" in body) updates.hidden = body.hidden ? 1 : 0;
+  if ("permissions" in body) updates.permissions = Array.isArray(body.permissions) ? JSON.stringify(body.permissions) : (body.permissions || null);
+
   const [updated] = await ctx.db
     .update(schema.adminUsersTable)
     .set(updates)
@@ -1282,6 +1297,8 @@ const id = Number(ctx.pathParams.id);
       avatarUrl: schema.adminUsersTable.avatarUrl,
       roleStartColor: schema.adminUsersTable.roleStartColor,
       roleEndColor: schema.adminUsersTable.roleEndColor,
+      permissions: schema.adminUsersTable.permissions,
+      hidden: schema.adminUsersTable.hidden,
     });
   if (!updated) return error("User not found", 404);
   await writeAuditLog(ctx, "update_admin_user", `Admin User #${id} (${updated.username})`, { updatedFields: Object.keys(updates) });

@@ -21,6 +21,7 @@ const DDL: string[] = [
     role_start_color TEXT,
     role_end_color TEXT,
     permissions TEXT,
+    hidden INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS announcements (
@@ -481,8 +482,10 @@ export async function initDb(client: Client, db: Db): Promise<void> {
   if (!auditColNames.includes("target")) {
     try { await client.execute(`ALTER TABLE audit_log ADD COLUMN target TEXT`); } catch {}
   }
-  if (!auditColNames.includes("details")) {
-    try { await client.execute(`ALTER TABLE audit_log ADD COLUMN details TEXT`); } catch {}
+  const adminCols = await client.execute(`PRAGMA table_info("admin_users")`);
+  const adminColNames = adminCols.rows.map((r: any) => r.name);
+  if (!adminColNames.includes("hidden")) {
+    try { await client.execute(`ALTER TABLE admin_users ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0`); } catch {}
   }
 
   const settings = await db.select().from(siteSettingsTable).limit(1);

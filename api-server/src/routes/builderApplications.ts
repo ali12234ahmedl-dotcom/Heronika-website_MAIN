@@ -212,4 +212,16 @@ router.post("/toggle", requireAuth, requireOwner, async (req, res) => {
   } finally { client.release(); }
 });
 
+router.delete("/:id", requireAuth, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const { rows } = await client.query("DELETE FROM builder_applications WHERE id = $1 RETURNING *", [req.params.id]);
+    if (!rows[0]) return res.status(404).json({ error: "Application not found" });
+    res.json({ success: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to delete application." });
+  } finally { client.release(); }
+});
+
 export default router;
