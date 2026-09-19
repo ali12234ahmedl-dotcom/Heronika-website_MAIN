@@ -6514,6 +6514,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             onNotes={setBuilderAppNotes}
             onClose={() => setSelectedBuilderApp(null)}
             onSave={() => updateBuilderApp(selectedBuilderApp.id, builderAppStatus, builderAppNotes)}
+            formConfig={builderFormConfig}
           />
         )}
       </AnimatePresence>
@@ -6531,6 +6532,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             onNotes={setDeveloperAppNotes}
             onClose={() => setSelectedDeveloperApp(null)}
             onSave={() => updateDeveloperApp(selectedDeveloperApp.id, developerAppStatus, developerAppNotes)}
+            formConfig={developerFormConfig}
           />
         )}
       </AnimatePresence>
