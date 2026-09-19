@@ -2795,7 +2795,23 @@ route("GET", ["staff-applications", "check"], async (ctx) => {
     .orderBy(desc(schema.staffApplicationsTable.submittedAt))
     .limit(1);
   if (!row) return json({ found: false });
-  return json({ found: true, status: row.status, submittedAt: row.submittedAt, reviewNote: row.adminNotes || "" });
+
+  const COOLDOWN_MS = 10 * 24 * 60 * 60 * 1000;
+  const submittedMs = new Date(row.submittedAt as string).getTime();
+  const elapsedMs = Date.now() - submittedMs;
+  const inCooldown = row.status === "rejected" && elapsedMs < COOLDOWN_MS;
+  const daysLeft = inCooldown ? Math.ceil((COOLDOWN_MS - elapsedMs) / (1000 * 60 * 60 * 24)) : 0;
+  const canReapply = row.status === "rejected" && !inCooldown;
+
+  return json({
+    found: true,
+    status: row.status,
+    submittedAt: row.submittedAt,
+    reviewNote: row.adminNotes || "",
+    inCooldown,
+    cooldownRemainingDays: daysLeft,
+    canReapply,
+  });
 });
 
 route("GET", ["staff-applications", "form"], async (ctx) => {
@@ -2853,12 +2869,22 @@ route("POST", ["staff-applications"], async (ctx) => {
   }
 
   const [existing] = await ctx.db
-    .select({ status: schema.staffApplicationsTable.status })
+    .select({ status: schema.staffApplicationsTable.status, submittedAt: schema.staffApplicationsTable.submittedAt })
     .from(schema.staffApplicationsTable)
     .where(sql`LOWER(${schema.staffApplicationsTable.minecraftUsername}) = LOWER(${minecraftUsername})`)
+    .orderBy(desc(schema.staffApplicationsTable.submittedAt))
     .limit(1);
   if (existing && existing.status !== "rejected") {
-    return json({ error: "An application for this Minecraft username already exists.", existingStatus: existing.status }, 409);
+    return json({ error: "An active application for this Minecraft username already exists.", existingStatus: existing.status }, 409);
+  }
+  if (existing && existing.status === "rejected") {
+    const COOLDOWN_MS = 10 * 24 * 60 * 60 * 1000;
+    const submittedMs = new Date(existing.submittedAt as string).getTime();
+    const elapsedMs = Date.now() - submittedMs;
+    if (elapsedMs < COOLDOWN_MS) {
+      const daysLeft = Math.ceil((COOLDOWN_MS - elapsedMs) / (1000 * 60 * 60 * 24));
+      return json({ error: `You must wait 10 days between submissions. Cooldown active for ${daysLeft} more day(s).`, cooldownRemainingDays: daysLeft }, 429);
+    }
   }
 
   await ctx.db.insert(schema.staffApplicationsTable).values({
