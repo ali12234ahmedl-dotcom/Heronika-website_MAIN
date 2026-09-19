@@ -482,8 +482,8 @@ export async function initDb(client: Client, db: Db): Promise<void> {
   if (!auditColNames.includes("target")) {
     try { await client.execute(`ALTER TABLE audit_log ADD COLUMN target TEXT`); } catch {}
   }
-  const adminCols = await client.execute(`PRAGMA table_info("admin_users")`);
-  const adminColNames = adminCols.rows.map((r: any) => r.name);
+  const adminCols2 = await client.execute(`PRAGMA table_info("admin_users")`);
+  const adminColNames = adminCols2.rows.map((r: any) => r.name);
   if (!adminColNames.includes("hidden")) {
     try { await client.execute(`ALTER TABLE admin_users ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0`); } catch {}
   }
