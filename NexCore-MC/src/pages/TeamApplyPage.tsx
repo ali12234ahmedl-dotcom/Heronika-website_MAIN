@@ -65,10 +65,26 @@ interface FormField {
   placeholder: string; required: boolean; active: boolean; core?: boolean; options?: string[];
 }
 interface FormConfig { fields: FormField[]; }
-interface StatusResult { found: boolean; status: string; submittedAt?: string; reviewNote?: string; adminNotes?: string; }
+interface StatusResult {
+  found: boolean;
+  status: string;
+  submittedAt?: string;
+  reviewNote?: string;
+  adminNotes?: string;
+  inCooldown?: boolean;
+  cooldownRemainingDays?: number;
+  canReapply?: boolean;
+}
 
 
-function StatusBadge({ status, ign, submittedAt, reviewNote, meta }: { status: string; ign: string; submittedAt?: string; reviewNote?: string; meta: (typeof TEAM_META)["staff"] }) {
+function StatusBadge({ status, ign, submittedAt, reviewNote, meta, cooldownRemainingDays }: {
+  status: string;
+  ign: string;
+  submittedAt?: string;
+  reviewNote?: string;
+  meta: (typeof TEAM_META)["staff"];
+  cooldownRemainingDays?: number;
+}) {
   const cfg = {
     pending:  {
       border: "border-amber-500/30", bar: "from-amber-500 to-yellow-400",
@@ -89,7 +105,7 @@ function StatusBadge({ status, ign, submittedAt, reviewNote, meta }: { status: s
       icon: <XCircle className="w-12 h-12 text-red-400 mx-auto" />,
       badge: "text-red-400 bg-red-500/10 border-red-500/30", label: "Not Selected",
       heading: "Not Selected",
-      body: "Thank you for applying. Unfortunately your application was not successful this time. Keep playing and feel free to apply again in the future!",
+      body: "Thank you for applying. Unfortunately your application was not selected. All staff, builder, and developer applications have a mandatory 10-day cooldown period.",
     },
   }[status] ?? {
     border: "border-border/40", bar: "from-primary to-accent",
@@ -123,6 +139,18 @@ function StatusBadge({ status, ign, submittedAt, reviewNote, meta }: { status: s
             </p>
             <p className="text-sm font-sans text-white/90 whitespace-pre-wrap leading-relaxed">
               {reviewNote}
+            </p>
+          </div>
+        )}
+
+        {status === "rejected" && cooldownRemainingDays !== undefined && cooldownRemainingDays > 0 && (
+          <div className="mt-4 p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-left max-w-md mx-auto">
+            <p className="text-xs font-heading uppercase tracking-wider font-bold text-amber-400 mb-1 flex items-center gap-1.5">
+              <Clock className="w-4 h-4 shrink-0" />
+              <span>10-Day Application Cooldown Active</span>
+            </p>
+            <p className="text-xs font-sans text-amber-200/90 leading-relaxed">
+              You must wait 10 days between application submissions. You will be able to re-apply in <span className="font-bold text-white">{cooldownRemainingDays} day(s)</span>.
             </p>
           </div>
         )}
@@ -199,8 +227,8 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
       const d = await r.json();
       const ign = answers.minecraftUsername?.trim() || "";
 
-      if (r.status === 409) {
-        setError(d.error || "An active application for this Minecraft username already exists.");
+      if (r.status === 409 || r.status === 429) {
+        setError(d.error || "Application submission is currently unavailable.");
         return;
       }
       if (!r.ok) { setError(d.error || "Failed to submit."); return; }
@@ -288,21 +316,38 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
             {}
             {pageReady && myIgn && myStatus && (
               <motion.div key="my-status" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
-                <StatusBadge status={myStatus.status} ign={myIgn} submittedAt={myStatus.submittedAt} reviewNote={myStatus.reviewNote || myStatus.adminNotes} meta={meta} />
+                <StatusBadge
+                  status={myStatus.status}
+                  ign={myIgn}
+                  submittedAt={myStatus.submittedAt}
+                  reviewNote={myStatus.reviewNote || myStatus.adminNotes}
+                  meta={meta}
+                  cooldownRemainingDays={myStatus.cooldownRemainingDays}
+                />
 
                 {myStatus.status === "rejected" && (
                   <div className="mt-6 text-center">
-                    <button
-                      onClick={() => {
-                        setMyStatus(null);
-                        setMyIgn(null);
-                        localStorage.removeItem(meta.lsKey);
-                      }}
-                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all shadow-[0_0_20px_hsl(var(--primary)_/_0.3)]"
-                    >
-                      <Send className="w-4 h-4" />
-                      Submit New Application
-                    </button>
+                    {myStatus.inCooldown || (myStatus.cooldownRemainingDays !== undefined && myStatus.cooldownRemainingDays > 0) ? (
+                      <button
+                        disabled
+                        className="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-white/5 border border-white/10 text-muted-foreground cursor-not-allowed opacity-70"
+                      >
+                        <Clock className="w-4 h-4" />
+                        Cooldown Active ({myStatus.cooldownRemainingDays ?? 10}d remaining)
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          setMyStatus(null);
+                          setMyIgn(null);
+                          localStorage.removeItem(meta.lsKey);
+                        }}
+                        className="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all shadow-[0_0_20px_hsl(var(--primary)_/_0.3)]"
+                      >
+                        <Send className="w-4 h-4" />
+                        Submit New Application
+                      </button>
+                    )}
                   </div>
                 )}
               </motion.div>

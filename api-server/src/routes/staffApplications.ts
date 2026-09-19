@@ -47,12 +47,25 @@ router.get("/check", async (req, res) => {
       [username]
     );
     if (!rows[0]) return res.json({ found: false });
+
+    const COOLDOWN_DAYS = 10;
+    const COOLDOWN_MS = COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
+    const submittedMs = new Date(rows[0].submitted_at).getTime();
+    const elapsedMs = Date.now() - submittedMs;
+    const inCooldown = elapsedMs < COOLDOWN_MS;
+    const daysLeft = Math.ceil((COOLDOWN_MS - elapsedMs) / (1000 * 60 * 60 * 24));
+
+    const canReapply = rows[0].status === "rejected" && !inCooldown;
+
     res.json({
       found: true,
       status: rows[0].status,
       submittedAt: rows[0].submitted_at,
       adminNotes: rows[0].admin_notes || "",
       reviewNote: rows[0].admin_notes || "",
+      canReapply,
+      inCooldown: rows[0].status === "rejected" ? inCooldown : false,
+      cooldownRemainingDays: daysLeft > 0 ? daysLeft : 0,
     });
   } catch { res.status(500).json({ error: "Server error" }); }
   finally { client.release(); }
@@ -141,14 +154,26 @@ router.post("/", async (req, res) => {
     }
 
     const { rows: existing } = await client.query(
-      "SELECT status FROM staff_applications WHERE LOWER(minecraft_username) = LOWER($1) ORDER BY submitted_at DESC LIMIT 1",
+      "SELECT status, submitted_at FROM staff_applications WHERE LOWER(minecraft_username) = LOWER($1) ORDER BY submitted_at DESC LIMIT 1",
       [minecraftUsername]
     );
-    if (existing[0] && existing[0].status !== "rejected") {
-      return res.status(409).json({
-        error: "An active application for this Minecraft username already exists.",
-        existingStatus: existing[0].status,
-      });
+    if (existing[0]) {
+      if (existing[0].status !== "rejected") {
+        return res.status(409).json({
+          error: "An active application for this Minecraft username already exists.",
+          existingStatus: existing[0].status,
+        });
+      }
+      const COOLDOWN_MS = 10 * 24 * 60 * 60 * 1000;
+      const submittedMs = new Date(existing[0].submitted_at).getTime();
+      const elapsedMs = Date.now() - submittedMs;
+      if (elapsedMs < COOLDOWN_MS) {
+        const daysLeft = Math.ceil((COOLDOWN_MS - elapsedMs) / (1000 * 60 * 60 * 24));
+        return res.status(429).json({
+          error: `You must wait 10 days between application submissions. Cooldown active for ${daysLeft} more day(s).`,
+          cooldownRemainingDays: daysLeft,
+        });
+      }
     }
 
     await client.query(

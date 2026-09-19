@@ -600,6 +600,7 @@ const LEGACY_CUSTOM_ID_MAP: Record<string, string> = {
   "CUSTOM_1788675844147": "Why do you want to join our staff team?",
   "CUSTOM_1788675860524": "What is your previous moderation & staff experience?",
   "CUSTOM_1788675873962": "What are your key skills, strengths & qualifications?",
+  "CUSTOM_1788675906335": "How would you handle a toxic player or rule breaker?",
   "CUSTOM_1788675906336": "How would you handle a toxic player or rule breaker?",
   "CUSTOM_1788675906709": "What specific servers / roles have you held in the past?",
 };
@@ -651,23 +652,49 @@ function TeamAppReviewModal({ app, status, notes, saving, teamLabel, onStatus, o
   onNotes: (n: string) => void;
   onClose: () => void;
   onSave: () => void;
-  formConfig?: { fields?: Array<{ id: string; label: string }> } | null;
+  formConfig?: { fields?: Array<{ id: string; label: string; type?: string }> } | null;
 }) {
-  const answers = typeof app.customAnswers === "string" ? JSON.parse(app.customAnswers || "{}") : app.customAnswers;
-  const entries = Object.entries((answers as Record<string, string>) || {}).filter(([, v]) => v?.trim()) as [string, string][];
+  const rawAnswers = typeof app.customAnswers === "string" ? JSON.parse(app.customAnswers || "{}") : (app.customAnswers ?? {});
+  const answers = rawAnswers as Record<string, string>;
+
+  // Build a ordered list of all Q&A entries using formConfig field order if available
+  const orderedQAs: Array<{ question: string; answer: string }> = [];
+  const usedKeys = new Set<string>();
+
+  if (formConfig?.fields && formConfig.fields.length > 0) {
+    for (const field of formConfig.fields) {
+      // Try to find an answer by field.id or field.label
+      const val = answers[field.id] ?? answers[field.label] ?? "";
+      if (val?.trim()) {
+        orderedQAs.push({ question: field.label, answer: val.trim() });
+        usedKeys.add(field.id);
+        usedKeys.add(field.label);
+      }
+    }
+  }
+
+  // Add any remaining entries not already shown (e.g. legacy ID-keyed answers)
+  for (const [k, v] of Object.entries(answers)) {
+    if (!usedKeys.has(k) && v?.trim()) {
+      const qTitle = resolveQuestionLabel(k, formConfig);
+      orderedQAs.push({ question: qTitle, answer: v.trim() });
+    }
+  }
+
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
       onClick={e => e.target === e.currentTarget && onClose()}>
       <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
-        className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
+        className="w-full max-w-xl bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
         <div className="h-1 bg-gradient-to-r from-primary to-accent" />
-        <div className="p-6 space-y-5">
+        <div className="p-6 space-y-5 max-h-[90vh] overflow-y-auto">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-display font-bold text-white uppercase">Review {teamLabel} Application</h2>
             <button onClick={onClose} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
           </div>
 
+          {/* Applicant Info */}
           <div className="grid grid-cols-2 gap-3">
             {[
               ["Minecraft IGN", app.minecraftUsername],
@@ -682,26 +709,27 @@ function TeamAppReviewModal({ app, status, notes, saving, teamLabel, onStatus, o
             ))}
           </div>
 
-          {entries.length > 0 && (
+          {/* Ordered Q&A — same layout as the applicant sees */}
+          {orderedQAs.length > 0 && (
             <div>
-              <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Questions & Answers</p>
+              <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-2">Application Responses</p>
               <div className="space-y-3">
-                {entries.map(([k, v]) => {
-                  const qTitle = resolveQuestionLabel(k, formConfig);
-                  return (
-                    <div key={k} className="bg-background/60 border border-border/40 rounded-xl p-3.5 space-y-1">
-                      <p className="text-xs font-heading font-bold text-primary uppercase tracking-wider flex items-center gap-1.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-primary inline-block" />
-                        <span>{qTitle}</span>
-                      </p>
-                      <p className="text-white font-sans text-sm whitespace-pre-wrap leading-relaxed pl-3">{v}</p>
+                {orderedQAs.map(({ question, answer }, idx) => (
+                  <div key={idx} className="bg-background/60 border border-border/40 rounded-xl overflow-hidden">
+                    <div className="px-4 py-2.5 bg-primary/10 border-b border-border/30 flex items-center gap-2">
+                      <span className="w-5 h-5 rounded-full bg-primary/20 border border-primary/40 text-primary text-[10px] font-bold flex items-center justify-center shrink-0">{idx + 1}</span>
+                      <p className="text-xs font-heading font-bold text-white tracking-wide">{question}</p>
                     </div>
-                  );
-                })}
+                    <div className="px-4 py-3">
+                      <p className="text-white/90 font-sans text-sm whitespace-pre-wrap leading-relaxed">{answer}</p>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           )}
 
+          {/* Review Controls */}
           <div className="space-y-3">
             <div>
               <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Status</label>
@@ -5450,22 +5478,81 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
               <AnimatePresence>
                 {selectedMuteAppeal && (
                   <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
                     onClick={e => e.target === e.currentTarget && setSelectedMuteAppeal(null)}>
                     <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
-                      className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl">
+                      className="w-full max-w-xl bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
                       <div className="h-1 bg-gradient-to-r from-primary to-accent" />
-                      <div className="p-6 space-y-4">
+                      <div className="p-6 space-y-5 max-h-[90vh] overflow-y-auto">
                         <div className="flex items-center justify-between">
                           <h2 className="text-lg font-display font-bold text-white uppercase">Review Mute Appeal</h2>
                           <button onClick={() => setSelectedMuteAppeal(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
                         </div>
+
+                        {/* Applicant Info Grid */}
                         <div className="grid grid-cols-2 gap-3">
-                          {[["Minecraft IGN", selectedMuteAppeal.minecraftUsername], ["Discord", selectedMuteAppeal.discordUsername], ["Mute Reason", selectedMuteAppeal.muteReason], ["Submitted", new Date(selectedMuteAppeal.submittedAt).toLocaleDateString()]].map(([k, v]) => (
-                            <div key={k} className="bg-background/60 rounded-xl p-3"><p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p><p className="text-white font-sans text-sm font-semibold">{v}</p></div>
+                          {[
+                            ["Minecraft IGN", selectedMuteAppeal.minecraftUsername],
+                            ["Discord", selectedMuteAppeal.discordUsername],
+                            ["Submitted", new Date(selectedMuteAppeal.submittedAt).toLocaleDateString()],
+                            ["Status", selectedMuteAppeal.status],
+                          ].map(([k, v]) => (
+                            <div key={k} className="bg-background/60 rounded-xl p-3">
+                              <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p>
+                              <p className="text-white font-sans text-sm font-semibold capitalize">{v}</p>
+                            </div>
                           ))}
                         </div>
-                        {selectedMuteAppeal.appealReason && <div><p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Appeal Reason</p><div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedMuteAppeal.appealReason}</div></div>}
+
+                        {/* Appeal Q&A — numbered, matching form order */}
+                        {(() => {
+                          const rawA = typeof selectedMuteAppeal.customAnswers === "string" ? JSON.parse(selectedMuteAppeal.customAnswers || "{}") : (selectedMuteAppeal.customAnswers ?? {});
+                          const answers = rawA as Record<string, string>;
+                          const orderedQAs: Array<{ question: string; answer: string }> = [];
+                          const usedKeys = new Set<string>();
+
+                          const coreFields: Array<{ key: string; label: string }> = [
+                            { key: "muteReason", label: "What were you muted for?" },
+                            { key: "appealReason", label: "Why should you be unmuted?" },
+                            { key: "additionalInfo", label: "Additional information" },
+                          ];
+                          for (const { key, label } of coreFields) {
+                            const val = (selectedMuteAppeal as any)[key] || answers[key] || answers[label] || "";
+                            if (val?.trim()) {
+                              orderedQAs.push({ question: label, answer: val.trim() });
+                              usedKeys.add(key);
+                              usedKeys.add(label);
+                            }
+                          }
+
+                          for (const [k, v] of Object.entries(answers)) {
+                            if (!usedKeys.has(k) && v?.trim()) {
+                              const qTitle = resolveQuestionLabel(k, banFormConfig);
+                              orderedQAs.push({ question: qTitle, answer: v.trim() });
+                            }
+                          }
+
+                          if (orderedQAs.length === 0) return null;
+                          return (
+                            <div>
+                              <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-2">Appeal Responses</p>
+                              <div className="space-y-3">
+                                {orderedQAs.map(({ question, answer }, idx) => (
+                                  <div key={idx} className="bg-background/60 border border-border/40 rounded-xl overflow-hidden">
+                                    <div className="px-4 py-2.5 bg-primary/10 border-b border-border/30 flex items-center gap-2">
+                                      <span className="w-5 h-5 rounded-full bg-primary/20 border border-primary/40 text-primary text-[10px] font-bold flex items-center justify-center shrink-0">{idx + 1}</span>
+                                      <p className="text-xs font-heading font-bold text-white tracking-wide">{question}</p>
+                                    </div>
+                                    <div className="px-4 py-3">
+                                      <p className="text-white/90 font-sans text-sm whitespace-pre-wrap leading-relaxed">{answer}</p>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
+
                         <div><label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Status</label>
                           <select value={muteAppealStatus} onChange={e => setMuteAppealStatus(e.target.value)} className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
                             <option value="pending">Pending</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option>
@@ -6402,18 +6489,19 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
             onClick={e => e.target === e.currentTarget && setSelectedApp(null)}>
             <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
-              className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
+              className="w-full max-w-xl bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
               <div className="h-1 bg-gradient-to-r from-primary to-accent" />
-              <div className="p-6 space-y-5">
+              <div className="p-6 space-y-5 max-h-[90vh] overflow-y-auto">
                 <div className="flex items-center justify-between">
                   <h2 className="text-lg font-display font-bold text-white uppercase">Review Application</h2>
                   <button onClick={() => setSelectedApp(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
                 </div>
 
+                {/* Applicant Info Grid */}
                 <div className="grid grid-cols-2 gap-3">
                   {(() => {
-                    const answers = typeof selectedApp.customAnswers === "string" ? JSON.parse(selectedApp.customAnswers || "{}") : selectedApp.customAnswers;
-                    const tz = selectedApp.timezone || (answers as Record<string, string>)?.timezone || "Not specified";
+                    const rawA = typeof selectedApp.customAnswers === "string" ? JSON.parse(selectedApp.customAnswers || "{}") : selectedApp.customAnswers;
+                    const tz = selectedApp.timezone || (rawA as Record<string, string>)?.timezone || "Not specified";
                     return [
                       ["Minecraft IGN", selectedApp.minecraftUsername],
                       ["Discord", selectedApp.discordUsername],
@@ -6430,38 +6518,65 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   ))}
                 </div>
 
-                <div>
-                  <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Why they want to be staff</p>
-                  <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedApp.whyApply}</div>
-                </div>
+                {/* Application Responses — numbered Q&A matching form order */}
+                {(() => {
+                  const rawA = typeof selectedApp.customAnswers === "string" ? JSON.parse(selectedApp.customAnswers || "{}") : (selectedApp.customAnswers ?? {});
+                  const answers = rawA as Record<string, string>;
 
-                {selectedApp.experience && (
-                  <div>
-                    <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Previous Experience</p>
-                    <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedApp.experience}</div>
-                  </div>
-                )}
+                  const orderedQAs: Array<{ question: string; answer: string }> = [];
+                  const usedKeys = new Set<string>();
 
-                {selectedApp.customAnswers && (() => {
-                  const answers = typeof selectedApp.customAnswers === "string" ? JSON.parse(selectedApp.customAnswers || "{}") : selectedApp.customAnswers;
-                  const entries = Object.entries(answers as Record<string, string>).filter(([k, v]) => k !== "timezone" && v?.trim());
-                  if (entries.length === 0) return null;
+                  // First add core textarea fields in a logical order
+                  const coreFields: Array<{ key: string; label: string }> = [
+                    { key: "whyApply", label: formConfig?.fields?.find(f => f.id === "whyApply")?.label || "Why do you want to be staff?" },
+                    { key: "experience", label: formConfig?.fields?.find(f => f.id === "experience")?.label || "Previous staff experience" },
+                  ];
+                  for (const { key, label } of coreFields) {
+                    const val = (selectedApp as any)[key] || answers[key] || answers[label] || "";
+                    if (val?.trim()) {
+                      orderedQAs.push({ question: label, answer: val.trim() });
+                      usedKeys.add(key);
+                      usedKeys.add(label);
+                    }
+                  }
+
+                  // Then add custom answers using formConfig order if available
+                  if (formConfig?.fields) {
+                    for (const field of formConfig.fields) {
+                      if (["minecraftUsername","discordUsername","age","timezone","hoursPerWeek","whyApply","experience"].includes(field.id)) continue;
+                      const val = answers[field.id] ?? answers[field.label] ?? "";
+                      if (val?.trim() && !usedKeys.has(field.id) && !usedKeys.has(field.label)) {
+                        orderedQAs.push({ question: field.label, answer: val.trim() });
+                        usedKeys.add(field.id);
+                        usedKeys.add(field.label);
+                      }
+                    }
+                  }
+
+                  // Finally add any remaining custom answer entries (legacy ID keys etc.)
+                  for (const [k, v] of Object.entries(answers)) {
+                    if (!usedKeys.has(k) && k !== "timezone" && v?.trim()) {
+                      const qTitle = resolveQuestionLabel(k, formConfig);
+                      orderedQAs.push({ question: qTitle, answer: v.trim() });
+                    }
+                  }
+
+                  if (orderedQAs.length === 0) return null;
                   return (
                     <div>
-                      <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Additional Questions & Answers</p>
+                      <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-2">Application Responses</p>
                       <div className="space-y-3">
-                        {entries.map(([k, v]) => {
-                          const qTitle = resolveQuestionLabel(k, formConfig);
-                          return (
-                            <div key={k} className="bg-background/60 border border-border/40 rounded-xl p-3.5 space-y-1">
-                              <p className="text-xs font-heading font-bold text-primary uppercase tracking-wider flex items-center gap-1.5">
-                                <span className="w-1.5 h-1.5 rounded-full bg-primary inline-block" />
-                                <span>{qTitle}</span>
-                              </p>
-                              <p className="text-white font-sans text-sm whitespace-pre-wrap leading-relaxed pl-3">{v}</p>
+                        {orderedQAs.map(({ question, answer }, idx) => (
+                          <div key={idx} className="bg-background/60 border border-border/40 rounded-xl overflow-hidden">
+                            <div className="px-4 py-2.5 bg-primary/10 border-b border-border/30 flex items-center gap-2">
+                              <span className="w-5 h-5 rounded-full bg-primary/20 border border-primary/40 text-primary text-[10px] font-bold flex items-center justify-center shrink-0">{idx + 1}</span>
+                              <p className="text-xs font-heading font-bold text-white tracking-wide">{question}</p>
                             </div>
-                          );
-                        })}
+                            <div className="px-4 py-3">
+                              <p className="text-white/90 font-sans text-sm whitespace-pre-wrap leading-relaxed">{answer}</p>
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     </div>
                   );
@@ -6597,43 +6712,66 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   </div>
                 </div>
 
-                <div>
-                  <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">What they were banned for</p>
-                  <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedAppeal.banReason}</div>
-                </div>
+                {/* Appeal Q&A — numbered, matching form order */}
+                {(() => {
+                  const rawA = typeof selectedAppeal.customAnswers === "string" ? JSON.parse(selectedAppeal.customAnswers || "{}") : (selectedAppeal.customAnswers ?? {});
+                  const answers = rawA as Record<string, string>;
 
-                <div>
-                  <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Why they should be unbanned</p>
-                  <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedAppeal.appealReason}</div>
-                </div>
+                  const orderedQAs: Array<{ question: string; answer: string }> = [];
+                  const usedKeys = new Set<string>();
 
-                {selectedAppeal.additionalInfo && (
-                  <div>
-                    <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Additional Information</p>
-                    <div className="bg-background/60 rounded-xl p-4 text-sm text-muted-foreground font-sans">{selectedAppeal.additionalInfo}</div>
-                  </div>
-                )}
+                  // Core appeal fields in order
+                  const coreFields: Array<{ key: string; label: string }> = [
+                    { key: "banReason", label: banFormConfig?.fields?.find(f => f.id === "banReason")?.label || "What were you banned for?" },
+                    { key: "appealReason", label: banFormConfig?.fields?.find(f => f.id === "appealReason")?.label || "Why should you be unbanned?" },
+                    { key: "additionalInfo", label: banFormConfig?.fields?.find(f => f.id === "additionalInfo")?.label || "Additional information" },
+                  ];
+                  for (const { key, label } of coreFields) {
+                    const val = (selectedAppeal as any)[key] || answers[key] || answers[label] || "";
+                    if (val?.trim()) {
+                      orderedQAs.push({ question: label, answer: val.trim() });
+                      usedKeys.add(key);
+                      usedKeys.add(label);
+                    }
+                  }
 
-                {selectedAppeal.customAnswers && (() => {
-                  const answers = typeof selectedAppeal.customAnswers === "string" ? JSON.parse(selectedAppeal.customAnswers || "{}") : selectedAppeal.customAnswers;
-                  const entries = Object.entries(answers as Record<string, string>).filter(([, v]) => v?.trim());
-                  if (entries.length === 0) return null;
+                  // Custom answers using banFormConfig field order
+                  if (banFormConfig?.fields) {
+                    for (const field of banFormConfig.fields) {
+                      if (["appealType","minecraftUsername","discordUsername","banReason","appealReason","additionalInfo"].includes(field.id)) continue;
+                      const val = answers[field.id] ?? answers[field.label] ?? "";
+                      if (val?.trim() && !usedKeys.has(field.id) && !usedKeys.has(field.label)) {
+                        orderedQAs.push({ question: field.label, answer: val.trim() });
+                        usedKeys.add(field.id);
+                        usedKeys.add(field.label);
+                      }
+                    }
+                  }
+
+                  // Remaining legacy/unlabeled entries
+                  for (const [k, v] of Object.entries(answers)) {
+                    if (!usedKeys.has(k) && v?.trim()) {
+                      const qTitle = resolveQuestionLabel(k, banFormConfig);
+                      orderedQAs.push({ question: qTitle, answer: v.trim() });
+                    }
+                  }
+
+                  if (orderedQAs.length === 0) return null;
                   return (
                     <div>
-                      <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Additional Questions & Answers</p>
+                      <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-2">Appeal Responses</p>
                       <div className="space-y-3">
-                        {entries.map(([k, v]) => {
-                          const qTitle = resolveQuestionLabel(k, banFormConfig);
-                          return (
-                            <div key={k} className="bg-background/60 border border-border/40 rounded-xl p-3.5 space-y-1">
-                              <p className="text-xs font-heading font-bold text-primary uppercase tracking-wider flex items-center gap-1.5">
-                                <span className="w-1.5 h-1.5 rounded-full bg-primary inline-block" />
-                                <span>{qTitle}</span>
-                              </p>
-                              <p className="text-white font-sans text-sm whitespace-pre-wrap leading-relaxed pl-3">{v}</p>
+                        {orderedQAs.map(({ question, answer }, idx) => (
+                          <div key={idx} className="bg-background/60 border border-border/40 rounded-xl overflow-hidden">
+                            <div className="px-4 py-2.5 bg-primary/10 border-b border-border/30 flex items-center gap-2">
+                              <span className="w-5 h-5 rounded-full bg-primary/20 border border-primary/40 text-primary text-[10px] font-bold flex items-center justify-center shrink-0">{idx + 1}</span>
+                              <p className="text-xs font-heading font-bold text-white tracking-wide">{question}</p>
                             </div>
-                          );
-                        })}
+                            <div className="px-4 py-3">
+                              <p className="text-white/90 font-sans text-sm whitespace-pre-wrap leading-relaxed">{answer}</p>
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     </div>
                   );
