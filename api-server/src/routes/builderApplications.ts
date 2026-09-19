@@ -124,11 +124,13 @@ router.post("/", async (req, res) => {
 
     for (const field of formConfig.fields) {
       if (!field.active) continue;
-      if (field.required && !body[field.id]?.toString().trim()) {
+      const answerVal = (body[field.id] ?? body[field.label] ?? "")?.toString().trim();
+      if (field.required && !answerVal) {
         return res.status(400).json({ error: `"${field.label}" is required.` });
       }
       if (!FIXED_FIELD_MAP[field.id]) {
-        customAnswers[field.id] = body[field.id]?.toString().trim() || "";
+        const qKey = field.label && field.label.trim() ? field.label.trim() : field.id;
+        customAnswers[qKey] = answerVal || "";
       }
     }
 

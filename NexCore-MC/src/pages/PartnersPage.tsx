@@ -60,10 +60,18 @@ export default function PartnersPage() {
     setSubmitError("");
     setSubmitting(true);
     try {
+      const payload: Record<string, string> = { ...answers };
+      if (formConfig?.fields) {
+        for (const field of formConfig.fields) {
+          if (field.label && answers[field.id]) {
+            payload[field.label] = answers[field.id];
+          }
+        }
+      }
       const res = await fetch(`${BASE}/api/partners/applications`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(answers),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));

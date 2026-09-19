@@ -134,10 +134,18 @@ export default function BanAppealPage() {
     e.preventDefault();
     setLoading(true); setError("");
     try {
+      const payload: Record<string, string> = { ...answers };
+      if (formConfig?.fields) {
+        for (const field of formConfig.fields) {
+          if (field.label && answers[field.id]) {
+            payload[field.label] = answers[field.id];
+          }
+        }
+      }
       const r = await fetch(`${BASE}/api/ban-appeals`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(answers),
+        body: JSON.stringify(payload),
       });
       const d = await r.json();
       const ign = answers.minecraftUsername?.trim() || "";

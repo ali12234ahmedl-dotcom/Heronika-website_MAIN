@@ -593,7 +593,55 @@ function GradientPicker({ start, end, onStart, onEnd }: {
 }
 
 
-function TeamAppReviewModal({ app, status, notes, saving, teamLabel, onStatus, onNotes, onClose, onSave }: {
+const LEGACY_CUSTOM_ID_MAP: Record<string, string> = {
+  "CUSTOM_1788675722496": "Have you ever been punished or banned on the server?",
+  "CUSTOM_1788675752293": "Are you currently staff on any other Minecraft server?",
+  "CUSTOM_1788675765580": "Do you have a working microphone & active Discord?",
+  "CUSTOM_1788675844147": "Why do you want to join our staff team?",
+  "CUSTOM_1788675860524": "What is your previous moderation & staff experience?",
+  "CUSTOM_1788675873962": "What are your key skills, strengths & qualifications?",
+  "CUSTOM_1788675906336": "How would you handle a toxic player or rule breaker?",
+  "CUSTOM_1788675906709": "What specific servers / roles have you held in the past?",
+};
+
+function resolveQuestionLabel(key: string, formConfig?: { fields?: Array<{ id: string; label: string }> } | null): string {
+  if (!key) return "Question";
+  const cleanKey = key.trim();
+  if (LEGACY_CUSTOM_ID_MAP[cleanKey]) return LEGACY_CUSTOM_ID_MAP[cleanKey];
+  if (LEGACY_CUSTOM_ID_MAP[cleanKey.toUpperCase()]) return LEGACY_CUSTOM_ID_MAP[cleanKey.toUpperCase()];
+
+  if (formConfig?.fields) {
+    const match = formConfig.fields.find(f => f.id === cleanKey || f.id?.toLowerCase() === cleanKey.toLowerCase() || f.label === cleanKey);
+    if (match?.label && match.label.trim()) return match.label.trim();
+  }
+
+  const CORE_MAP: Record<string, string> = {
+    minecraftUsername: "Minecraft Username",
+    discordUsername: "Discord Username",
+    age: "Age",
+    timezone: "Timezone",
+    hoursPerWeek: "Hours Per Week",
+    whyApply: "Why do you want to apply?",
+    experience: "Previous Experience",
+    whyPartner: "Why do you want to partner?",
+    additionalInfo: "Additional Information",
+    reasonForAppeal: "Reason for Appeal",
+    whyUnban: "Why should you be unbanned?",
+    channelUrl: "Channel / Social Link",
+    subscriberCount: "Subscriber / Follower Count",
+    contentType: "Content Type",
+    discord: "Discord Username",
+  };
+  if (CORE_MAP[cleanKey]) return CORE_MAP[cleanKey];
+
+  if (/^custom[_-]?\d+$/i.test(cleanKey)) {
+    return `Question (${cleanKey.replace(/^custom[_-]?/i, "")})`;
+  }
+
+  return cleanKey;
+}
+
+function TeamAppReviewModal({ app, status, notes, saving, teamLabel, onStatus, onNotes, onClose, onSave, formConfig }: {
   app: TeamApp;
   status: string;
   notes: string;
@@ -603,6 +651,7 @@ function TeamAppReviewModal({ app, status, notes, saving, teamLabel, onStatus, o
   onNotes: (n: string) => void;
   onClose: () => void;
   onSave: () => void;
+  formConfig?: { fields?: Array<{ id: string; label: string }> } | null;
 }) {
   const answers = typeof app.customAnswers === "string" ? JSON.parse(app.customAnswers || "{}") : app.customAnswers;
   const entries = Object.entries((answers as Record<string, string>) || {}).filter(([, v]) => v?.trim()) as [string, string][];
@@ -635,14 +684,20 @@ function TeamAppReviewModal({ app, status, notes, saving, teamLabel, onStatus, o
 
           {entries.length > 0 && (
             <div>
-              <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Answers</p>
+              <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Questions & Answers</p>
               <div className="space-y-3">
-                {entries.map(([k, v]) => (
-                  <div key={k} className="bg-background/60 rounded-xl p-3">
-                    <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p>
-                    <p className="text-white font-sans text-sm whitespace-pre-wrap">{v}</p>
-                  </div>
-                ))}
+                {entries.map(([k, v]) => {
+                  const qTitle = resolveQuestionLabel(k, formConfig);
+                  return (
+                    <div key={k} className="bg-background/60 border border-border/40 rounded-xl p-3.5 space-y-1">
+                      <p className="text-xs font-heading font-bold text-primary uppercase tracking-wider flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-primary inline-block" />
+                        <span>{qTitle}</span>
+                      </p>
+                      <p className="text-white font-sans text-sm whitespace-pre-wrap leading-relaxed pl-3">{v}</p>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -5969,12 +6024,21 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           const entries = Object.entries(answers as Record<string, string>).filter(([, v]) => v?.trim());
                           if (entries.length === 0) return null;
                           return (
-                            <>
-                              {entries.map(([k, v]) => (
-                                <div key={k}><p className="text-xs font-heading uppercase tracking-wider text-muted-foreground mb-1">{k}</p>
-                                  <p className="text-white text-sm font-sans whitespace-pre-wrap">{v}</p></div>
-                              ))}
-                            </>
+                            <div className="space-y-3 pt-2">
+                              <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1">Additional Questions & Answers</p>
+                              {entries.map(([k, v]) => {
+                                const qTitle = resolveQuestionLabel(k, partnerFormConfig);
+                                return (
+                                  <div key={k} className="bg-background/60 border border-border/40 rounded-xl p-3.5 space-y-1">
+                                    <p className="text-xs font-heading font-bold text-primary uppercase tracking-wider flex items-center gap-1.5">
+                                      <span className="w-1.5 h-1.5 rounded-full bg-primary inline-block" />
+                                      <span>{qTitle}</span>
+                                    </p>
+                                    <p className="text-white font-sans text-sm whitespace-pre-wrap leading-relaxed pl-3">{v}</p>
+                                  </div>
+                                );
+                              })}
+                            </div>
                           );
                         })()}
                       </div>
@@ -6384,14 +6448,20 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   if (entries.length === 0) return null;
                   return (
                     <div>
-                      <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Custom Answers</p>
+                      <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Additional Questions & Answers</p>
                       <div className="space-y-3">
-                        {entries.map(([k, v]) => (
-                          <div key={k} className="bg-background/60 rounded-xl p-3">
-                            <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p>
-                            <p className="text-white font-sans text-sm whitespace-pre-wrap">{v}</p>
-                          </div>
-                        ))}
+                        {entries.map(([k, v]) => {
+                          const qTitle = resolveQuestionLabel(k, formConfig);
+                          return (
+                            <div key={k} className="bg-background/60 border border-border/40 rounded-xl p-3.5 space-y-1">
+                              <p className="text-xs font-heading font-bold text-primary uppercase tracking-wider flex items-center gap-1.5">
+                                <span className="w-1.5 h-1.5 rounded-full bg-primary inline-block" />
+                                <span>{qTitle}</span>
+                              </p>
+                              <p className="text-white font-sans text-sm whitespace-pre-wrap leading-relaxed pl-3">{v}</p>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   );
@@ -6548,14 +6618,20 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   if (entries.length === 0) return null;
                   return (
                     <div>
-                      <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Custom Answers</p>
+                      <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Additional Questions & Answers</p>
                       <div className="space-y-3">
-                        {entries.map(([k, v]) => (
-                          <div key={k} className="bg-background/60 rounded-xl p-3">
-                            <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p>
-                            <p className="text-white font-sans text-sm whitespace-pre-wrap">{v}</p>
-                          </div>
-                        ))}
+                        {entries.map(([k, v]) => {
+                          const qTitle = resolveQuestionLabel(k, banFormConfig);
+                          return (
+                            <div key={k} className="bg-background/60 border border-border/40 rounded-xl p-3.5 space-y-1">
+                              <p className="text-xs font-heading font-bold text-primary uppercase tracking-wider flex items-center gap-1.5">
+                                <span className="w-1.5 h-1.5 rounded-full bg-primary inline-block" />
+                                <span>{qTitle}</span>
+                              </p>
+                              <p className="text-white font-sans text-sm whitespace-pre-wrap leading-relaxed pl-3">{v}</p>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   );
