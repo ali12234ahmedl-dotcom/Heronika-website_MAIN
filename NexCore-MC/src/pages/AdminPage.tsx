@@ -1868,6 +1868,19 @@ function AdminPage() {
 
   const logout = () => { localStorage.removeItem("admin_token"); setToken(null); setAdmin(null); setAuthChecking(false); };
 
+  const visibleTabs = TABS.filter(t => t.id === "dashboard" || (hasTabAccess(t.id) && (!t.ownerOnly || isOwner)));
+
+  // Auto-redirect if active tab is unauthorized for current staff member
+  useEffect(() => {
+    if (!admin || authChecking) return;
+    if (!hasTabAccess(activeTab)) {
+      const fallback = visibleTabs[0]?.id || "dashboard";
+      if (fallback !== activeTab) {
+        setActiveTab(fallback);
+      }
+    }
+  }, [admin, authChecking, activeTab, isOwner]);
+
   if (authChecking) {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
@@ -1944,19 +1957,6 @@ function AdminPage() {
       </div>
     );
   }
-
-  const visibleTabs = TABS.filter(t => t.id === "dashboard" || (hasTabAccess(t.id) && (!t.ownerOnly || isOwner)));
-
-  // Auto-redirect if active tab is unauthorized for current staff member
-  useEffect(() => {
-    if (!admin || authChecking) return;
-    if (!hasTabAccess(activeTab)) {
-      const fallback = visibleTabs[0]?.id || "dashboard";
-      if (fallback !== activeTab) {
-        setActiveTab(fallback);
-      }
-    }
-  }, [admin, authChecking, activeTab, isOwner]);
 
   // Authenticated fetch — auto-logout on 401
   const apiFetch = async (url: string, options: RequestInit = {}): Promise<Response> => {
