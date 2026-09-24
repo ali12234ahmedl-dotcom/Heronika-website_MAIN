@@ -4304,8 +4304,8 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 text-primary animate-spin" /></div>
               ) : (
                 <div className="bg-card border border-border/40 rounded-2xl overflow-hidden">
-                  <div className="grid grid-cols-[1fr_auto_1fr_auto_auto] gap-4 px-5 py-3 border-b border-border/30 text-xs font-heading uppercase tracking-wider text-muted-foreground items-center">
-                    <span>Member</span><span>Role</span><span>Permissions</span><span>Visibility</span><span className="text-right">Actions</span>
+                  <div className="grid grid-cols-[1fr_auto_1fr_auto] gap-4 px-5 py-3 border-b border-border/30 text-xs font-heading uppercase tracking-wider text-muted-foreground items-center">
+                    <span>Member</span><span>Role</span><span>Permissions</span><span className="text-right">Actions</span>
                   </div>
                   {staffList.map((s, i) => {
                     const rawPerms: string[] = Array.isArray(s.permissions)
@@ -4317,7 +4317,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     const isHidden = Boolean(s.hidden);
                     return (
                       <motion.div key={s.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: i * 0.04 }}
-                        className="grid grid-cols-[1fr_auto_1fr_auto_auto] gap-4 px-5 py-4 items-center border-b border-border/20 last:border-0 hover:bg-white/3 transition-colors">
+                        className="grid grid-cols-[1fr_auto_1fr_auto] gap-4 px-5 py-4 items-center border-b border-border/20 last:border-0 hover:bg-white/3 transition-colors">
                         <div className="flex items-center gap-3 min-w-0">
                           <MinecraftAvatar username={s.username} avatarUrl={s.avatarUrl} size={36} />
                           <div className="min-w-0">
@@ -4352,21 +4352,6 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                               );
                             })
                           )}
-                        </div>
-                        <div>
-                          <button
-                            type="button"
-                            onClick={() => toggleStaffHidden(s)}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-heading font-bold uppercase tracking-wider transition-all border ${
-                              isHidden
-                                ? "bg-amber-500/15 border-amber-500/35 text-amber-300 hover:bg-amber-500/25"
-                                : "bg-green-500/15 border-green-500/35 text-green-300 hover:bg-green-500/25"
-                            }`}
-                            title={isHidden ? "Hidden from Main Page. Click to make visible." : "Visible on Main Page. Click to hide."}
-                          >
-                            {isHidden ? <EyeOff className="w-3 h-3 text-amber-400" /> : <Eye className="w-3 h-3 text-green-400" />}
-                            {isHidden ? "Hidden" : "Visible"}
-                          </button>
                         </div>
                         <div className="flex items-center gap-1.5 justify-end">
                           <button
