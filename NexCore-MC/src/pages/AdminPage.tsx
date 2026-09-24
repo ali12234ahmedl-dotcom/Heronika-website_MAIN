@@ -393,6 +393,18 @@ const gradientStyle = (role: string, start?: string | null, end?: string | null)
   return { background: `linear-gradient(135deg, ${g.start}, ${g.end})` };
 };
 
+function safeParseJson(input: any): Record<string, string> {
+  if (!input) return {};
+  if (typeof input === "object" && !Array.isArray(input)) return input as Record<string, string>;
+  if (typeof input === "string") {
+    try {
+      const parsed = JSON.parse(input);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Record<string, string>;
+    } catch {}
+  }
+  return {};
+}
+
 const GRADIENT_PRESETS: { start: string; end: string }[] = [
   { start: "#f59e0b", end: "#ef4444" },
   { start: "#a855f7", end: "#6366f1" },
@@ -807,8 +819,7 @@ function TeamAppReviewModal({ app, status, notes, saving, teamLabel, onStatus, o
   getRoleGradient?: (role: string) => { start: string; end: string };
   token?: string | null;
 }) {
-  const rawAnswers = typeof app.customAnswers === "string" ? JSON.parse(app.customAnswers || "{}") : (app.customAnswers ?? {});
-  const answers = rawAnswers as Record<string, string>;
+  const answers = safeParseJson(app?.customAnswers);
 
   // Build a ordered list of all Q&A entries using formConfig field order if available
   const orderedQAs: Array<{ question: string; answer: string }> = [];
@@ -7816,14 +7827,14 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
   );
 }
 
-class AdminErrorBoundary extends Component<{ children: React.ReactNode }, { hasError: boolean }> {
+class AdminErrorBoundary extends Component<{ children: React.ReactNode }, { hasError: boolean; error: any }> {
   constructor(props: { children: React.ReactNode }) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, error: null };
   }
 
-  static getDerivedStateFromError() {
-    return { hasError: true };
+  static getDerivedStateFromError(error: any) {
+    return { hasError: true, error };
   }
 
   componentDidCatch(error: any, errorInfo: any) {
@@ -7837,15 +7848,19 @@ class AdminErrorBoundary extends Component<{ children: React.ReactNode }, { hasE
 
   render() {
     if (this.state.hasError) {
+      const errDetail = String(this.state.error?.stack || this.state.error?.message || this.state.error || "Unknown render error");
       return (
         <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center">
           <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-center mb-4">
             <AlertTriangle className="w-8 h-8 text-red-400" />
           </div>
           <h2 className="text-xl font-display font-black text-white uppercase tracking-wider mb-2">Session Error Occurred</h2>
-          <p className="text-muted-foreground text-sm font-sans max-w-md mb-6">
-            An unexpected error occurred loading your session state. Click below to clear your session token and log in again.
+          <p className="text-muted-foreground text-sm font-sans max-w-md mb-3">
+            An unexpected error occurred in the Admin Panel interface. Click below to clear your session token and log in again.
           </p>
+          <div className="bg-card border border-red-500/30 rounded-xl p-3 max-w-xl text-left mb-6 text-xs text-red-400 font-mono overflow-x-auto">
+            {errDetail}
+          </div>
           <button
             onClick={this.handleReset}
             className="px-6 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary text-white hover:scale-105 transition-all shadow-lg shadow-primary/20"
