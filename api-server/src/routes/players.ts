@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "../../lib/db/src/index.js";
 import { playersTable, emailCodesTable } from "../../lib/db/src/schema/index.js";
-import { eq, desc, and, sql, gt } from "drizzle-orm";
+import { eq, desc, and, sql, gt, or } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import rateLimit from "express-rate-limit";
 import { signPlayerToken, requirePlayer } from "../middlewares/playerAuth.js";
@@ -241,6 +241,48 @@ router.post("/claim-admin", requirePlayer, (req: Request & { player?: PlayerPayl
   res.json({ token: adminToken });
 });
 
+router.get("/profile/:ign", requireAuth, async (req, res) => {
+  try {
+    const ign = String(req.params.ign || "").trim().toLowerCase();
+    if (!ign) { res.status(400).json({ error: "IGN is required" }); return; }
+    const [player] = await db
+      .select({
+        id: playersTable.id,
+        username: playersTable.username,
+        minecraftUsername: playersTable.minecraftUsername,
+        email: playersTable.email,
+        role: playersTable.role,
+        suspended: playersTable.suspended,
+        createdAt: playersTable.createdAt,
+      })
+      .from(playersTable)
+      .where(or(
+        sql`lower(${playersTable.minecraftUsername}) = ${ign}`,
+        sql`lower(${playersTable.username}) = ${ign}`
+      ))
+      .limit(1);
+
+    if (!player) {
+      res.json({ found: false, minecraftUsername: req.params.ign });
+      return;
+    }
+
+    res.json({
+      found: true,
+      id: player.id,
+      username: player.username,
+      minecraftUsername: player.minecraftUsername,
+      email: player.email,
+      role: player.role,
+      suspended: !!player.suspended,
+      createdAt: player.createdAt,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to fetch profile" });
+  }
+});
+
 router.get("/", requireAuth, async (_req, res) => {
   try {
     const players = await db.select({
@@ -250,6 +292,7 @@ router.get("/", requireAuth, async (_req, res) => {
       email: playersTable.email,
       suspended: playersTable.suspended,
       role: playersTable.role,
+      overrides: playersTable.overrides,
       createdAt: playersTable.createdAt,
     }).from(playersTable).orderBy(desc(playersTable.createdAt));
     res.json(players);
@@ -266,6 +309,7 @@ router.get("/:id", requireAuth, async (req, res) => {
       email: playersTable.email,
       suspended: playersTable.suspended,
       role: playersTable.role,
+      overrides: playersTable.overrides,
       createdAt: playersTable.createdAt,
     }).from(playersTable).where(eq(playersTable.id, id)).limit(1);
     if (!player) { res.status(404).json({ error: "Player not found" }); return; }
@@ -299,7 +343,7 @@ router.patch("/:id/role", requireAuth, async (req, res) => {
 
     const [updated] = await db.update(playersTable).set({ role: normalizedRole }).where(eq(playersTable.id, id)).returning({
       id: playersTable.id, username: playersTable.username, minecraftUsername: playersTable.minecraftUsername,
-      email: playersTable.email, suspended: playersTable.suspended, role: playersTable.role, createdAt: playersTable.createdAt,
+      email: playersTable.email, suspended: playersTable.suspended, role: playersTable.role, overrides: playersTable.overrides, createdAt: playersTable.createdAt,
     });
     if (!updated) { res.status(404).json({ error: "Player not found" }); return; }
     res.json(updated);
@@ -309,7 +353,7 @@ router.patch("/:id/role", requireAuth, async (req, res) => {
 router.patch("/:id", requireAuth, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const { minecraftUsername, email, newPassword } = req.body;
+    const { minecraftUsername, email, newPassword, overrides } = req.body;
     const updates: Record<string, unknown> = {};
     if (minecraftUsername !== undefined) updates.minecraftUsername = minecraftUsername;
     if (email !== undefined) updates.email = email || null;
@@ -319,6 +363,9 @@ router.patch("/:id", requireAuth, async (req, res) => {
         return;
       }
       updates.passwordHash = await bcrypt.hash(newPassword, 10);
+    }
+    if (overrides !== undefined) {
+      updates.overrides = typeof overrides === "string" ? overrides : JSON.stringify(overrides);
     }
     if (Object.keys(updates).length === 0) {
       res.status(400).json({ error: "No fields to update" });
@@ -331,6 +378,7 @@ router.patch("/:id", requireAuth, async (req, res) => {
       email: playersTable.email,
       suspended: playersTable.suspended,
       role: playersTable.role,
+      overrides: playersTable.overrides,
       createdAt: playersTable.createdAt,
     });
     if (!updated) { res.status(404).json({ error: "Player not found" }); return; }

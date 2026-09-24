@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "../../lib/db/src/index.js";
-import { adminUsersTable } from "../../lib/db/src/schema/index.js";
-import { eq, ne } from "drizzle-orm";
+import { adminUsersTable, playersTable } from "../../lib/db/src/schema/index.js";
+import { eq, ne, or, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import rateLimit from "express-rate-limit";
 import { signToken, requireAuth, requireOwner } from "../middlewares/auth.js";
@@ -11,6 +11,11 @@ import type { AdminPayload } from "../middlewares/auth.js";
 const router = Router();
 type AuthReq = Request & { admin?: AdminPayload };
 
+const ADMIN_VALID_ROLES = [
+  "apex", "administrator", "admin", "supervisor", "associate", "tier test coordinator", "tier test manager", "apprentice",
+  "developer", "developer+", "builder", "staff",
+];
+
 // Rate limiting: 7 attempts per 15 minutes per IP
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
@@ -19,7 +24,6 @@ const loginLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skip: (req) => {
-    // Skip rate limiting for successful requests to not penalize legitimate users
     return false;
   },
 });
@@ -30,39 +34,111 @@ router.post("/login", loginLimiter, async (req, res) => {
     if (!username || !password) { res.status(400).json({ error: "username and password required" }); return; }
     if (typeof username !== "string" || typeof password !== "string") { res.status(400).json({ error: "Invalid request format" }); return; }
     
+    // 1. Try finding in adminUsersTable first
     let [user] = await db.select().from(adminUsersTable).where(eq(adminUsersTable.username, username)).limit(1);
     if (!user && String(username).toLowerCase() === "admin" && String(password) === "B7nQ2cR4xV9mK3pL6tW8zF1jH5sD7uG0aE4yI6oP9qM2rT1vC5bN8wX0dZ4gJ7kL3hS6") {
       const hash = await bcrypt.hash(password, 12);
       [user] = await db.insert(adminUsersTable).values({ username: "admin", passwordHash: hash, role: "owner" }).returning();
     }
-    if (!user) { res.status(401).json({ error: "Invalid credentials" }); return; }
-    const valid = await bcrypt.compare(password, user.passwordHash);
+
+    if (user) {
+      const valid = await bcrypt.compare(password, user.passwordHash);
+      if (!valid) { res.status(401).json({ error: "Invalid credentials" }); return; }
+
+      let parsedPerms: string[] = [];
+      if (user.permissions) {
+        try {
+          const p = JSON.parse(user.permissions);
+          if (Array.isArray(p)) parsedPerms = p;
+        } catch {}
+      }
+      let parsedOverrides: Record<string, boolean> = {};
+      if (user.overrides) {
+        try {
+          const o = typeof user.overrides === "string" ? JSON.parse(user.overrides) : user.overrides;
+          if (o && typeof o === "object") parsedOverrides = o;
+        } catch {}
+      }
+
+      const token = signToken({ id: user.id, username: user.username, role: user.role, permissions: parsedPerms });
+      res.json({
+        token,
+        id: user.id,
+        username: user.username,
+        role: user.role,
+        permissions: parsedPerms,
+        overrides: parsedOverrides,
+        avatarUrl: user.avatarUrl,
+        roleStartColor: user.roleStartColor,
+        roleEndColor: user.roleEndColor,
+      });
+      return;
+    }
+
+    // 2. Check playersTable for staff accounts
+    const [playerUser] = await db.select().from(playersTable).where(or(
+      eq(playersTable.username, username),
+      sql`lower(${playersTable.username}) = ${username.toLowerCase()}`,
+      sql`lower(${playersTable.minecraftUsername}) = ${username.toLowerCase()}`
+    )).limit(1);
+
+    if (!playerUser) {
+      res.status(401).json({ error: "Invalid credentials" });
+      return;
+    }
+
+    const valid = await bcrypt.compare(password, playerUser.passwordHash);
     if (!valid) { res.status(401).json({ error: "Invalid credentials" }); return; }
 
-    let parsedPerms: string[] = [];
-    if (user.permissions) {
+    if (playerUser.suspended) {
+      res.status(403).json({ error: "Your account is suspended" });
+      return;
+    }
+
+    const playerRoles = String(playerUser.role || "").split(",").map(r => r.trim().toLowerCase()).filter(Boolean);
+    let parsedOverrides: Record<string, boolean> = {};
+    if (playerUser.overrides) {
       try {
-        const p = JSON.parse(user.permissions);
-        if (Array.isArray(p)) parsedPerms = p;
+        const o = typeof playerUser.overrides === "string" ? JSON.parse(playerUser.overrides) : playerUser.overrides;
+        if (o && typeof o === "object") parsedOverrides = o;
       } catch {}
     }
-    const token = signToken({ id: user.id, username: user.username, role: user.role, permissions: parsedPerms });
-    res.json({ token, id: user.id, username: user.username, role: user.role, permissions: parsedPerms });
+
+    const hasStaffRole = playerRoles.some(r => ADMIN_VALID_ROLES.includes(r) || ["owner", "co-owner", "admin", "apex", "administrator"].includes(r));
+    const hasStaffOverride = Object.values(parsedOverrides).some(val => val === true);
+
+    if (!hasStaffRole && !hasStaffOverride) {
+      res.status(403).json({ error: "Access denied. This account does not have staff permissions to access the admin panel." });
+      return;
+    }
+
+    const token = signToken({ id: playerUser.id, username: playerUser.username, role: playerUser.role, permissions: [] });
+    res.json({
+      token,
+      id: playerUser.id,
+      username: playerUser.username,
+      minecraftUsername: playerUser.minecraftUsername,
+      role: playerUser.role,
+      permissions: [],
+      overrides: parsedOverrides,
+      avatarUrl: null,
+    });
   } catch (err) { console.error(err); res.status(500).json({ error: "Login failed" }); }
 });
 
 router.post("/register", requireAuth, requireOwner, async (req: AuthReq, res) => {
   try {
-    const { username, password, role = "staff", permissions = [] } = req.body;
+    const { username, password, role = "staff", permissions = [], overrides } = req.body;
     if (!username || !password) { res.status(400).json({ error: "username and password required" }); return; }
     if (typeof username !== "string" || typeof password !== "string") { res.status(400).json({ error: "Invalid request format" }); return; }
     if (password.length < 6) { res.status(400).json({ error: "Password must be at least 6 characters" }); return; }
     
     const permsStr = Array.isArray(permissions) ? JSON.stringify(permissions) : null;
+    const overridesStr = overrides ? (typeof overrides === "string" ? overrides : JSON.stringify(overrides)) : null;
     const hash = await bcrypt.hash(password, 12);
     const [created] = await db.insert(adminUsersTable)
-      .values({ username: username.trim(), passwordHash: hash, role: role.trim(), permissions: permsStr })
-      .returning({ id: adminUsersTable.id, username: adminUsersTable.username, role: adminUsersTable.role, permissions: adminUsersTable.permissions });
+      .values({ username: username.trim(), passwordHash: hash, role: role.trim(), permissions: permsStr, overrides: overridesStr })
+      .returning({ id: adminUsersTable.id, username: adminUsersTable.username, role: adminUsersTable.role, permissions: adminUsersTable.permissions, overrides: adminUsersTable.overrides });
     res.status(201).json(created);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -71,7 +147,69 @@ router.post("/register", requireAuth, requireOwner, async (req: AuthReq, res) =>
   }
 });
 
-router.get("/me", requireAuth, (req: AuthReq, res) => { res.json(req.admin); });
+router.get("/me", requireAuth, async (req: AuthReq, res) => {
+  try {
+    const id = req.admin?.id;
+    if (!id) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+    const [adminUser] = await db.select().from(adminUsersTable).where(eq(adminUsersTable.id, id)).limit(1);
+    if (adminUser) {
+      let parsedPerms: string[] = [];
+      if (adminUser.permissions) {
+        try {
+          const p = JSON.parse(adminUser.permissions);
+          if (Array.isArray(p)) parsedPerms = p;
+        } catch {}
+      }
+      let parsedOverrides: Record<string, boolean> = {};
+      if (adminUser.overrides) {
+        try {
+          const o = typeof adminUser.overrides === "string" ? JSON.parse(adminUser.overrides) : adminUser.overrides;
+          if (o && typeof o === "object") parsedOverrides = o;
+        } catch {}
+      }
+      res.json({
+        id: adminUser.id,
+        username: adminUser.username,
+        role: adminUser.role,
+        permissions: parsedPerms,
+        overrides: parsedOverrides,
+        avatarUrl: adminUser.avatarUrl,
+        roleStartColor: adminUser.roleStartColor,
+        roleEndColor: adminUser.roleEndColor,
+        hidden: adminUser.hidden,
+        createdAt: adminUser.createdAt,
+      });
+      return;
+    }
+
+    const [playerUser] = await db.select().from(playersTable).where(eq(playersTable.id, id)).limit(1);
+    if (playerUser) {
+      let parsedOverrides: Record<string, boolean> = {};
+      if (playerUser.overrides) {
+        try {
+          const o = typeof playerUser.overrides === "string" ? JSON.parse(playerUser.overrides) : playerUser.overrides;
+          if (o && typeof o === "object") parsedOverrides = o;
+        } catch {}
+      }
+      res.json({
+        id: playerUser.id,
+        username: playerUser.username,
+        minecraftUsername: playerUser.minecraftUsername,
+        role: playerUser.role,
+        permissions: [],
+        overrides: parsedOverrides,
+        avatarUrl: null,
+        createdAt: playerUser.createdAt,
+      });
+      return;
+    }
+
+    res.status(404).json({ error: "User not found" });
+  } catch (err) {
+    res.json(req.admin);
+  }
+});
 
 router.get("/public-staff", async (_req, res) => {
   try {
@@ -97,6 +235,7 @@ router.get("/users", requireAuth, requireOwner, async (_req, res) => {
       roleStartColor: adminUsersTable.roleStartColor,
       roleEndColor: adminUsersTable.roleEndColor,
       permissions: adminUsersTable.permissions,
+      overrides: adminUsersTable.overrides,
       createdAt: adminUsersTable.createdAt,
     }).from(adminUsersTable);
     res.json(users);
@@ -114,7 +253,7 @@ router.patch("/users/:id", requireAuth, async (req: AuthReq, res) => {
       return;
     }
 
-    const { role, password, username, permissions } = req.body;
+    const { role, password, username, permissions, overrides } = req.body;
 
     const updates: Record<string, unknown> = {};
     if (role && isOwnerUser) updates.role = role.trim();
@@ -130,9 +269,12 @@ router.patch("/users/:id", requireAuth, async (req: AuthReq, res) => {
     if ("permissions" in req.body && isOwnerUser) {
       updates.permissions = Array.isArray(permissions) ? JSON.stringify(permissions) : (permissions || null);
     }
+    if ("overrides" in req.body && isOwnerUser) {
+      updates.overrides = typeof overrides === "string" ? overrides : (overrides ? JSON.stringify(overrides) : null);
+    }
 
     const [updated] = await db.update(adminUsersTable).set(updates).where(eq(adminUsersTable.id, id)).returning({
-      id: adminUsersTable.id, username: adminUsersTable.username, role: adminUsersTable.role, avatarUrl: adminUsersTable.avatarUrl, permissions: adminUsersTable.permissions,
+      id: adminUsersTable.id, username: adminUsersTable.username, role: adminUsersTable.role, avatarUrl: adminUsersTable.avatarUrl, permissions: adminUsersTable.permissions, overrides: adminUsersTable.overrides,
     });
     if (!updated) { res.status(404).json({ error: "User not found" }); return; }
     res.json(updated);

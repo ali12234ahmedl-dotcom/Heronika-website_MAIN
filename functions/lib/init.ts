@@ -21,6 +21,7 @@ const DDL: string[] = [
     role_start_color TEXT,
     role_end_color TEXT,
     permissions TEXT,
+    overrides TEXT,
     hidden INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER
   )`,
@@ -44,6 +45,7 @@ const DDL: string[] = [
     minecraft_username TEXT NOT NULL,
     suspended INTEGER NOT NULL DEFAULT 0,
     role TEXT NOT NULL DEFAULT 'player',
+    overrides TEXT,
     created_at INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS orders (
@@ -441,6 +443,15 @@ export async function initDb(client: Client, db: Db): Promise<void> {
   }
   if (!adminNames.includes("permissions")) {
     await client.execute(`ALTER TABLE admin_users ADD COLUMN permissions TEXT`);
+  }
+  if (!adminNames.includes("overrides")) {
+    try { await client.execute(`ALTER TABLE admin_users ADD COLUMN overrides TEXT`); } catch {}
+  }
+
+  const playerCols = await client.execute(`PRAGMA table_info("players")`);
+  const playerNames = playerCols.rows.map((r: any) => r.name);
+  if (!playerNames.includes("overrides")) {
+    try { await client.execute(`ALTER TABLE players ADD COLUMN overrides TEXT`); } catch {}
   }
 
   const banCols = await client.execute(`PRAGMA table_info("ban_appeals")`);

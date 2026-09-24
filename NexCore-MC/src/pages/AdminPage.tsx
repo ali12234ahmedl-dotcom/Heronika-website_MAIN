@@ -642,7 +642,158 @@ function resolveQuestionLabel(key: string, formConfig?: { fields?: Array<{ id: s
   return cleanKey;
 }
 
-function TeamAppReviewModal({ app, status, notes, saving, teamLabel, onStatus, onNotes, onClose, onSave, formConfig }: {
+interface ApplicantProfileData {
+  found: boolean;
+  player?: {
+    id: number;
+    username: string;
+    minecraftUsername: string;
+    email: string | null;
+    role: string;
+    suspended: boolean;
+    createdAt: string;
+    ordersCount: number;
+  };
+}
+
+function ApplicantProfileCard({
+  ign,
+  discord,
+  getRoleGradient,
+  token,
+}: {
+  ign: string;
+  discord?: string;
+  getRoleGradient?: (role: string) => { start: string; end: string };
+  token?: string | null;
+}) {
+  const [data, setData] = useState<ApplicantProfileData | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!ign?.trim()) return;
+    let cancelled = false;
+    setLoading(true);
+    fetch(`${BASE}/api/players/profile/${encodeURIComponent(ign.trim())}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then(r => (r.ok ? r.json() : Promise.reject()))
+      .then(res => {
+        if (!cancelled) setData(res);
+      })
+      .catch(() => {
+        if (!cancelled) setData({ found: false });
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ign, token]);
+
+  const player = data?.player;
+  const gradientObj = getRoleGradient && player?.role ? getRoleGradient(player.role) : null;
+  const roleGradient = gradientObj ? `linear-gradient(135deg, ${gradientObj.start}, ${gradientObj.end})` : "linear-gradient(135deg, hsl(var(--primary)), hsl(var(--secondary)))";
+
+  return (
+    <div className="bg-background/80 border border-border/50 rounded-2xl p-4 sm:p-5 relative overflow-hidden backdrop-blur-sm mb-4">
+      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-primary via-accent to-secondary opacity-70" />
+      
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        {/* Left: Avatar + Names */}
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="relative shrink-0">
+            <MinecraftAvatar
+              username={ign}
+              size={52}
+              className="rounded-xl shadow-md border-2 border-primary/30"
+            />
+            {player?.suspended && (
+              <span className="absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-red-500 text-white shadow">
+                Banned
+              </span>
+            )}
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-white font-display font-bold text-base tracking-wide truncate">
+                {ign}
+              </h3>
+              {player && (
+                <span
+                  className="px-2 py-0.5 rounded-md text-[11px] font-heading font-black uppercase tracking-wider text-white shadow-sm"
+                  style={{ background: roleGradient }}
+                >
+                  {player.role}
+                </span>
+              )}
+              {data?.found ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-sans font-bold bg-green-500/15 text-green-400 border border-green-500/30">
+                  <CheckCircle className="w-3 h-3" /> Linked Account
+                </span>
+              ) : !loading ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-sans text-muted-foreground bg-white/5 border border-border/30">
+                  Guest / Unlinked
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-sans text-muted-foreground bg-white/5 border border-border/30">
+                  <Loader2 className="w-3 h-3 animate-spin text-primary" /> Loading profile...
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3 text-xs text-muted-foreground font-sans mt-1 flex-wrap">
+              {discord && (
+                <span className="flex items-center gap-1 text-slate-300">
+                  <MessageCircle className="w-3.5 h-3.5 text-indigo-400" />
+                  {discord}
+                </span>
+              )}
+              {player?.username && (
+                <span className="text-muted-foreground">
+                  User: <strong className="text-white">@{player.username}</strong> (#{player.id})
+                </span>
+              )}
+              {player?.email && (
+                <span className="text-muted-foreground/75 truncate max-w-[180px]">
+                  ✉️ {player.email}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Quick actions / stats */}
+        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+          {player?.createdAt && (
+            <div className="text-right hidden md:block">
+              <p className="text-[10px] font-heading text-muted-foreground uppercase tracking-wider">Registered</p>
+              <p className="text-xs font-sans text-white/90 font-medium">{new Date(player.createdAt).toLocaleDateString()}</p>
+            </div>
+          )}
+          {typeof player?.ordersCount === "number" && player.ordersCount > 0 && (
+            <div className="px-2.5 py-1 rounded-xl bg-primary/10 border border-primary/20 text-center">
+              <p className="text-[9px] font-heading text-primary uppercase font-bold tracking-wider">Orders</p>
+              <p className="text-xs font-display font-black text-white">{player.ordersCount}</p>
+            </div>
+          )}
+          <a
+            href={`https://namemc.com/profile/${encodeURIComponent(ign)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-border/50 text-xs font-heading font-bold uppercase text-muted-foreground hover:text-white hover:border-primary/40 transition-colors"
+            title="Inspect on NameMC"
+          >
+            NameMC <ExternalLink className="w-3 h-3" />
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TeamAppReviewModal({ app, status, notes, saving, teamLabel, onStatus, onNotes, onClose, onSave, formConfig, getRoleGradient, token }: {
   app: TeamApp;
   status: string;
   notes: string;
@@ -653,6 +804,8 @@ function TeamAppReviewModal({ app, status, notes, saving, teamLabel, onStatus, o
   onClose: () => void;
   onSave: () => void;
   formConfig?: { fields?: Array<{ id: string; label: string; type?: string }> } | null;
+  getRoleGradient?: (role: string) => { start: string; end: string };
+  token?: string | null;
 }) {
   const rawAnswers = typeof app.customAnswers === "string" ? JSON.parse(app.customAnswers || "{}") : (app.customAnswers ?? {});
   const answers = rawAnswers as Record<string, string>;
@@ -693,6 +846,14 @@ function TeamAppReviewModal({ app, status, notes, saving, teamLabel, onStatus, o
             <h2 className="text-lg font-display font-bold text-white uppercase">Review {teamLabel} Application</h2>
             <button onClick={onClose} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
           </div>
+
+          {/* Applicant Profile Card */}
+          <ApplicantProfileCard
+            ign={app.minecraftUsername}
+            discord={app.discordUsername}
+            getRoleGradient={getRoleGradient}
+            token={token}
+          />
 
           {/* Applicant Info */}
           <div className="grid grid-cols-2 gap-3">
@@ -1322,6 +1483,9 @@ export default function AdminPage() {
     if (permKey === "manage_ban_appeals" || permKey === "manage_mute_appeals" || permKey === "manage_reports") {
       if (directPerms.includes("manage_appeals")) return true;
     }
+    if (permKey === "manage_partners") {
+      if (directPerms.includes("manage_content")) return true;
+    }
 
     return false;
   };
@@ -1601,16 +1765,16 @@ export default function AdminPage() {
     if (!token) return;
     fetch(`${BASE}/api/admin/me`, { headers: { Authorization: `Bearer ${token}` } })
       .then(r => r.ok ? r.json() : Promise.reject())
-      .then(d => setAdmin({ id: d.id, username: d.username, role: d.role, permissions: d.permissions, roleStartColor: d.roleStartColor, roleEndColor: d.roleEndColor, avatarUrl: d.avatarUrl, createdAt: d.createdAt ?? "" }))
+      .then(d => setAdmin({ id: d.id, username: d.username, role: d.role, permissions: d.permissions, overrides: d.overrides, roleStartColor: d.roleStartColor, roleEndColor: d.roleEndColor, avatarUrl: d.avatarUrl, createdAt: d.createdAt ?? "" }))
       .catch(() => { localStorage.removeItem("admin_token"); setToken(null); });
   }, [token, fetchRoleColors]);
 
   useEffect(() => {
     if (!token) return;
     if (activeTab === "dashboard") fetchStats();
-    if (activeTab === "orders") fetchOrders();
-    if (activeTab === "players") fetchPlayers();
-    if (activeTab === "public-chat") fetchChatMessages();
+    if (activeTab === "orders" && hasTabAccess("orders")) fetchOrders();
+    if (activeTab === "players" && hasTabAccess("players")) fetchPlayers();
+    if (activeTab === "public-chat" && hasTabAccess("public-chat")) fetchChatMessages();
     if (activeTab === "store" && hasTabAccess("store")) fetchStoreItems();
     if (activeTab === "gamemodes" && hasTabAccess("gamemodes")) fetchGamemodes();
     if (activeTab === "vote-sites" && hasTabAccess("vote-sites")) fetchVoteSites();
@@ -1628,7 +1792,7 @@ export default function AdminPage() {
     if (activeTab === "rules" && hasTabAccess("rules")) fetchRules();
     if (activeTab === "partners" && hasTabAccess("partners")) fetchPartners();
     if (activeTab === "partner-apps" && hasTabAccess("partner-apps")) { fetchPartnerApps(); fetchPartnerAppsStatus(); fetchFormConfig("partner"); }
-    if (activeTab === "settings") { loadSiteSettings(); fetchStaff(); fetchStaffAppsStatus(); fetchBuilderAppsStatus(); fetchDeveloperAppsStatus(); }
+    if (activeTab === "settings" && hasTabAccess("settings")) { loadSiteSettings(); fetchStaff(); fetchStaffAppsStatus(); fetchBuilderAppsStatus(); fetchDeveloperAppsStatus(); }
     if (activeTab === "logs" && isExecutive) { fetchAuditLogs(1, auditFilter); }
   }, [activeTab, token, admin]);
 
@@ -1651,7 +1815,7 @@ export default function AdminPage() {
       if (!r.ok) { setLoginError(d.error || "Login failed"); return; }
       localStorage.setItem("admin_token", d.token);
       setToken(d.token);
-      setAdmin({ id: d.id ?? 0, username: d.username, role: d.role, permissions: d.permissions, roleStartColor: d.roleStartColor, roleEndColor: d.roleEndColor, avatarUrl: d.avatarUrl, createdAt: "" });
+      setAdmin({ id: d.id ?? 0, username: d.username, role: d.role, permissions: d.permissions, overrides: d.overrides, roleStartColor: d.roleStartColor, roleEndColor: d.roleEndColor, avatarUrl: d.avatarUrl, createdAt: "" });
     } catch (err: any) {
       clearTimeout(timeout);
       if (err?.name === "AbortError") {
@@ -2898,8 +3062,16 @@ export default function AdminPage() {
     );
   }
 
-  
-  const visibleTabs = TABS.filter(t => !t.ownerOnly || isOwner);
+  const visibleTabs = TABS.filter(t => hasTabAccess(t.id) && (!t.ownerOnly || isOwner));
+
+  // Auto-redirect if active tab is unauthorized for current staff member
+  useEffect(() => {
+    if (!admin) return;
+    if (!hasTabAccess(activeTab)) {
+      const fallback = visibleTabs[0]?.id || "dashboard";
+      setActiveTab(fallback);
+    }
+  }, [admin, activeTab, isOwner]);
 
   return (
     <div className="min-h-screen bg-background text-foreground flex">
@@ -2998,74 +3170,107 @@ export default function AdminPage() {
               ) : stats ? (
                 <>
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-                    <StatCard label="Registered Players" value={stats.totalPlayers} icon={<Users className="w-5 h-5" />} color="text-sky-400 bg-sky-400/10 border-sky-400/25" />
-                    <StatCard label="Total Orders" value={stats.totalOrders} icon={<ShoppingCart className="w-5 h-5" />} color="text-primary bg-primary/10 border-primary/25" />
-                    <StatCard label="Announcements" value={stats.totalAnnouncements} icon={<Megaphone className="w-5 h-5" />} color="text-purple-400 bg-purple-400/10 border-purple-400/25" />
-                    <StatCard label="Staff Members" value={stats.totalStaff} icon={<Shield className="w-5 h-5" />} color="text-yellow-400 bg-yellow-400/10 border-yellow-400/25" />
+                    {hasPermission("manage_players") && (
+                      <StatCard label="Registered Players" value={stats.totalPlayers} icon={<Users className="w-5 h-5" />} color="text-sky-400 bg-sky-400/10 border-sky-400/25" />
+                    )}
+                    {hasPermission("manage_store") && (
+                      <StatCard label="Total Orders" value={stats.totalOrders} icon={<ShoppingCart className="w-5 h-5" />} color="text-primary bg-primary/10 border-primary/25" />
+                    )}
+                    {hasPermission("manage_content") && (
+                      <StatCard label="Announcements" value={stats.totalAnnouncements} icon={<Megaphone className="w-5 h-5" />} color="text-purple-400 bg-purple-400/10 border-purple-400/25" />
+                    )}
+                    {hasPermission("manage_staff") && (
+                      <StatCard label="Staff Members" value={stats.totalStaff} icon={<Shield className="w-5 h-5" />} color="text-yellow-400 bg-yellow-400/10 border-yellow-400/25" />
+                    )}
                   </div>
 
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-                    {}
-                    <div className="bg-card border border-border/40 rounded-2xl p-5">
-                      <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
-                        <TrendingUp className="w-4 h-4 text-primary" /> Orders by Status
-                      </h3>
-                      <div className="space-y-3">
-                        {Object.entries(stats.ordersByStatus).map(([status, count]) => {
-                          const s = orderStatusCfg[status];
-                          const pct = stats.totalOrders > 0 ? Math.round((count / stats.totalOrders) * 100) : 0;
-                          return (
-                            <div key={status}>
-                              <div className="flex items-center justify-between mb-1">
-                                <span className={`flex items-center gap-1.5 text-xs font-heading font-bold uppercase ${s?.color?.split(" ")[0] ?? "text-white"}`}>
-                                  {s?.icon} {s?.label}
-                                </span>
-                                <span className="text-white font-bold text-sm">{count}</span>
-                              </div>
-                              <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
-                                <motion.div
-                                  initial={{ width: 0 }}
-                                  animate={{ width: `${pct}%` }}
-                                  className={`h-full rounded-full ${
-                                    status === "completed" ? "bg-green-400" :
-                                    status === "confirmed" ? "bg-blue-400" :
-                                    status === "pending" ? "bg-amber-400" : "bg-red-400"
-                                  }`}
-                                />
-                              </div>
-                            </div>
-                          );
-                        })}
+                  {/* Staff Portal Welcome Card if financial/player data is hidden */}
+                  {!hasPermission("manage_store") && !hasPermission("manage_players") && (
+                    <div className="bg-card border border-border/40 rounded-2xl p-6 text-center mb-6">
+                      <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-3">
+                        <Shield className="w-6 h-6 text-primary" />
+                      </div>
+                      <h3 className="text-lg font-display font-black text-white uppercase">Staff Portal Active</h3>
+                      <p className="text-muted-foreground text-sm font-sans max-w-md mx-auto mt-1 mb-5">
+                        Logged in as <strong className="text-white">{admin?.username}</strong> ({admin?.role}). Access is restricted according to your role permissions.
+                      </p>
+                      <div className="flex flex-wrap gap-2 justify-center">
+                        {visibleTabs.filter(t => t.id !== "dashboard").map(t => (
+                          <button
+                            key={t.id}
+                            onClick={() => setActiveTab(t.id)}
+                            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-primary/15 hover:text-primary hover:border-primary/30 border border-border/40 text-xs font-heading font-bold uppercase text-white transition-all"
+                          >
+                            {t.icon} {t.label}
+                          </button>
+                        ))}
                       </div>
                     </div>
+                  )}
 
-                    {}
-                    <div className="bg-card border border-border/40 rounded-2xl p-5">
-                      <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
-                        <UserCheck className="w-4 h-4 text-sky-400" /> Recent Registrations
-                      </h3>
-                      {stats.recentPlayers.length === 0 ? (
-                        <p className="text-muted-foreground text-sm font-sans">No players yet</p>
-                      ) : (
-                        <div className="space-y-2">
-                          {stats.recentPlayers.map(p => (
-                            <div key={p.id} className="flex items-center justify-between py-1.5 border-b border-border/20 last:border-0">
-                              <div>
-                                <div className="text-white text-sm font-heading font-bold">{p.username}</div>
-                                <div className="text-muted-foreground text-xs font-sans">⛏️ {p.minecraftUsername}</div>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                    {hasPermission("manage_store") && (
+                      <div className="bg-card border border-border/40 rounded-2xl p-5">
+                        <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
+                          <TrendingUp className="w-4 h-4 text-primary" /> Orders by Status
+                        </h3>
+                        <div className="space-y-3">
+                          {Object.entries(stats.ordersByStatus).map(([status, count]) => {
+                            const s = orderStatusCfg[status];
+                            const pct = stats.totalOrders > 0 ? Math.round((count / stats.totalOrders) * 100) : 0;
+                            return (
+                              <div key={status}>
+                                <div className="flex items-center justify-between mb-1">
+                                  <span className={`flex items-center gap-1.5 text-xs font-heading font-bold uppercase ${s?.color?.split(" ")[0] ?? "text-white"}`}>
+                                    {s?.icon} {s?.label}
+                                  </span>
+                                  <span className="text-white font-bold text-sm">{count}</span>
+                                </div>
+                                <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
+                                  <motion.div
+                                    initial={{ width: 0 }}
+                                    animate={{ width: `${pct}%` }}
+                                    className={`h-full rounded-full ${
+                                      status === "completed" ? "bg-green-400" :
+                                      status === "confirmed" ? "bg-blue-400" :
+                                      status === "pending" ? "bg-amber-400" : "bg-red-400"
+                                    }`}
+                                  />
+                                </div>
                               </div>
-                              <div className="text-xs text-muted-foreground font-sans">
-                                {new Date(p.createdAt).toLocaleDateString()}
-                              </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
-                      )}
-                    </div>
+                      </div>
+                    )}
+
+                    {hasPermission("manage_players") && (
+                      <div className="bg-card border border-border/40 rounded-2xl p-5">
+                        <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
+                          <UserCheck className="w-4 h-4 text-sky-400" /> Recent Registrations
+                        </h3>
+                        {stats.recentPlayers.length === 0 ? (
+                          <p className="text-muted-foreground text-sm font-sans">No players yet</p>
+                        ) : (
+                          <div className="space-y-2">
+                            {stats.recentPlayers.map(p => (
+                              <div key={p.id} className="flex items-center justify-between py-1.5 border-b border-border/20 last:border-0">
+                                <div>
+                                  <div className="text-white text-sm font-heading font-bold">{p.username}</div>
+                                  <div className="text-muted-foreground text-xs font-sans">⛏️ {p.minecraftUsername}</div>
+                                </div>
+                                <div className="text-xs text-muted-foreground font-sans">
+                                  {new Date(p.createdAt).toLocaleDateString()}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
-                  {}
-                  {stats.recentOrders.length > 0 && (
+                  {hasPermission("manage_store") && stats.recentOrders.length > 0 && (
                     <div className="bg-card border border-border/40 rounded-2xl p-5">
                       <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
                         <Package className="w-4 h-4 text-primary" /> Recent Orders
@@ -3681,7 +3886,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {activeTab === "faq" && (isOwner || hasPermission("manage_content")) && (
+          {activeTab === "faq" && hasTabAccess("faq") && (
             <div>
               <div className="flex items-center justify-between mb-6">
                 <div>
@@ -3787,7 +3992,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {}
-          {activeTab === "coupons" && (isOwner || hasPermission("manage_store")) && (
+          {activeTab === "coupons" && hasTabAccess("coupons") && (
             <div>
               <div className="flex items-center justify-between mb-6">
                 <div>
@@ -3915,7 +4120,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
           {/* ── Team Management (Staff) ───────────────────────── */}
-          {activeTab === "staff" && (isOwner || hasPermission("manage_staff")) && (
+          {activeTab === "staff" && hasTabAccess("staff") && (
             <div>
               <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
                 <div>
@@ -4888,7 +5093,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Store ─────────────────────────────────────── */}
-          {activeTab === "store" && (isOwner || hasPermission("manage_store")) && (
+          {activeTab === "store" && hasTabAccess("store") && (
             <div>
               <div className="flex items-center justify-between mb-6">
                 <div>
@@ -4983,7 +5188,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Gamemodes ──────────────────────────────────── */}
-          {activeTab === "gamemodes" && (isOwner || hasPermission("manage_gamemodes")) && (
+          {activeTab === "gamemodes" && hasTabAccess("gamemodes") && (
             <div>
               <div className="flex items-center justify-between mb-6">
                 <div>
@@ -5044,7 +5249,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Vote Sites ─────────────────────────────────── */}
-          {activeTab === "vote-sites" && (isOwner || hasPermission("manage_content")) && (
+          {activeTab === "vote-sites" && hasTabAccess("vote-sites") && (
             <div>
               <div className="flex items-center justify-between mb-6">
                 <div>
@@ -5099,7 +5304,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Staff Applications ──────────────────────── */}
-          {activeTab === "staff-apps" && (isOwner || hasPermission("manage_staff")) && (
+          {activeTab === "staff-apps" && hasTabAccess("staff-apps") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
@@ -5179,7 +5384,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Builder Applications ───────────────────────────── */}
-          {activeTab === "builder-apps" && (isOwner || hasPermission("manage_staff")) && (
+          {activeTab === "builder-apps" && hasTabAccess("builder-apps") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
@@ -5259,7 +5464,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Developer Applications ─────────────────────────── */}
-          {activeTab === "developer-apps" && (isOwner || hasPermission("manage_staff")) && (
+          {activeTab === "developer-apps" && hasTabAccess("developer-apps") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
@@ -5339,7 +5544,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Ban Appeals ─────────────────────────────────── */}
-          {activeTab === "ban-appeals" && (isOwner || hasPermission("manage_appeals")) && (
+          {activeTab === "ban-appeals" && hasTabAccess("ban-appeals") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
@@ -5420,7 +5625,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
 
 
           {/* ── Mute Appeals ─────────────────────────────────── */}
-          {activeTab === "mute-appeals" && (isOwner || hasPermission("manage_appeals")) && (
+          {activeTab === "mute-appeals" && hasTabAccess("mute-appeals") && (
             <div className="space-y-6">
               <div>
                 <h1 className="font-display font-black text-white text-2xl uppercase">Mute Appeals</h1>
@@ -5488,6 +5693,8 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           <h2 className="text-lg font-display font-bold text-white uppercase">Review Mute Appeal</h2>
                           <button onClick={() => setSelectedMuteAppeal(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
                         </div>
+
+                        <ApplicantProfileCard ign={selectedMuteAppeal.minecraftUsername} discord={selectedMuteAppeal.discordUsername} getRoleGradient={getRoleGradient} token={token} />
 
                         {/* Applicant Info Grid */}
                         <div className="grid grid-cols-2 gap-3">
@@ -5577,7 +5784,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Reports ──────────────────────────────────────── */}
-          {activeTab === "reports" && (isOwner || hasPermission("manage_appeals") || hasPermission("manage_players")) && (
+          {activeTab === "reports" && hasTabAccess("reports") && (
             <div className="space-y-6">
               <div>
                 <h1 className="font-display font-black text-white text-2xl uppercase">Player Reports</h1>
@@ -5647,6 +5854,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           <h2 className="text-lg font-display font-bold text-white uppercase">Review Report</h2>
                           <button onClick={() => setSelectedReport(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
                         </div>
+                        <ApplicantProfileCard ign={selectedReport.minecraftUsername} discord={selectedReport.discordUsername} getRoleGradient={getRoleGradient} token={token} />
                         <div className="grid grid-cols-2 gap-3">
                           {[["Reporter", selectedReport.minecraftUsername], ["Reported Player", selectedReport.reportedPlayer], ["Discord", selectedReport.discordUsername], ["Submitted", new Date(selectedReport.submittedAt).toLocaleDateString()]].map(([k, v]) => (
                             <div key={k} className="bg-background/60 rounded-xl p-3"><p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p><p className="text-white font-sans text-sm font-semibold">{v}</p></div>
@@ -5678,7 +5886,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Suggestions ──────────────────────────────────── */}
-          {activeTab === "suggestions" && (isOwner || hasPermission("manage_content")) && (
+          {activeTab === "suggestions" && hasTabAccess("suggestions") && (
             <div className="space-y-6">
               <div>
                 <h1 className="font-display font-black text-white text-2xl uppercase">Suggestions</h1>
@@ -5747,6 +5955,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           <h2 className="text-lg font-display font-bold text-white uppercase">Review Suggestion</h2>
                           <button onClick={() => setSelectedSuggestion(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
                         </div>
+                        <ApplicantProfileCard ign={selectedSuggestion.minecraftUsername} discord={selectedSuggestion.discordUsername} getRoleGradient={getRoleGradient} token={token} />
                         <div className="grid grid-cols-2 gap-3">
                           {[["From", selectedSuggestion.minecraftUsername], ["Category", selectedSuggestion.category || "—"], ["Title", selectedSuggestion.title || "—"], ["Submitted", new Date(selectedSuggestion.submittedAt).toLocaleDateString()]].map(([k, v]) => (
                             <div key={k} className="bg-background/60 rounded-xl p-3"><p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p><p className="text-white font-sans text-sm font-semibold">{v}</p></div>
@@ -5777,7 +5986,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Feedback ──────────────────────────────────────── */}
-          {activeTab === "feedback" && (isOwner || hasPermission("manage_content")) && (
+          {activeTab === "feedback" && hasTabAccess("feedback") && (
             <div className="space-y-6">
               <div>
                 <h1 className="font-display font-black text-white text-2xl uppercase">Feedback</h1>
@@ -5847,6 +6056,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           <h2 className="text-lg font-display font-bold text-white uppercase">Review Feedback</h2>
                           <button onClick={() => setSelectedFeedback(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
                         </div>
+                        <ApplicantProfileCard ign={selectedFeedback.minecraftUsername} discord={selectedFeedback.discordUsername} getRoleGradient={getRoleGradient} token={token} />
                         <div className="grid grid-cols-2 gap-3">
                           {[["From", selectedFeedback.minecraftUsername], ["Rating", selectedFeedback.rating || "—"], ["Category", selectedFeedback.category || "—"], ["Submitted", new Date(selectedFeedback.submittedAt).toLocaleDateString()]].map(([k, v]) => (
                             <div key={k} className="bg-background/60 rounded-xl p-3"><p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p><p className="text-white font-sans text-sm font-semibold">{v}</p></div>
@@ -5879,7 +6089,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
 
 
           {/* ── Partners ─────────────────────────────────────── */}
-          {activeTab === "partners" && (isOwner || hasPermission("manage_content")) && (
+          {activeTab === "partners" && hasTabAccess("partners") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
@@ -6007,7 +6217,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Partner Apps ──────────────────────────────────── */}
-          {activeTab === "partner-apps" && (isOwner || hasPermission("manage_content")) && (
+          {activeTab === "partner-apps" && hasTabAccess("partner-apps") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
@@ -6087,6 +6297,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </div>
                         <button onClick={() => setSelectedPartnerApp(null)} className="p-2 rounded-xl text-muted-foreground hover:text-white hover:bg-white/5 transition-colors"><X className="w-4 h-4" /></button>
                       </div>
+                      <ApplicantProfileCard ign={selectedPartnerApp.name} discord={selectedPartnerApp.discord} getRoleGradient={getRoleGradient} token={token} />
                       <div className="space-y-3 mb-5">
                         {selectedPartnerApp.channelUrl && (
                           <div><p className="text-xs font-heading uppercase tracking-wider text-muted-foreground mb-1">Channel URL</p>
@@ -6160,7 +6371,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Rules ───────────────────────────────────────── */}
-          {activeTab === "rules" && (isOwner || hasPermission("manage_rules")) && (
+          {activeTab === "rules" && hasTabAccess("rules") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
@@ -6217,7 +6428,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
           {/* ── Global Permissions Matrix Tab ──────────────── */}
-          {activeTab === "permissions" && (isOwner || hasPermission("manage_permissions")) && (
+          {activeTab === "permissions" && hasTabAccess("permissions") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between flex-wrap gap-3">
                 <div>
@@ -6354,7 +6565,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {activeTab === "tier-tests" && (isOwner || hasPermission("manage_tier_tests")) && token && (
+          {activeTab === "tier-tests" && hasTabAccess("tier-tests") && token && (
             <TierTestsSection token={token} />
           )}
 
@@ -6497,6 +6708,8 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   <button onClick={() => setSelectedApp(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
                 </div>
 
+                <ApplicantProfileCard ign={selectedApp.minecraftUsername} discord={selectedApp.discordUsername} getRoleGradient={getRoleGradient} token={token} />
+
                 {/* Applicant Info Grid */}
                 <div className="grid grid-cols-2 gap-3">
                   {(() => {
@@ -6630,6 +6843,8 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             onClose={() => setSelectedBuilderApp(null)}
             onSave={() => updateBuilderApp(selectedBuilderApp.id, builderAppStatus, builderAppNotes)}
             formConfig={builderFormConfig}
+            getRoleGradient={getRoleGradient}
+            token={token}
           />
         )}
       </AnimatePresence>
@@ -6648,6 +6863,8 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             onClose={() => setSelectedDeveloperApp(null)}
             onSave={() => updateDeveloperApp(selectedDeveloperApp.id, developerAppStatus, developerAppNotes)}
             formConfig={developerFormConfig}
+            getRoleGradient={getRoleGradient}
+            token={token}
           />
         )}
       </AnimatePresence>
@@ -6666,6 +6883,8 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   <h2 className="text-lg font-display font-bold text-white uppercase">Review Appeal</h2>
                   <button onClick={() => setSelectedAppeal(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
                 </div>
+
+                <ApplicantProfileCard ign={selectedAppeal.minecraftUsername} discord={selectedAppeal.discordUsername} getRoleGradient={getRoleGradient} token={token} />
 
                 <div className="grid grid-cols-2 gap-3">
                   {[
