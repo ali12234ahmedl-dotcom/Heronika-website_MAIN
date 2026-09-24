@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, Component } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAnnouncements, type Announcement, type AnnouncementType } from "@/hooks/useAnnouncements";
 import { useServerSettings } from "@/contexts/ServerSettingsContext";
@@ -1136,7 +1136,7 @@ function TierTestsSection({ token }: { token: string }) {
   );
 }
 
-export default function AdminPage() {
+function AdminPage() {
   const [token, setToken] = useState<string | null>(() => {
     return localStorage.getItem("admin_token");
   });
@@ -1769,9 +1769,31 @@ export default function AdminPage() {
     }
     setAuthChecking(true);
     fetch(`${BASE}/api/admin/me`, { headers: { Authorization: `Bearer ${token}` } })
-      .then(r => r.ok ? r.json() : Promise.reject())
-      .then(d => setAdmin({ id: d.id, username: d.username, role: d.role, permissions: d.permissions, overrides: d.overrides, roleStartColor: d.roleStartColor, roleEndColor: d.roleEndColor, avatarUrl: d.avatarUrl, createdAt: d.createdAt ?? "" }))
-      .catch(() => { localStorage.removeItem("admin_token"); setToken(null); setAdmin(null); })
+      .then(r => {
+        if (!r.ok) throw new Error("Unauthorized");
+        return r.json();
+      })
+      .then(d => {
+        if (!d || !d.username || typeof d.username !== "string") {
+          throw new Error("Invalid user payload");
+        }
+        setAdmin({
+          id: Number(d.id) || 0,
+          username: String(d.username),
+          role: String(d.role || "staff"),
+          permissions: d.permissions,
+          overrides: d.overrides,
+          roleStartColor: d.roleStartColor,
+          roleEndColor: d.roleEndColor,
+          avatarUrl: d.avatarUrl,
+          createdAt: d.createdAt ?? ""
+        });
+      })
+      .catch(() => {
+        localStorage.removeItem("admin_token");
+        setToken(null);
+        setAdmin(null);
+      })
       .finally(() => setAuthChecking(false));
   }, [token, fetchRoleColors]);
 
@@ -1839,7 +1861,19 @@ export default function AdminPage() {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
         <Loader2 className="w-8 h-8 text-primary animate-spin mb-3" />
-        <p className="text-xs font-heading uppercase tracking-widest text-muted-foreground">Authenticating Session...</p>
+        <p className="text-xs font-heading uppercase tracking-widest text-muted-foreground mb-4">Authenticating Session...</p>
+        <button
+          type="button"
+          onClick={() => {
+            localStorage.removeItem("admin_token");
+            setToken(null);
+            setAdmin(null);
+            setAuthChecking(false);
+          }}
+          className="text-xs font-sans text-muted-foreground/60 hover:text-white underline transition-colors"
+        >
+          Taking too long? Reset Session & Sign In
+        </button>
       </div>
     );
   }
@@ -1900,7 +1934,7 @@ export default function AdminPage() {
     );
   }
 
-  const visibleTabs = TABS.filter(t => hasTabAccess(t.id) && (!t.ownerOnly || isOwner));
+  const visibleTabs = TABS.filter(t => t.id === "dashboard" || (hasTabAccess(t.id) && (!t.ownerOnly || isOwner)));
 
   // Auto-redirect if active tab is unauthorized for current staff member
   useEffect(() => {
@@ -7779,5 +7813,56 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+class AdminErrorBoundary extends Component<{ children: React.ReactNode }, { hasError: boolean }> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: any, errorInfo: any) {
+    console.error("AdminPage rendering error caught by boundary:", error, errorInfo);
+  }
+
+  handleReset = () => {
+    localStorage.removeItem("admin_token");
+    window.location.reload();
+  };
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center">
+          <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-center mb-4">
+            <AlertTriangle className="w-8 h-8 text-red-400" />
+          </div>
+          <h2 className="text-xl font-display font-black text-white uppercase tracking-wider mb-2">Session Error Occurred</h2>
+          <p className="text-muted-foreground text-sm font-sans max-w-md mb-6">
+            An unexpected error occurred loading your session state. Click below to clear your session token and log in again.
+          </p>
+          <button
+            onClick={this.handleReset}
+            className="px-6 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary text-white hover:scale-105 transition-all shadow-lg shadow-primary/20"
+          >
+            Reset Session & Sign In
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export default function AdminPageWrapper() {
+  return (
+    <AdminErrorBoundary>
+      <AdminPage />
+    </AdminErrorBoundary>
   );
 }

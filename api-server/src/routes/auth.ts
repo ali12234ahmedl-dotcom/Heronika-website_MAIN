@@ -205,9 +205,10 @@ router.get("/me", requireAuth, async (req: AuthReq, res) => {
       return;
     }
 
-    res.status(404).json({ error: "User not found" });
+    res.status(401).json({ error: "User session not found" });
   } catch (err) {
-    res.json(req.admin);
+    console.error("Error in /api/admin/me:", err);
+    res.status(401).json({ error: "Invalid session" });
   }
 });
 
