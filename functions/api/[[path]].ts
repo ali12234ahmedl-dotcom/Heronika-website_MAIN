@@ -487,7 +487,7 @@ async function requireOwnerOf(ctx: HandlerCtx): Promise<TokenPayload | Response>
     return admin;
   }
   const perms = await getEffectivePermissions(ctx, admin);
-  if (perms.includes("manage_staff") || perms.includes("manage_roles") || perms.includes("*")) {
+  if (perms.includes("manage_staff") || perms.includes("manage_staff_visibility") || perms.includes("manage_roles") || perms.includes("*")) {
     return admin;
   }
   return error("Executive permission required", 403);

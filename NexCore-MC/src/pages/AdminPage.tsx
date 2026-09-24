@@ -263,6 +263,7 @@ const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
 
   // Administration & Management
   { key: "manage_staff", label: "Team & Staff Management", desc: "Create staff accounts and manage team members", category: "Administration & Management" },
+  { key: "manage_staff_visibility", label: "Staff Visibility Toggle", desc: "Hide or unhide team members from the main website page", category: "Administration & Management" },
   { key: "manage_players", label: "Players Management", desc: "View players, manage ranks, suspend, reset passwords", category: "Administration & Management" },
   { key: "manage_tier_tests", label: "Tier Test System", desc: "Manage tier test categories, players, and leaderboard", category: "Administration & Management" },
   { key: "manage_store", label: "Store & Coupons", desc: "Manage store packages, coupons, and orders", category: "Administration & Management" },
@@ -1514,6 +1515,7 @@ function AdminPage() {
 
   const isOwner = isExecutive || hasPermission("manage_staff");
   const canManageRoles = isExecutive || hasPermission("manage_permissions");
+  const canToggleVisibility = isExecutive || hasPermission("manage_staff") || hasPermission("manage_staff_visibility");
 
   // Deduplicated custom role names (roles added in Settings that are NOT built-in DEFAULT_ROLES)
   const uniqueCustomRoles = Array.from(
@@ -2178,6 +2180,10 @@ function AdminPage() {
 
   const toggleStaffHidden = async (member: AdminUser) => {
     if (!token) return;
+    if (!canToggleVisibility) {
+      alert("You do not have permission to toggle staff visibility.");
+      return;
+    }
     const nextHidden = (member.hidden === 1 || member.hidden === true) ? 0 : 1;
     try {
       const r = await fetch(`${BASE}/api/admin/users/${member.id}`, {
@@ -2187,6 +2193,9 @@ function AdminPage() {
       });
       if (r.ok) {
         setStaffList(prev => prev.map(s => s.id === member.id ? { ...s, hidden: nextHidden } : s));
+      } else {
+        const d = await r.json().catch(() => ({}));
+        alert(d.error || "Failed to update staff visibility");
       }
     } catch (e) {
       console.error(e);
@@ -4356,8 +4365,21 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         <div className="flex items-center gap-1.5 justify-end">
                           <button
                             onClick={() => toggleStaffHidden(s)}
-                            className={`p-1.5 rounded-lg transition-colors ${isHidden ? "text-amber-400 hover:bg-amber-400/10" : "text-muted-foreground hover:text-white hover:bg-white/5"}`}
-                            title={isHidden ? "Hidden from Main Page (Click to Show)" : "Visible on Main Page (Click to Hide)"}
+                            disabled={!canToggleVisibility}
+                            className={`p-1.5 rounded-lg transition-colors ${
+                              !canToggleVisibility
+                                ? "opacity-40 cursor-not-allowed text-muted-foreground"
+                                : isHidden
+                                ? "text-amber-400 hover:bg-amber-400/10"
+                                : "text-muted-foreground hover:text-white hover:bg-white/5"
+                            }`}
+                            title={
+                              !canToggleVisibility
+                                ? `Visibility: ${isHidden ? "Hidden" : "Visible"} (Requires Staff Visibility permission)`
+                                : isHidden
+                                ? "Hidden from Main Page (Click to Show)"
+                                : "Visible on Main Page (Click to Hide)"
+                            }
                           >
                             {isHidden ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                           </button>
