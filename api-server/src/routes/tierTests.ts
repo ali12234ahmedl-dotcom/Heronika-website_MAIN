@@ -1,10 +1,10 @@
-import { Router, type Response, type IRouter } from "express";
+import { Router, type Response, type Request, type IRouter } from "express";
 import { eq, asc } from "drizzle-orm";
-import { db } from "../lib/db.js";
-import { tierTestsTable } from "../lib/db/src/schema/index.js";
-import { authenticateToken, requireAdmin, type AuthenticatedRequest } from "../middlewares/auth.js";
-import { writeAuditLog } from "../lib/audit.js";
+import { db } from "../../lib/db/src/index.js";
+import { tierTestsTable } from "../../lib/db/src/schema/index.js";
+import { requireAuth, type AdminPayload } from "../middlewares/auth.js";
 
+type AuthReq = Request & { admin?: AdminPayload };
 const router: IRouter = Router();
 
 // GET all tier tests
@@ -18,8 +18,7 @@ router.get("/", async (_req, res: Response) => {
   }
 });
 
-// POST add new tier test (Admin)
-router.post("/admin", authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+const handleCreate = async (req: AuthReq, res: Response) => {
   try {
     const { ign, tester, tier, photo } = req.body || {};
     if (!ign || !tier) {
@@ -32,20 +31,17 @@ router.post("/admin", authenticateToken, requireAdmin, async (req: Authenticated
         tester: String(tester || "").trim(),
         tier: String(tier).trim(),
         photo: photo ? String(photo) : null,
-        createdAt: Date.now(),
       })
       .returning();
 
-    await writeAuditLog(req.user, "add_tier_test", `Tier Test: ${row.ign} (${row.tier})`, { tester: row.tester, tier: row.tier });
     return res.status(201).json(row);
   } catch (err) {
     console.error("POST tier-tests error:", err);
     return res.status(500).json({ error: "Failed to create tier test" });
   }
-});
+};
 
-// PUT edit tier test (Admin)
-router.put("/admin/:id", authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+const handleUpdate = async (req: AuthReq, res: Response) => {
   try {
     const id = Number(req.params.id);
     const { ign, tester, tier, photo } = req.body || {};
@@ -58,27 +54,33 @@ router.put("/admin/:id", authenticateToken, requireAdmin, async (req: Authentica
     const [row] = await db.update(tierTestsTable).set(updates).where(eq(tierTestsTable.id, id)).returning();
     if (!row) return res.status(404).json({ error: "Tier test entry not found" });
 
-    await writeAuditLog(req.user, "edit_tier_test", `Tier Test #${id} (${row.ign})`, { updates });
     return res.json(row);
   } catch (err) {
     console.error("PUT tier-tests error:", err);
     return res.status(500).json({ error: "Failed to update tier test" });
   }
-});
+};
 
-// DELETE tier test (Admin)
-router.delete("/admin/:id", authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+const handleDelete = async (req: AuthReq, res: Response) => {
   try {
     const id = Number(req.params.id);
     const [row] = await db.delete(tierTestsTable).where(eq(tierTestsTable.id, id)).returning();
     if (!row) return res.status(404).json({ error: "Tier test entry not found" });
 
-    await writeAuditLog(req.user, "delete_tier_test", `Tier Test #${id} (${row.ign || ""})`, { id });
     return res.json({ success: true });
   } catch (err) {
     console.error("DELETE tier-tests error:", err);
     return res.status(500).json({ error: "Failed to delete tier test" });
   }
-});
+};
+
+router.post("/", requireAuth, handleCreate);
+router.post("/admin", requireAuth, handleCreate);
+
+router.put("/:id", requireAuth, handleUpdate);
+router.put("/admin/:id", requireAuth, handleUpdate);
+
+router.delete("/:id", requireAuth, handleDelete);
+router.delete("/admin/:id", requireAuth, handleDelete);
 
 export default router;

@@ -42,6 +42,7 @@ router.use("/ban-appeals", banAppealsRouter);
 router.use("/partners", partnersRouter);
 router.use("/public-chat", publicChatRouter);
 router.use("/tier-tests", tierTestsRouter);
+router.use("/admin/tier-tests", tierTestsRouter);
 router.use("/apps", applicationsRouter);
 router.use(applicationsRouter);
 

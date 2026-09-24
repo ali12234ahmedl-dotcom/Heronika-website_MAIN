@@ -1035,7 +1035,18 @@ function TierTestsSection({ token }: { token: string }) {
   };
 
   const remove = async (id: number) => {
-    await fetch(`${BASE}/api/admin/tier-tests/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    try {
+      let r = await fetch(`${BASE}/api/admin/tier-tests/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      if (!r.ok) {
+        r = await fetch(`${BASE}/api/tier-tests/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      }
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        alert(d.error || `Failed to delete tier test (${r.status})`);
+      }
+    } catch (e) {
+      alert(`Network error deleting tier test: ${e}`);
+    }
     setDeleteId(null);
     load();
   };

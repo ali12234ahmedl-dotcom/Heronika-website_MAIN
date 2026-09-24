@@ -500,8 +500,17 @@ export async function initDb(client: Client, db: Db): Promise<void> {
   }
 
   const settings = await db.select().from(siteSettingsTable).limit(1);
-  if (settings.length === 0) {
+  const isFirstSetup = settings.length === 0;
+  if (isFirstSetup) {
     await db.insert(siteSettingsTable).values({});
+    for (const f of DEFAULT_FAQS) {
+      await db
+        .insert(faqItemsTable)
+        .values({ question: f.q, answer: f.a, category: f.cat, displayOrder: f.order });
+    }
+    await seedStoreItems(db);
+    await seedGamemodes(db);
+    await seedTierTests(db);
   }
 
   const admins = await db
@@ -513,30 +522,6 @@ export async function initDb(client: Client, db: Db): Promise<void> {
     await db
       .insert(adminUsersTable)
       .values({ username: "admin", passwordHash: hash, role: "owner" });
-  }
-
-  const faqCount = await db.select({ value: count() }).from(faqItemsTable);
-  if ((faqCount[0]?.value ?? 0) === 0) {
-    for (const f of DEFAULT_FAQS) {
-      await db
-        .insert(faqItemsTable)
-        .values({ question: f.q, answer: f.a, category: f.cat, displayOrder: f.order });
-    }
-  }
-
-  const storeCount = await db.select({ value: count() }).from(storeItemsTable);
-  if ((storeCount[0]?.value ?? 0) === 0) {
-    await seedStoreItems(db);
-  }
-
-  const gmCount = await db.select({ value: count() }).from(gamemodesTable);
-  if ((gmCount[0]?.value ?? 0) === 0) {
-    await seedGamemodes(db);
-  }
-
-  const ttCount = await db.select({ value: count() }).from(tierTestsTable);
-  if ((ttCount[0]?.value ?? 0) === 0) {
-    await seedTierTests(db);
   }
 }
 
