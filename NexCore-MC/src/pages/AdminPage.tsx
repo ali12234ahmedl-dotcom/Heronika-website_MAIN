@@ -1881,82 +1881,7 @@ function AdminPage() {
     }
   }, [admin, authChecking, activeTab, isOwner]);
 
-  if (authChecking) {
-    return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
-        <Loader2 className="w-8 h-8 text-primary animate-spin mb-3" />
-        <p className="text-xs font-heading uppercase tracking-widest text-muted-foreground mb-4">Authenticating Session...</p>
-        <button
-          type="button"
-          onClick={() => {
-            localStorage.removeItem("admin_token");
-            setToken(null);
-            setAdmin(null);
-            setAuthChecking(false);
-          }}
-          className="text-xs font-sans text-muted-foreground/60 hover:text-white underline transition-colors"
-        >
-          Taking too long? Reset Session & Sign In
-        </button>
-      </div>
-    );
-  }
 
-  if (!token || !admin) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-4">
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="w-full max-w-sm"
-        >
-          <div className="text-center mb-8">
-            <div className="w-16 h-16 rounded-2xl bg-primary/15 border border-primary/30 flex items-center justify-center mx-auto mb-4">
-              <Shield className="w-8 h-8 text-primary" />
-            </div>
-            <h1 className="font-display font-black text-white text-2xl uppercase tracking-wider">Admin Panel</h1>
-            <p className="text-sm text-muted-foreground font-sans mt-1">Server Admin Access</p>
-          </div>
-
-          <form onSubmit={login} className="bg-card border border-border/50 rounded-2xl p-6 space-y-4">
-            <div>
-              <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Username</label>
-              <input
-                type="text" required value={loginForm.username}
-                onChange={e => setLoginForm(f => ({ ...f, username: e.target.value }))}
-                placeholder="AdminUsername"
-                className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Password</label>
-              <div className="relative">
-                <input
-                  type={showLoginPw ? "text" : "password"} required value={loginForm.password}
-                  onChange={e => setLoginForm(f => ({ ...f, password: e.target.value }))}
-                  placeholder="••••••••"
-                  className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 pr-10 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
-                />
-                <button type="button" onClick={() => setShowLoginPw(v => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-white">
-                  {showLoginPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-            {loginError && <p className="text-red-400 text-sm font-sans">{loginError}</p>}
-            <button type="submit" disabled={loginLoading}
-              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
-              {loginLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />}
-              Sign In
-            </button>
-          </form>
-          <p className="text-center mt-4 text-xs text-muted-foreground font-sans">
-            <a href="/" className="hover:text-white transition-colors">← Back to site</a>
-          </p>
-        </motion.div>
-      </div>
-    );
-  }
 
   // Authenticated fetch — auto-logout on 401
   const apiFetch = async (url: string, options: RequestInit = {}): Promise<Response> => {
@@ -3134,8 +3059,82 @@ function AdminPage() {
     finally { setAvatarLoading(false); }
   };
 
-  
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
+        <Loader2 className="w-8 h-8 text-primary animate-spin mb-3" />
+        <p className="text-xs font-heading uppercase tracking-widest text-muted-foreground mb-4">Authenticating Session...</p>
+        <button
+          type="button"
+          onClick={() => {
+            localStorage.removeItem("admin_token");
+            setToken(null);
+            setAdmin(null);
+            setAuthChecking(false);
+          }}
+          className="text-xs font-sans text-muted-foreground/60 hover:text-white underline transition-colors"
+        >
+          Taking too long? Reset Session & Sign In
+        </button>
+      </div>
+    );
+  }
 
+  if (!token || !admin) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-4">
+        <motion.div
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="w-full max-w-sm"
+        >
+          <div className="text-center mb-8">
+            <div className="w-16 h-16 rounded-2xl bg-primary/15 border border-primary/30 flex items-center justify-center mx-auto mb-4">
+              <Shield className="w-8 h-8 text-primary" />
+            </div>
+            <h1 className="font-display font-black text-white text-2xl uppercase tracking-wider">Admin Panel</h1>
+            <p className="text-sm text-muted-foreground font-sans mt-1">Server Admin Access</p>
+          </div>
+
+          <form onSubmit={login} className="bg-card border border-border/50 rounded-2xl p-6 space-y-4">
+            <div>
+              <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Username</label>
+              <input
+                type="text" required value={loginForm.username}
+                onChange={e => setLoginForm(f => ({ ...f, username: e.target.value }))}
+                placeholder="AdminUsername"
+                className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Password</label>
+              <div className="relative">
+                <input
+                  type={showLoginPw ? "text" : "password"} required value={loginForm.password}
+                  onChange={e => setLoginForm(f => ({ ...f, password: e.target.value }))}
+                  placeholder="••••••••"
+                  className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 pr-10 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
+                />
+                <button type="button" onClick={() => setShowLoginPw(v => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-white">
+                  {showLoginPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+            {loginError && <p className="text-red-400 text-sm font-sans">{loginError}</p>}
+            <button type="submit" disabled={loginLoading}
+              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
+              {loginLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />}
+              Sign In
+            </button>
+          </form>
+          <p className="text-center mt-4 text-xs text-muted-foreground font-sans">
+            <a href="/" className="hover:text-white transition-colors">← Back to site</a>
+          </p>
+        </motion.div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground flex">
