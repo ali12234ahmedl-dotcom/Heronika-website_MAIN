@@ -73,6 +73,7 @@ interface TeamMember {
   avatarUrl?: string | null;
   roleStartColor?: string | null;
   roleEndColor?: string | null;
+  hidden?: number | boolean | null;
 }
 
 export function Staff() {
@@ -83,7 +84,11 @@ export function Staff() {
   useEffect(() => {
     fetch(`${BASE}/api/admin/public-staff`)
       .then(r => r.json())
-      .then(data => { if (Array.isArray(data)) setStaffList(data); })
+      .then(data => {
+        if (Array.isArray(data)) {
+          setStaffList(data.filter((m: TeamMember) => !m.hidden));
+        }
+      })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);

@@ -128,7 +128,7 @@ router.post("/login", loginLimiter, async (req, res) => {
 
 router.post("/register", requireAuth, requireOwner, async (req: AuthReq, res) => {
   try {
-    const { username, password, role = "staff", permissions = [], overrides } = req.body;
+    const { username, password, role = "staff", avatarUrl, roleStartColor, roleEndColor, hidden = 0, permissions = [], overrides } = req.body;
     if (!username || !password) { res.status(400).json({ error: "username and password required" }); return; }
     if (typeof username !== "string" || typeof password !== "string") { res.status(400).json({ error: "Invalid request format" }); return; }
     if (password.length < 6) { res.status(400).json({ error: "Password must be at least 6 characters" }); return; }
@@ -137,8 +137,28 @@ router.post("/register", requireAuth, requireOwner, async (req: AuthReq, res) =>
     const overridesStr = overrides ? (typeof overrides === "string" ? overrides : JSON.stringify(overrides)) : null;
     const hash = await bcrypt.hash(password, 12);
     const [created] = await db.insert(adminUsersTable)
-      .values({ username: username.trim(), passwordHash: hash, role: role.trim(), permissions: permsStr, overrides: overridesStr })
-      .returning({ id: adminUsersTable.id, username: adminUsersTable.username, role: adminUsersTable.role, permissions: adminUsersTable.permissions, overrides: adminUsersTable.overrides });
+      .values({
+        username: username.trim(),
+        passwordHash: hash,
+        role: role.trim(),
+        avatarUrl: avatarUrl ? String(avatarUrl).trim() : null,
+        roleStartColor: roleStartColor || null,
+        roleEndColor: roleEndColor || null,
+        hidden: hidden ? 1 : 0,
+        permissions: permsStr,
+        overrides: overridesStr
+      })
+      .returning({
+        id: adminUsersTable.id,
+        username: adminUsersTable.username,
+        role: adminUsersTable.role,
+        avatarUrl: adminUsersTable.avatarUrl,
+        roleStartColor: adminUsersTable.roleStartColor,
+        roleEndColor: adminUsersTable.roleEndColor,
+        hidden: adminUsersTable.hidden,
+        permissions: adminUsersTable.permissions,
+        overrides: adminUsersTable.overrides
+      });
     res.status(201).json(created);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -221,7 +241,10 @@ router.get("/public-staff", async (_req, res) => {
       avatarUrl: adminUsersTable.avatarUrl,
       roleStartColor: adminUsersTable.roleStartColor,
       roleEndColor: adminUsersTable.roleEndColor,
-    }).from(adminUsersTable).orderBy(adminUsersTable.id);
+    })
+      .from(adminUsersTable)
+      .where(or(eq(adminUsersTable.hidden, 0), sql`${adminUsersTable.hidden} IS NULL`))
+      .orderBy(adminUsersTable.id);
     res.json(users);
   } catch (err) { console.error(err); res.status(500).json({ error: "Failed to fetch staff" }); }
 });
@@ -237,6 +260,7 @@ router.get("/users", requireAuth, requireOwner, async (_req, res) => {
       roleEndColor: adminUsersTable.roleEndColor,
       permissions: adminUsersTable.permissions,
       overrides: adminUsersTable.overrides,
+      hidden: adminUsersTable.hidden,
       createdAt: adminUsersTable.createdAt,
     }).from(adminUsersTable);
     res.json(users);
@@ -254,7 +278,7 @@ router.patch("/users/:id", requireAuth, async (req: AuthReq, res) => {
       return;
     }
 
-    const { role, password, username, permissions, overrides } = req.body;
+    const { role, password, username, permissions, overrides, hidden } = req.body;
 
     const updates: Record<string, unknown> = {};
     if (role && isOwnerUser) updates.role = role.trim();
@@ -267,6 +291,9 @@ router.patch("/users/:id", requireAuth, async (req: AuthReq, res) => {
       updates.passwordHash = await bcrypt.hash(password, 12);
     }
     if ("avatarUrl" in req.body) updates.avatarUrl = req.body.avatarUrl || null;
+    if ("hidden" in req.body && isOwnerUser) {
+      updates.hidden = hidden ? 1 : 0;
+    }
     if ("permissions" in req.body && isOwnerUser) {
       updates.permissions = Array.isArray(permissions) ? JSON.stringify(permissions) : (permissions || null);
     }
@@ -275,7 +302,7 @@ router.patch("/users/:id", requireAuth, async (req: AuthReq, res) => {
     }
 
     const [updated] = await db.update(adminUsersTable).set(updates).where(eq(adminUsersTable.id, id)).returning({
-      id: adminUsersTable.id, username: adminUsersTable.username, role: adminUsersTable.role, avatarUrl: adminUsersTable.avatarUrl, permissions: adminUsersTable.permissions, overrides: adminUsersTable.overrides,
+      id: adminUsersTable.id, username: adminUsersTable.username, role: adminUsersTable.role, avatarUrl: adminUsersTable.avatarUrl, permissions: adminUsersTable.permissions, overrides: adminUsersTable.overrides, hidden: adminUsersTable.hidden,
     });
     if (!updated) { res.status(404).json({ error: "User not found" }); return; }
     res.json(updated);

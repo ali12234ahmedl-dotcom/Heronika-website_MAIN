@@ -26,6 +26,7 @@ interface AdminUser {
   roleEndColor?: string | null;
   permissions?: string[] | string | null;
   overrides?: Record<string, boolean> | string | null;
+  hidden?: number | boolean | null;
   createdAt: string;
 }
 interface PlayerAccount {
@@ -1202,7 +1203,7 @@ function AdminPage() {
   const [staffList, setStaffList] = useState<AdminUser[]>([]);
   const [staffLoading, setStaffLoading] = useState(false);
   const [showAddStaff, setShowAddStaff] = useState(false);
-  const [staffForm, setStaffForm] = useState<{ username: string; password?: string; role: string; discordUsername?: string; avatarUrl?: string }>({ username: "", password: "", role: "Apprentice", discordUsername: "", avatarUrl: "" });
+  const [staffForm, setStaffForm] = useState<{ username: string; password?: string; role: string; discordUsername?: string; avatarUrl?: string; hidden?: boolean }>({ username: "", password: "", role: "Apprentice", discordUsername: "", avatarUrl: "", hidden: false });
   const [staffPermissionsDraft, setStaffPermissionsDraft] = useState<string[]>([]);
   const [staffError, setStaffError] = useState("");
   const [staffSuccess, setStaffSuccess] = useState("");
@@ -1211,6 +1212,7 @@ function AdminPage() {
   const [staffEditUsername, setStaffEditUsername] = useState("");
   const [staffEditAvatarUrl, setStaffEditAvatarUrl] = useState("");
   const [staffEditPassword, setStaffEditPassword] = useState("");
+  const [staffEditHidden, setStaffEditHidden] = useState(false);
   const [staffEditPermissions, setStaffEditPermissions] = useState<string[]>([]);
   const [deleteStaffConfirm, setDeleteStaffConfirm] = useState<number | null>(null);
   const [roleColors, setRoleColors] = useState<Record<string, { start: string; end: string; name?: string; permissions?: string[] }>>({});
@@ -2130,23 +2132,25 @@ function AdminPage() {
           role: staffForm.role || "Apprentice",
           avatarUrl: staffForm.avatarUrl || null,
           discordUsername: staffForm.discordUsername || null,
+          hidden: staffForm.hidden ? 1 : 0,
         }),
       });
       const d = await r.json();
       if (!r.ok) { setStaffError(d.error || "Failed"); return; }
       setStaffSuccess(`Team member "${staffForm.username}" added!`);
-      setStaffForm({ username: "", password: "", role: "Apprentice", discordUsername: "", avatarUrl: "" });
+      setStaffForm({ username: "", password: "", role: "Apprentice", discordUsername: "", avatarUrl: "", hidden: false });
       setShowAddStaff(false);
       fetchStaff();
     } catch { setStaffError("Network error"); }
   };
 
-  const updateStaff = async (id: number, role: string, username: string, avatarUrl: string, perms?: string[], newPassword?: string) => {
+  const updateStaff = async (id: number, role: string, username: string, avatarUrl: string, perms?: string[], newPassword?: string, hiddenVal?: boolean | number) => {
     try {
       const bodyPayload: Record<string, any> = {
         role,
         username: username.trim() || undefined,
         avatarUrl: avatarUrl.trim() || null,
+        hidden: hiddenVal !== undefined ? (hiddenVal ? 1 : 0) : undefined,
       };
       if (perms) {
         bodyPayload.permissions = ["apex", "administrator"].includes(role.toLowerCase())
@@ -2163,9 +2167,26 @@ function AdminPage() {
       });
       if (r.ok) {
         const updated = await r.json();
-        setStaffList(prev => prev.map(s => s.id === id ? { ...s, role: updated.role, username: updated.username, avatarUrl: updated.avatarUrl, permissions: updated.permissions } : s));
+        setStaffList(prev => prev.map(s => s.id === id ? { ...s, role: updated.role, username: updated.username, avatarUrl: updated.avatarUrl, permissions: updated.permissions, hidden: updated.hidden ?? (hiddenVal ? 1 : 0) } : s));
         setEditingStaff(null);
         setStaffEditPassword("");
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const toggleStaffHidden = async (member: AdminUser) => {
+    if (!token) return;
+    const nextHidden = (member.hidden === 1 || member.hidden === true) ? 0 : 1;
+    try {
+      const r = await fetch(`${BASE}/api/admin/users/${member.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ hidden: nextHidden }),
+      });
+      if (r.ok) {
+        setStaffList(prev => prev.map(s => s.id === member.id ? { ...s, hidden: nextHidden } : s));
       }
     } catch (e) {
       console.error(e);
@@ -4243,6 +4264,24 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             </div>
                           </div>
                         </div>
+                        <div className="sm:col-span-2">
+                          <label className="flex items-center gap-2.5 p-3 rounded-xl border border-border/40 bg-background/60 cursor-pointer hover:border-border/70 transition-all select-none">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(staffForm.hidden)}
+                              onChange={e => setStaffForm(f => ({ ...f, hidden: e.target.checked }))}
+                              className="rounded border-border/60 text-primary focus:ring-primary w-4 h-4"
+                            />
+                            <div>
+                              <div className="text-xs font-heading uppercase tracking-wider text-white font-bold flex items-center gap-1.5">
+                                <EyeOff className="w-3.5 h-3.5 text-amber-400" /> Hide from Main Page / Team Section
+                              </div>
+                              <div className="text-[11px] text-muted-foreground font-sans">
+                                Hide this member from the public website Team page while preserving admin panel access.
+                              </div>
+                            </div>
+                          </label>
+                        </div>
                       </div>
                       <p className="text-xs text-muted-foreground font-sans italic">
                         Permissions & tab access for this member will automatically inherit from their assigned role ({staffForm.role}) and can be customized anytime via Overrides.
@@ -4265,8 +4304,8 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 text-primary animate-spin" /></div>
               ) : (
                 <div className="bg-card border border-border/40 rounded-2xl overflow-hidden">
-                  <div className="grid grid-cols-[1fr_auto_1fr_auto] gap-4 px-5 py-3 border-b border-border/30 text-xs font-heading uppercase tracking-wider text-muted-foreground">
-                    <span>Member</span><span>Role</span><span>Permissions</span><span>Actions</span>
+                  <div className="grid grid-cols-[1fr_auto_1fr_auto_auto] gap-4 px-5 py-3 border-b border-border/30 text-xs font-heading uppercase tracking-wider text-muted-foreground items-center">
+                    <span>Member</span><span>Role</span><span>Permissions</span><span>Visibility</span><span className="text-right">Actions</span>
                   </div>
                   {staffList.map((s, i) => {
                     const rawPerms: string[] = Array.isArray(s.permissions)
@@ -4275,13 +4314,21 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       ? JSON.parse(s.permissions || "[]")
                       : [];
                     const isExec = ["apex", "administrator", "admin", "owner", "co-owner"].includes(s.role.toLowerCase().trim());
+                    const isHidden = Boolean(s.hidden);
                     return (
                       <motion.div key={s.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: i * 0.04 }}
-                        className="grid grid-cols-[1fr_auto_1fr_auto] gap-4 px-5 py-4 items-center border-b border-border/20 last:border-0 hover:bg-white/3 transition-colors">
+                        className="grid grid-cols-[1fr_auto_1fr_auto_auto] gap-4 px-5 py-4 items-center border-b border-border/20 last:border-0 hover:bg-white/3 transition-colors">
                         <div className="flex items-center gap-3 min-w-0">
                           <MinecraftAvatar username={s.username} avatarUrl={s.avatarUrl} size={36} />
                           <div className="min-w-0">
-                            <div className="font-heading font-bold text-white truncate">{s.username}</div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-heading font-bold text-white truncate">{s.username}</span>
+                              {isHidden && (
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-heading font-bold uppercase bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                                  Hidden
+                                </span>
+                              )}
+                            </div>
                             <div className="text-[11px] text-muted-foreground font-sans">{new Date(s.createdAt).toLocaleDateString()}</div>
                           </div>
                         </div>
@@ -4306,7 +4353,29 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             })
                           )}
                         </div>
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => toggleStaffHidden(s)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-heading font-bold uppercase tracking-wider transition-all border ${
+                              isHidden
+                                ? "bg-amber-500/15 border-amber-500/35 text-amber-300 hover:bg-amber-500/25"
+                                : "bg-green-500/15 border-green-500/35 text-green-300 hover:bg-green-500/25"
+                            }`}
+                            title={isHidden ? "Hidden from Main Page. Click to make visible." : "Visible on Main Page. Click to hide."}
+                          >
+                            {isHidden ? <EyeOff className="w-3 h-3 text-amber-400" /> : <Eye className="w-3 h-3 text-green-400" />}
+                            {isHidden ? "Hidden" : "Visible"}
+                          </button>
+                        </div>
                         <div className="flex items-center gap-1.5 justify-end">
+                          <button
+                            onClick={() => toggleStaffHidden(s)}
+                            className={`p-1.5 rounded-lg transition-colors ${isHidden ? "text-amber-400 hover:bg-amber-400/10" : "text-muted-foreground hover:text-white hover:bg-white/5"}`}
+                            title={isHidden ? "Hidden from Main Page (Click to Show)" : "Visible on Main Page (Click to Hide)"}
+                          >
+                            {isHidden ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
                           <button onClick={() => openMemberOverrides(s, "staff")} className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors" title="Permission Overrides">
                             <KeyRound className="w-4 h-4" />
                           </button>
@@ -4316,6 +4385,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             setStaffEditUsername(s.username);
                             setStaffEditAvatarUrl(s.avatarUrl ?? "");
                             setStaffEditPassword("");
+                            setStaffEditHidden(Boolean(s.hidden));
                             setStaffEditPermissions(isExec ? ["*"] : rawPerms);
                           }}
                             className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors" title="Edit Staff Member">
@@ -4395,6 +4465,25 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             className="w-full bg-background border border-border/50 rounded-xl px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
                         </div>
 
+                        <div>
+                          <label className="flex items-center gap-2.5 p-3 rounded-xl border border-border/40 bg-background/50 cursor-pointer hover:border-border/70 transition-all select-none">
+                            <input
+                              type="checkbox"
+                              checked={staffEditHidden}
+                              onChange={e => setStaffEditHidden(e.target.checked)}
+                              className="rounded border-border/60 text-primary focus:ring-primary w-4 h-4"
+                            />
+                            <div>
+                              <div className="text-xs font-heading uppercase tracking-wider text-white font-bold flex items-center gap-1.5">
+                                <EyeOff className="w-3.5 h-3.5 text-amber-400" /> Hide from Main Page / Team Section
+                              </div>
+                              <div className="text-[11px] text-muted-foreground font-sans">
+                                When checked, this staff member will not appear on the public website Team page.
+                              </div>
+                            </div>
+                          </label>
+                        </div>
+
                         {/* Permissions in Edit Modal */}
                         <div className="pt-2 border-t border-border/30">
                           <div className="flex items-center justify-between mb-2">
@@ -4434,7 +4523,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
 
                         <div className="flex gap-3 pt-2">
                           <button type="button" onClick={() => setEditingStaff(null)} className="flex-1 py-2.5 rounded-xl border border-border/50 text-muted-foreground hover:text-white font-heading font-bold text-xs uppercase">Cancel</button>
-                          <button type="button" onClick={() => updateStaff(editingStaff.id, staffEditRole, staffEditUsername, staffEditAvatarUrl, staffEditPermissions, staffEditPassword)}
+                          <button type="button" onClick={() => updateStaff(editingStaff.id, staffEditRole, staffEditUsername, staffEditAvatarUrl, staffEditPermissions, staffEditPassword, staffEditHidden)}
                             className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-primary to-accent text-white font-heading font-bold text-xs uppercase shadow-md hover:scale-[1.02] transition-all">
                             Save Changes
                           </button>
