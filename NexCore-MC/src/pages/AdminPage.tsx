@@ -5,6 +5,7 @@ import { useServerSettings } from "@/contexts/ServerSettingsContext";
 import { FormattedRuleText } from "./RulesPage";
 import { ImageUploadInput } from "@/components/ImageUploadInput";
 import { MinecraftAvatar } from "@/components/MinecraftAvatar";
+import { AdminSearchBar } from "@/components/AdminSearchBar";
 import {
   LogIn, Plus, Trash2, Edit3, Pin, PinOff, LogOut, Shield, Crown, Bell, X, Check,
   User, ShoppingCart, Clock, CheckCircle, XCircle, BarChart3, Users, Settings,
@@ -3230,19 +3231,26 @@ function AdminPage() {
         </div>
       </aside>
 
-      {}
-      <div className="md:hidden fixed top-0 left-0 right-0 z-50 bg-[#0c0c0c] border-b border-border/40 px-4 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Shield className="w-5 h-5 text-primary" />
-          <span className="text-white font-display font-bold text-sm uppercase">Admin</span>
+      {/* Mobile Top Header */}
+      <div className="md:hidden fixed top-0 left-0 right-0 z-50 bg-[#0c0c0c]/95 backdrop-blur-md border-b border-border/40 px-4 py-3 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Shield className="w-5 h-5 text-primary" />
+            <span className="text-white font-display font-bold text-sm uppercase">Admin Panel</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <a href="/" className="text-xs text-muted-foreground hover:text-white font-heading uppercase px-2 py-1 rounded bg-white/5">Site</a>
+            <button onClick={logout} className="text-xs text-red-400 hover:text-red-300 font-heading uppercase px-2 py-1 rounded bg-red-500/10">Out</button>
+          </div>
         </div>
-        <div className="flex gap-1 overflow-x-auto">
+        <AdminSearchBar onNavigate={(tabId) => setActiveTab(tabId)} hasTabAccess={hasTabAccess} />
+        <div className="flex gap-1 overflow-x-auto pb-1 scrollbar-none">
           {visibleTabs.map(t => (
             <button
               key={t.id}
               onClick={() => setActiveTab(t.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase transition-all shrink-0 ${
-                activeTab === t.id ? "bg-primary/20 text-primary" : "text-muted-foreground"
+              className={`px-3 py-1 rounded-lg text-xs font-heading font-bold uppercase transition-all shrink-0 ${
+                activeTab === t.id ? "bg-primary/20 text-primary border border-primary/30" : "text-muted-foreground"
               }`}
             >
               {t.label}
@@ -3251,8 +3259,31 @@ function AdminPage() {
         </div>
       </div>
 
-      {}
-      <main className="flex-1 md:ml-56 pt-[60px] md:pt-0">
+      {/* Main Content Area */}
+      <main className="flex-1 md:ml-56 pt-[125px] md:pt-0 min-w-0">
+        {/* Sticky Desktop Top Header with Global Search */}
+        <header className="sticky top-0 z-30 bg-[#0c0c0c]/90 backdrop-blur-md border-b border-border/40 px-6 py-3.5 hidden md:flex items-center justify-between gap-4">
+          <div className="flex-1 max-w-xl">
+            <AdminSearchBar onNavigate={(tabId) => setActiveTab(tabId)} hasTabAccess={hasTabAccess} />
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.03] border border-border/40 text-xs font-heading">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="text-white font-bold">{admin.username}</span>
+              <span className="text-muted-foreground uppercase text-[10px]">({admin.role})</span>
+            </div>
+            <a
+              href="/"
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 text-xs font-heading font-bold uppercase tracking-wider transition-all"
+            >
+              <Globe className="w-3.5 h-3.5" /> View Site
+            </a>
+          </div>
+        </header>
+
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
 
           {}
