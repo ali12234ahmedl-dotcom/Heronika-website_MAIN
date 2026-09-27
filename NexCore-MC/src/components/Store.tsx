@@ -7,6 +7,8 @@ import {
 
 import { OrderModal } from "@/components/OrderModal";
 import { AuthModal } from "@/components/AuthModal";
+import { RankComparisonModal } from "@/components/RankComparisonModal";
+import { RecentPurchasesTicker } from "@/components/RecentPurchasesTicker";
 import { useCart } from "@/contexts/CartContext";
 import { useServerSettings } from "@/contexts/ServerSettingsContext";
 
@@ -388,6 +390,7 @@ export function Store() {
   const { storeCategories } = useServerSettings();
   const [activeTab, setActiveTab] = useState<string>("lifesteal");
   const [showComparison, setShowComparison] = useState(false);
+  const [showMatrixModal, setShowMatrixModal] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [buyItem, setBuyItem] = useState<BuyItem | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -518,22 +521,30 @@ export function Store() {
         </motion.div>
 
         {}
+        {/* Compare Ranks Matrix Buttons */}
         {isRankTab && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="flex justify-center mb-8"
+            className="flex flex-wrap items-center justify-center gap-3 mb-8"
           >
             <button
+              onClick={() => setShowMatrixModal(true)}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary/20 via-primary/30 to-accent/20 hover:from-primary/30 hover:to-accent/30 border border-primary/50 text-white text-sm font-heading font-bold uppercase tracking-wider transition-all shadow-[0_0_15px_hsl(var(--primary)_/_0.2)] hover:scale-105"
+            >
+              <Sparkles className="w-4 h-4 text-primary" />
+              Full Perks Comparison Matrix
+            </button>
+            <button
               onClick={() => setShowComparison((v) => !v)}
-              className={`flex items-center gap-2 px-5 py-2 rounded-xl border text-sm font-heading font-bold uppercase tracking-wider transition-all duration-300 ${
+              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl border text-sm font-heading font-bold uppercase tracking-wider transition-all duration-300 ${
                 showComparison
                   ? "bg-primary/20 border-primary/60 text-primary"
-                  : "border-border/50 text-muted-foreground hover:text-white hover:border-white/30"
+                  : "border-border/50 text-muted-foreground hover:text-white hover:border-white/30 bg-card/60"
               }`}
             >
               {showComparison ? <X className="w-4 h-4" /> : <Table2 className="w-4 h-4" />}
-              {showComparison ? "Hide Comparison" : "Compare All Ranks"}
+              {showComparison ? "Hide Quick Table" : "Quick Table"}
             </button>
           </motion.div>
         )}
@@ -737,6 +748,17 @@ export function Store() {
         <p className="text-center text-muted-foreground text-xs font-sans">
           Prices shown in USD ($) · All purchases are final and non-refundable · Ranks apply to the purchased gamemode only
         </p>
+
+        {/* Full Perks Matrix Modal */}
+        <RankComparisonModal
+          isOpen={showMatrixModal}
+          onClose={() => setShowMatrixModal(false)}
+          onSelectRank={(rank) => handleBuy({ name: rank.name, price: rank.price, type: "rank", gamemode: rank.gamemode, icon: rank.icon })}
+          gamemode={activeTab === "bedwars" ? "BedWars" : "LifeSteal"}
+        />
+
+        {/* Live Social Proof Purchases Ticker */}
+        <RecentPurchasesTicker />
       </div>
     </section>
   );

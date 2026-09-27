@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { X, ShoppingCart, CheckCircle, Loader2, Package } from "lucide-react";
+import { X, ShoppingCart, CheckCircle, Loader2, Package, Gift, User, Heart } from "lucide-react";
 import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
 import { useServerSettings } from "@/contexts/ServerSettingsContext";
 
@@ -18,6 +18,9 @@ export function OrderModal({ item, onClose, onLoginRequired }: OrderModalProps) 
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
+  const [isGift, setIsGift] = useState(false);
+  const [recipientIgn, setRecipientIgn] = useState("");
+  const [giftMessage, setGiftMessage] = useState("");
 
   if (!player) {
     return (
@@ -54,9 +57,18 @@ export function OrderModal({ item, onClose, onLoginRequired }: OrderModalProps) 
   }
 
   const handleOrder = async () => {
+    if (isGift && !recipientIgn.trim()) {
+      setError("Please enter the recipient's Minecraft username.");
+      return;
+    }
+
     setLoading(true);
     setError("");
     try {
+      const orderNotes = isGift
+        ? `🎁 GIFT PURCHASE for: ${recipientIgn.trim()}${giftMessage.trim() ? ` | Message: "${giftMessage.trim()}"` : ""}`
+        : null;
+
       const res = await fetch(`${BASE}/api/orders`, {
         method: "POST",
         headers: {
@@ -68,6 +80,7 @@ export function OrderModal({ item, onClose, onLoginRequired }: OrderModalProps) 
           itemType: item.type,
           gamemode: item.gamemode,
           price: item.price,
+          notes: orderNotes,
         }),
       });
       const data = await res.json();
@@ -174,10 +187,71 @@ export function OrderModal({ item, onClose, onLoginRequired }: OrderModalProps) 
                 </div>
                 <div className="border-t border-white/10 pt-2 mt-2">
                   <div className="flex justify-between items-center">
-                    <span className="text-xs font-heading uppercase tracking-wider text-muted-foreground">Your MC Name</span>
+                    <span className="text-xs font-heading uppercase tracking-wider text-muted-foreground">Purchaser MC</span>
                     <span className="text-green-400 font-bold text-sm">{player.minecraftUsername}</span>
                   </div>
                 </div>
+              </div>
+
+              {/* Gift to a Friend Toggle */}
+              <div className="bg-white/[0.02] border border-border/50 rounded-xl p-3.5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Gift className={`w-4 h-4 ${isGift ? "text-primary" : "text-muted-foreground"}`} />
+                    <span className="text-xs font-heading uppercase tracking-wider text-white font-bold">
+                      Gift to a Friend?
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsGift(!isGift)}
+                    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                      isGift ? "bg-primary" : "bg-white/10"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                        isGift ? "translate-x-4.5" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {isGift && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="space-y-2.5 pt-1"
+                  >
+                    <div>
+                      <label className="text-[11px] font-heading uppercase text-muted-foreground block mb-1">
+                        Recipient Minecraft Username <span className="text-red-400">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={recipientIgn}
+                        onChange={(e) => setRecipientIgn(e.target.value)}
+                        placeholder="e.g. Notch, Alex99"
+                        className="w-full bg-background border border-border/60 focus:border-primary rounded-xl px-3 py-1.5 text-xs text-white font-sans outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-heading uppercase text-muted-foreground block mb-1">
+                        Gift Message (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={giftMessage}
+                        onChange={(e) => setGiftMessage(e.target.value)}
+                        placeholder="Happy Birthday! Enjoy the rank!"
+                        maxLength={80}
+                        className="w-full bg-background border border-border/60 focus:border-primary rounded-xl px-3 py-1.5 text-xs text-white font-sans outline-none"
+                      />
+                    </div>
+                  </motion.div>
+                )}
               </div>
 
               <div className="flex items-start gap-2 bg-amber-500/10 border border-amber-500/20 rounded-xl p-3">
