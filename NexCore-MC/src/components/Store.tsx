@@ -8,7 +8,6 @@ import {
 import { OrderModal } from "@/components/OrderModal";
 import { AuthModal } from "@/components/AuthModal";
 import { RankComparisonModal } from "@/components/RankComparisonModal";
-import { RecentPurchasesTicker } from "@/components/RecentPurchasesTicker";
 import { useCart } from "@/contexts/CartContext";
 import { useServerSettings } from "@/contexts/ServerSettingsContext";
 
@@ -757,9 +756,6 @@ export function Store() {
           onSelectRank={(rank) => handleBuy({ name: rank.name, price: rank.price, type: "rank", gamemode: rank.gamemode, icon: rank.icon })}
           gamemode={activeTab === "bedwars" ? "BedWars" : "LifeSteal"}
         />
-
-        {/* Live Social Proof Purchases Ticker */}
-        <RecentPurchasesTicker />
       </div>
     </section>
   );
