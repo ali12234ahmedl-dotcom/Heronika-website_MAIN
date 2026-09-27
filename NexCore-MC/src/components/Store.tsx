@@ -753,6 +753,7 @@ export function Store() {
         <RankComparisonModal
           isOpen={showMatrixModal}
           onClose={() => setShowMatrixModal(false)}
+          ranks={currentRanks}
           onSelectRank={(rank) => handleBuy({ name: rank.name, price: rank.price, type: "rank", gamemode: rank.gamemode, icon: rank.icon })}
           gamemode={activeTab === "bedwars" ? "BedWars" : "LifeSteal"}
         />

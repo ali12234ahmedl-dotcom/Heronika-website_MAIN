@@ -1,64 +1,98 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   X,
   Check,
   Minus,
   Sparkles,
-  Swords,
-  Crown,
-  Shield,
-  Zap,
-  Tag,
-  Star,
   ShoppingCart,
-  ChevronRight
 } from "lucide-react";
+
+export interface RankDef {
+  name: string;
+  price: string;
+  salePrice?: string;
+  gradient: string;
+  textColor: string;
+  glowColor: string;
+  borderColor: string;
+  icon: string;
+  featured?: boolean;
+  badge?: string;
+  featuredLabel?: string;
+  features: string[];
+  perks?: { cosmetics: string[]; gameplay: string[]; rewards: string[] };
+  tier?: number;
+}
 
 interface RankComparisonModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectRank: (rank: { name: string; price: string; gamemode: string; icon: string }) => void;
+  ranks?: RankDef[];
   gamemode?: string;
 }
 
-interface PerkRow {
-  name: string;
-  category: "commands" | "gameplay" | "rewards" | "cosmetics";
-  description: string;
-  vip: string | boolean;
-  mvp: string | boolean;
-  elite: string | boolean;
-  heronika: string | boolean;
-}
-
-const PERK_DATA: PerkRow[] = [
-  // ── Commands ──
-  { name: "/nick (Nickname)", category: "commands", description: "Change your display nickname in chat", vip: true, mvp: true, elite: true, heronika: true },
-  { name: "/fly in Lobby", category: "commands", description: "Fly freely inside the main hub and lobby", vip: false, mvp: true, elite: true, heronika: true },
-  { name: "/feed", category: "commands", description: "Instantly restore hunger bar without food", vip: false, mvp: false, elite: true, heronika: true },
-  { name: "/workbench & /anvil", category: "commands", description: "Open portable crafting table and anvil anywhere", vip: false, mvp: false, elite: true, heronika: true },
-  { name: "/near (Radar)", category: "commands", description: "Detect nearby players within 50 blocks", vip: false, mvp: false, elite: false, heronika: true },
-  { name: "/condense & /trash", category: "commands", description: "Auto-condense ingots into blocks and portable trash bin", vip: false, mvp: false, elite: false, heronika: true },
-
-  // ── Gameplay ──
-  { name: "Coin & XP Multiplier", category: "gameplay", description: "Boost to in-game currency earned from kills/votes", vip: "1.5x", mvp: "2.0x", elite: "2.5x", heronika: "3.5x" },
-  { name: "Maximum Set Homes", category: "gameplay", description: "Number of /sethome teleport locations allowed", vip: "5 Homes", mvp: "10 Homes", elite: "20 Homes", heronika: "Unlimited" },
-  { name: "Private Ender Vaults", category: "gameplay", description: "Extra secure double chests of storage (/pv)", vip: "2 Vaults", mvp: "5 Vaults", elite: "10 Vaults", heronika: "25 Vaults" },
-  { name: "Priority Queue Bypass", category: "gameplay", description: "Skip waiting lines when servers are full", vip: true, mvp: true, elite: true, heronika: true },
-  { name: "Death Item Recovery", category: "gameplay", description: "Keep 1 random item upon death in combat", vip: false, mvp: false, elite: true, heronika: true },
-
-  // ── Rewards & Crates ──
-  { name: "Monthly Mystery Crates", category: "rewards", description: "Exclusive mystery crate keys delivered each month", vip: "3 Crates", mvp: "6 Crates", elite: "12 Crates", heronika: "25 Crates" },
-  { name: "Rank Monthly Coin Bonus", category: "rewards", description: "Free bonus server coins given upon month renewal", vip: "2,500", mvp: "7,500", elite: "20,000", heronika: "50,000" },
-  { name: "Discord Exclusive Role & Channels", category: "rewards", description: "Discord rank role, private lounge & giveaways access", vip: true, mvp: true, elite: true, heronika: true },
-
-  // ── Cosmetics ──
-  { name: "Chat Prefix & Name Color", category: "cosmetics", description: "Custom glow color and animated tag in chat", vip: "Cyan", mvp: "Red Gold", elite: "Emerald", heronika: "Rainbow Animated" },
-  { name: "Custom Join Announcement", category: "cosmetics", description: "Server-wide broadcast audio and title when entering", vip: false, mvp: true, elite: true, heronika: true },
-  { name: "Particle Trails & Wings", category: "cosmetics", description: "Flame, heart, spiral, and wing cosmetics", vip: "Basic (3)", mvp: "Pro (8)", elite: "Elite (15)", heronika: "All Unlocked (30+)" },
-  { name: "Kill Effects & Sounds", category: "cosmetics", description: "Lightning, fireworks, and explosion effects on kill", vip: false, mvp: false, elite: true, heronika: true },
+const DEFAULT_FALLBACK_RANKS: RankDef[] = [
+  {
+    name: "VIP",
+    price: "500",
+    gradient: "from-cyan-500 to-blue-500",
+    textColor: "text-cyan-400",
+    glowColor: "rgba(6,182,212,0.35)",
+    borderColor: "border-cyan-500/40",
+    icon: "⭐",
+    features: ["Cyan Chat Color", "/nick command", "1.5x Coin Multiplier", "Join Full Server", "3 Vote Crates/mo", "VIP Tag in Chat"],
+  },
+  {
+    name: "MVP",
+    price: "1,000",
+    gradient: "from-primary to-accent",
+    textColor: "text-primary",
+    glowColor: "hsl(var(--primary) / 0.4)",
+    borderColor: "border-primary/60",
+    icon: "💎",
+    featured: true,
+    badge: "Most Popular",
+    features: ["Red Chat Color", "/fly in Lobby", "2x Coin Multiplier", "Priority Queue", "6 Vote Crates/mo", "Custom Join Message", "MVP Tag in Chat"],
+  },
+  {
+    name: "ELITE",
+    price: "2,500",
+    gradient: "from-emerald-400 to-teal-500",
+    textColor: "text-emerald-400",
+    glowColor: "rgba(52,211,153,0.3)",
+    borderColor: "border-emerald-400/40",
+    icon: "👑",
+    badge: "High Tier",
+    features: ["Emerald Chat Color", "/feed & /workbench", "/fly in Lobby", "2.5x Coin Multiplier", "12 Vote Crates/mo", "Particle Wings Cosmetic", "Keep Inventory Perk"],
+  },
+  {
+    name: "HERONIKA",
+    price: "5,000",
+    gradient: "from-amber-400 via-orange-500 to-red-500",
+    textColor: "text-amber-400",
+    glowColor: "rgba(251,191,36,0.4)",
+    borderColor: "border-amber-400/60",
+    icon: "🔥",
+    badge: "Ultimate",
+    features: ["Rainbow Animated Chat", "/near Radar command", "/feed & /workbench", "/fly in Lobby", "3.5x Coin Multiplier", "25 Vote Crates/mo", "All Particle Trails", "Unlimited SetHomes"],
+  },
 ];
+
+function categorizeFeature(feat: string): "commands" | "gameplay" | "rewards" | "cosmetics" {
+  const lower = feat.toLowerCase();
+  if (lower.startsWith("/") || lower.includes("command") || lower.includes("fly") || lower.includes("feed") || lower.includes("nick") || lower.includes("workbench") || lower.includes("near")) {
+    return "commands";
+  }
+  if (lower.includes("color") || lower.includes("tag") || lower.includes("prefix") || lower.includes("trail") || lower.includes("wing") || lower.includes("sound") || lower.includes("cosmetic") || lower.includes("join message") || lower.includes("animated")) {
+    return "cosmetics";
+  }
+  if (lower.includes("crate") || lower.includes("key") || lower.includes("bonus") || lower.includes("giveaway") || lower.includes("discord") || lower.includes("reward") || lower.includes("coin bonus")) {
+    return "rewards";
+  }
+  return "gameplay";
+}
 
 const CATEGORY_NAMES = {
   commands: "⚡ Special Commands",
@@ -71,78 +105,37 @@ export const RankComparisonModal: React.FC<RankComparisonModalProps> = ({
   isOpen,
   onClose,
   onSelectRank,
+  ranks: propRanks,
   gamemode = "LifeSteal",
 }) => {
   const [activeCategory, setActiveCategory] = useState<"all" | "commands" | "gameplay" | "rewards" | "cosmetics">("all");
 
-  if (!isOpen) return null;
-
-  const filteredPerks = activeCategory === "all"
-    ? PERK_DATA
-    : PERK_DATA.filter(p => p.category === activeCategory);
-
-  const ranks = [
-    {
-      id: "vip",
-      name: "VIP",
-      price: "500",
-      color: "from-cyan-500 to-blue-500",
-      textColor: "text-cyan-400",
-      borderColor: "border-cyan-500/40",
-      badge: "Starter Tier",
-      icon: "⭐",
-    },
-    {
-      id: "mvp",
-      name: "MVP",
-      price: "1,000",
-      color: "from-primary to-accent",
-      textColor: "text-primary",
-      borderColor: "border-primary/60",
-      badge: "Most Popular",
-      featured: true,
-      icon: "💎",
-    },
-    {
-      id: "elite",
-      name: "ELITE",
-      price: "2,500",
-      color: "from-emerald-400 to-teal-500",
-      textColor: "text-emerald-400",
-      borderColor: "border-emerald-400/40",
-      badge: "High Tier",
-      icon: "👑",
-    },
-    {
-      id: "heronika",
-      name: "HERONIKA",
-      price: "5,000",
-      color: "from-amber-400 via-orange-500 to-red-500",
-      textColor: "text-amber-400",
-      borderColor: "border-amber-400/60",
-      badge: "Ultimate",
-      icon: "🔥",
-    },
-  ];
-
-  const renderValue = (val: string | boolean, highlightColor: string) => {
-    if (typeof val === "boolean") {
-      return val ? (
-        <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center mx-auto">
-          <Check className="w-3.5 h-3.5" />
-        </div>
-      ) : (
-        <div className="w-6 h-6 rounded-full bg-white/5 text-muted-foreground/40 flex items-center justify-center mx-auto">
-          <Minus className="w-3 h-3" />
-        </div>
-      );
+  // Dynamic rank list (automatically reflects any new ranks added via Admin Panel or database)
+  const activeRanks = useMemo(() => {
+    if (propRanks && propRanks.length > 0) {
+      return propRanks;
     }
-    return (
-      <span className={`font-heading font-bold text-xs uppercase tracking-wider ${highlightColor}`}>
-        {val}
-      </span>
-    );
-  };
+    return DEFAULT_FALLBACK_RANKS;
+  }, [propRanks]);
+
+  // Dynamically extract and deduplicate all unique features across all active ranks
+  const uniqueFeatures = useMemo(() => {
+    const featureSet = new Set<string>();
+    for (const rank of activeRanks) {
+      for (const feat of rank.features || []) {
+        if (feat.trim()) featureSet.add(feat.trim());
+      }
+    }
+    return Array.from(featureSet);
+  }, [activeRanks]);
+
+  // Filter features according to selected category
+  const filteredFeatures = useMemo(() => {
+    if (activeCategory === "all") return uniqueFeatures;
+    return uniqueFeatures.filter((feat) => categorizeFeature(feat) === activeCategory);
+  }, [uniqueFeatures, activeCategory]);
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
@@ -168,13 +161,13 @@ export const RankComparisonModal: React.FC<RankComparisonModalProps> = ({
         <div className="p-6 border-b border-border/40 bg-gradient-to-r from-primary/10 via-background to-accent/10 flex items-start justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/20 border border-primary/40 text-primary text-xs font-heading font-bold uppercase tracking-wider mb-2">
-              <Sparkles className="w-3.5 h-3.5" /> Official Rank Perks Matrix
+              <Sparkles className="w-3.5 h-3.5" /> Dynamic Rank Perks Matrix
             </div>
             <h2 className="font-display font-black text-2xl sm:text-3xl text-white uppercase tracking-wider">
-              Compare Server Ranks
+              Compare {gamemode} Ranks ({activeRanks.length} Tiers)
             </h2>
             <p className="text-muted-foreground text-sm font-sans mt-1">
-              Explore side-by-side perks, multipliers, commands, and rewards for {gamemode}.
+              Side-by-side feature comparison. All newly added ranks automatically appear here.
             </p>
           </div>
 
@@ -196,45 +189,56 @@ export const RankComparisonModal: React.FC<RankComparisonModalProps> = ({
                 : "bg-white/5 text-muted-foreground hover:text-white"
             }`}
           >
-            All Features
+            All Perks ({uniqueFeatures.length})
           </button>
-          {(["commands", "gameplay", "rewards", "cosmetics"] as const).map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setActiveCategory(cat)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-heading font-bold uppercase tracking-wider transition-all shrink-0 ${
-                activeCategory === cat
-                  ? "bg-primary text-white shadow-lg shadow-primary/25"
-                  : "bg-white/5 text-muted-foreground hover:text-white"
-              }`}
-            >
-              {CATEGORY_NAMES[cat]}
-            </button>
-          ))}
+          {(["commands", "gameplay", "rewards", "cosmetics"] as const).map((cat) => {
+            const count = uniqueFeatures.filter((f) => categorizeFeature(f) === cat).length;
+            return (
+              <button
+                key={cat}
+                onClick={() => setActiveCategory(cat)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-heading font-bold uppercase tracking-wider transition-all shrink-0 flex items-center gap-1.5 ${
+                  activeCategory === cat
+                    ? "bg-primary text-white shadow-lg shadow-primary/25"
+                    : "bg-white/5 text-muted-foreground hover:text-white"
+                }`}
+              >
+                <span>{CATEGORY_NAMES[cat]}</span>
+                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-white/10">{count}</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Table Content */}
         <div className="overflow-x-auto flex-1 p-6 scrollbar-thin scrollbar-thumb-white/10">
-          <table className="w-full text-left border-collapse min-w-[700px]">
+          <table className="w-full text-left border-collapse min-w-[650px]">
             <thead>
               <tr className="border-b border-border/50">
-                <th className="pb-4 pt-1 px-4 w-2/5 text-xs font-heading uppercase tracking-wider text-muted-foreground">
+                <th className="pb-4 pt-1 px-4 text-xs font-heading uppercase tracking-wider text-muted-foreground min-w-[220px]">
                   Feature / Perk
                 </th>
-                {ranks.map((rank) => (
-                  <th key={rank.id} className="pb-4 pt-1 px-3 text-center w-[15%]">
+                {activeRanks.map((rank) => (
+                  <th key={rank.name} className="pb-4 pt-1 px-3 text-center min-w-[130px]">
                     <div className="relative">
                       {rank.featured && (
                         <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-primary text-[9px] font-heading font-bold text-white uppercase tracking-widest whitespace-nowrap shadow-md">
-                          ★ Popular
+                          ★ {rank.badge || "Featured"}
                         </span>
                       )}
-                      <div className="text-xl mb-1">{rank.icon}</div>
+                      <div className="text-xl mb-1">{rank.icon || "⭐"}</div>
                       <div className={`font-display font-black text-sm uppercase tracking-wider ${rank.textColor}`}>
                         {rank.name}
                       </div>
                       <div className="text-xs text-white font-bold font-sans mt-0.5">
-                        {rank.price} <span className="text-[10px] text-muted-foreground">Coins</span>
+                        {rank.salePrice ? (
+                          <span className="flex items-center justify-center gap-1">
+                            <span className="line-through text-muted-foreground text-[10px]">{rank.price}</span>
+                            <span className="text-emerald-400">${rank.salePrice}</span>
+                          </span>
+                        ) : (
+                          <span>${rank.price}</span>
+                        )}
                       </div>
                     </div>
                   </th>
@@ -242,36 +246,58 @@ export const RankComparisonModal: React.FC<RankComparisonModalProps> = ({
               </tr>
             </thead>
             <tbody>
-              {filteredPerks.map((perk, idx) => (
-                <tr
-                  key={perk.name}
-                  className={`border-b border-border/20 transition-colors hover:bg-white/[0.02] ${
-                    idx % 2 === 0 ? "bg-white/[0.01]" : ""
-                  }`}
-                >
-                  <td className="py-3 px-4">
-                    <div className="font-heading font-bold text-sm text-white">{perk.name}</div>
-                    <div className="text-xs text-muted-foreground/70 font-sans mt-0.5">{perk.description}</div>
+              {filteredFeatures.length === 0 ? (
+                <tr>
+                  <td colSpan={activeRanks.length + 1} className="py-8 text-center text-muted-foreground text-sm font-sans">
+                    No perks found in this category.
                   </td>
-                  <td className="py-3 px-3 text-center">{renderValue(perk.vip, "text-cyan-400")}</td>
-                  <td className="py-3 px-3 text-center bg-primary/[0.03]">{renderValue(perk.mvp, "text-primary")}</td>
-                  <td className="py-3 px-3 text-center">{renderValue(perk.elite, "text-emerald-400")}</td>
-                  <td className="py-3 px-3 text-center">{renderValue(perk.heronika, "text-amber-400")}</td>
                 </tr>
-              ))}
+              ) : (
+                filteredFeatures.map((feat, idx) => (
+                  <tr
+                    key={feat}
+                    className={`border-b border-border/20 transition-colors hover:bg-white/[0.02] ${
+                      idx % 2 === 0 ? "bg-white/[0.01]" : ""
+                    }`}
+                  >
+                    <td className="py-3 px-4">
+                      <div className="font-heading font-bold text-sm text-white">{feat}</div>
+                    </td>
+                    {activeRanks.map((rank) => {
+                      const hasPerk = rank.features?.some(
+                        (f) => f.toLowerCase().trim() === feat.toLowerCase().trim()
+                      );
+
+                      return (
+                        <td key={rank.name} className="py-3 px-3 text-center">
+                          {hasPerk ? (
+                            <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center mx-auto">
+                              <Check className="w-3.5 h-3.5" />
+                            </div>
+                          ) : (
+                            <div className="w-6 h-6 rounded-full bg-white/5 text-muted-foreground/30 flex items-center justify-center mx-auto">
+                              <Minus className="w-3 h-3" />
+                            </div>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))
+              )}
             </tbody>
             <tfoot>
               <tr>
                 <td className="pt-6 px-4"></td>
-                {ranks.map((rank) => (
-                  <td key={rank.id} className="pt-6 px-3 text-center">
+                {activeRanks.map((rank) => (
+                  <td key={rank.name} className="pt-6 px-3 text-center">
                     <button
                       onClick={() => {
                         onSelectRank({
                           name: rank.name,
-                          price: rank.price,
+                          price: rank.salePrice || rank.price,
                           gamemode,
-                          icon: rank.icon,
+                          icon: rank.icon || "⭐",
                         });
                         onClose();
                       }}
