@@ -286,15 +286,35 @@ function getInitialThemeColors(): { primary: string; secondary: string } {
   return { primary: defaults.primaryColor, secondary: defaults.secondaryColor };
 }
 
+function getInitialBranding(): { serverName: string; logoUrl: string; faviconUrl: string } {
+  try {
+    const cachedLogo = localStorage.getItem("heronika_server_logo");
+    const cachedName = localStorage.getItem("heronika_server_name");
+    const cachedFavicon = localStorage.getItem("heronika_server_favicon");
+    return {
+      serverName: cachedName || defaults.serverName,
+      logoUrl: cachedLogo || defaults.logoUrl,
+      faviconUrl: cachedFavicon || defaults.faviconUrl,
+    };
+  } catch {}
+  return { serverName: defaults.serverName, logoUrl: defaults.logoUrl, faviconUrl: defaults.faviconUrl };
+}
+
 const ServerSettingsContext = createContext<ServerSettings>(defaults);
 
 export function ServerSettingsProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Omit<ServerSettings, "getRoleGradient" | "getRoleName" | "refreshRoleColors" | "refreshSettings" | "updateThemeColors" | "updateRoleColors" | "saveExtraSettings">>(() => {
     const initialTheme = getInitialThemeColors();
     const initialRoles = getInitialRoleColors();
+    const initialBranding = getInitialBranding();
     applyColors(initialTheme.primary, initialTheme.secondary);
+    if (initialBranding.faviconUrl) applyFavicon(initialBranding.faviconUrl);
+    applySocialMeta(initialBranding.serverName, initialBranding.logoUrl);
     return {
       ...defaults,
+      serverName: initialBranding.serverName,
+      logoUrl: initialBranding.logoUrl,
+      faviconUrl: initialBranding.faviconUrl,
       primaryColor: initialTheme.primary,
       secondaryColor: initialTheme.secondary,
       roleColors: initialRoles,
@@ -375,6 +395,12 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
           } catch {}
         }
 
+        try {
+          if (d.logoUrl) localStorage.setItem("heronika_server_logo", d.logoUrl);
+          if (d.serverName) localStorage.setItem("heronika_server_name", d.serverName);
+          if (d.faviconUrl) localStorage.setItem("heronika_server_favicon", d.faviconUrl);
+        } catch {}
+
         applyColors(normPrimary, normSecondary);
         if (d.faviconUrl) applyFavicon(d.faviconUrl);
         applySocialMeta(d.serverName, d.logoUrl);
@@ -427,11 +453,29 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
     };
 
     const handleServerSettingsUpdated = () => {
+      const branding = getInitialBranding();
+      if (branding.logoUrl || branding.serverName) {
+        setSettings(prev => ({
+          ...prev,
+          serverName: branding.serverName || prev.serverName,
+          logoUrl: branding.logoUrl || prev.logoUrl,
+          faviconUrl: branding.faviconUrl || prev.faviconUrl,
+        }));
+        if (branding.faviconUrl) applyFavicon(branding.faviconUrl);
+        applySocialMeta(branding.serverName, branding.logoUrl);
+      }
       loadSettings();
     };
 
     const handleStorage = (e: StorageEvent) => {
-      if (e.key === "heronika_theme_colors" || e.key === "heronika_role_colors" || e.key === "heronika_extra_settings") {
+      if (e.key === "heronika_theme_colors" || e.key === "heronika_role_colors" || e.key === "heronika_extra_settings" || e.key === "heronika_server_logo" || e.key === "heronika_server_name" || e.key === "heronika_server_favicon") {
+        const branding = getInitialBranding();
+        setSettings(prev => ({
+          ...prev,
+          serverName: branding.serverName || prev.serverName,
+          logoUrl: branding.logoUrl || prev.logoUrl,
+          faviconUrl: branding.faviconUrl || prev.faviconUrl,
+        }));
         loadSettings();
         fetchRoleColors();
       }

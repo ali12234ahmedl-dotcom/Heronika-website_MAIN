@@ -1263,12 +1263,28 @@ function AdminPage() {
   const [avatarError, setAvatarError] = useState("");
 
   
-  const [siteForm, setSiteForm] = useState({
-    serverName: "HERONIKA NETWORK", serverIp: "Play.heronika.com", discordUrl: "https://discord.gg/heronika", discordWebhookUrl: "", discordBotToken: "", discordGuildId: "", discordChannelId: "", discordStaffRoleId: "", primaryColor: "265 84% 58%", secondaryColor: "45 97% 54%",
-    bannerEnabled: false, bannerText: "", bannerColor: "primary", bannerLink: "",
-    maintenanceMode: false, maintenanceMessage: "We are performing scheduled maintenance.", maintenanceSubtitle: "We'll be back shortly. Follow our Discord for live updates.",
-    faviconUrl: "/images/heronika-favicon.png", logoUrl: "/images/heronika-logo.png", tickerText: "",
-  });
+  const [siteForm, setSiteForm] = useState(() => ({
+    serverName: (typeof window !== "undefined" && localStorage.getItem("heronika_server_name")) || "HERONIKA NETWORK",
+    serverIp: "Play.heronika.com",
+    discordUrl: "https://discord.gg/heronika",
+    discordWebhookUrl: "",
+    discordBotToken: "",
+    discordGuildId: "",
+    discordChannelId: "",
+    discordStaffRoleId: "",
+    primaryColor: "265 84% 58%",
+    secondaryColor: "45 97% 54%",
+    bannerEnabled: false,
+    bannerText: "",
+    bannerColor: "primary",
+    bannerLink: "",
+    maintenanceMode: false,
+    maintenanceMessage: "We are performing scheduled maintenance.",
+    maintenanceSubtitle: "We'll be back shortly. Follow our Discord for live updates.",
+    faviconUrl: (typeof window !== "undefined" && localStorage.getItem("heronika_server_favicon")) || "/images/heronika-favicon.png",
+    logoUrl: (typeof window !== "undefined" && localStorage.getItem("heronika_server_logo")) || "",
+    tickerText: "",
+  }));
 
   
   const [partnersList, setPartnersList] = useState<Partner[]>([]);
@@ -2435,6 +2451,11 @@ function AdminPage() {
       const r = await fetch(`${BASE}/api/settings`);
       if (r.ok) {
         const d = await r.json();
+        try {
+          if (d.logoUrl) localStorage.setItem("heronika_server_logo", d.logoUrl);
+          if (d.serverName) localStorage.setItem("heronika_server_name", d.serverName);
+          if (d.faviconUrl) localStorage.setItem("heronika_server_favicon", d.faviconUrl);
+        } catch {}
         setSiteForm({
           serverName: d.serverName ?? "",
           serverIp: d.serverIp ?? "",
@@ -3179,6 +3200,11 @@ function AdminPage() {
     e.preventDefault();
     setSiteError(""); setSiteSuccess(""); setSiteLoading(true);
     try {
+      try {
+        if (siteForm.logoUrl !== undefined) localStorage.setItem("heronika_server_logo", siteForm.logoUrl);
+        if (siteForm.serverName) localStorage.setItem("heronika_server_name", siteForm.serverName);
+        if (siteForm.faviconUrl) localStorage.setItem("heronika_server_favicon", siteForm.faviconUrl);
+      } catch {}
       const r = await fetch(`${BASE}/api/settings`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
