@@ -2378,7 +2378,7 @@ const handleLogo = async (ctx: HandlerCtx) => {
     const url = new URL(ctx.request.url);
     const targetUrl = (logoUrl.startsWith("http://") || logoUrl.startsWith("https://"))
       ? logoUrl
-      : `${url.origin}${logoUrl.startsWith("/") ? "" : "/"}${logoUrl || "images/heronika-logo.png"}`;
+      : `${url.origin}${logoUrl.startsWith("/") ? "" : "/"}${logoUrl || "images/heronika-icon-512.png"}`;
 
     const res = await fetch(targetUrl);
     if (res.ok) {
@@ -2388,7 +2388,7 @@ const handleLogo = async (ctx: HandlerCtx) => {
         status: 200,
         headers: {
           "Content-Type": contentType,
-          "Cache-Control": "public, max-age=300",
+          "Cache-Control": "public, max-age=60",
         },
       });
     }
@@ -2397,14 +2397,14 @@ const handleLogo = async (ctx: HandlerCtx) => {
   } catch {
     try {
       const url = new URL(ctx.request.url);
-      const res = await fetch(`${url.origin}/images/heronika-logo.png`);
+      const res = await fetch(`${url.origin}/images/heronika-icon-512.png`);
       if (res.ok) {
         const buffer = await res.arrayBuffer();
         return new Response(buffer, {
           status: 200,
           headers: {
             "Content-Type": "image/png",
-            "Cache-Control": "public, max-age=300",
+            "Cache-Control": "public, max-age=60",
           },
         });
       }
