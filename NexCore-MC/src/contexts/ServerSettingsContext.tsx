@@ -123,6 +123,30 @@ export function applyFavicon(url: string) {
   document.head.appendChild(apple);
 }
 
+export function applySocialMeta(serverName: string, logoUrl?: string) {
+  if (serverName) {
+    document.title = `${serverName} — Premium Minecraft Server`;
+    const setMeta = (attrName: "property" | "name", key: string, content: string) => {
+      let el = document.querySelector(`meta[${attrName}="${key}"]`);
+      if (!el) {
+        el = document.createElement("meta");
+        el.setAttribute(attrName, key);
+        document.head.appendChild(el);
+      }
+      el.setAttribute("content", content);
+    };
+
+    setMeta("property", "og:site_name", serverName);
+    setMeta("property", "og:title", serverName);
+    setMeta("name", "twitter:title", serverName);
+
+    if (logoUrl) {
+      setMeta("property", "og:image", logoUrl);
+      setMeta("name", "twitter:image", logoUrl);
+    }
+  }
+}
+
 export function normalizeRoleColorMap(raw: unknown): Record<string, { start: string; end: string; name?: string; permissions?: string[] }> {
   const next: Record<string, { start: string; end: string; name?: string; permissions?: string[] }> = {};
   if (typeof raw === "string") {
@@ -353,7 +377,7 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
 
         applyColors(normPrimary, normSecondary);
         if (d.faviconUrl) applyFavicon(d.faviconUrl);
-        document.title = d.serverName;
+        applySocialMeta(d.serverName, d.logoUrl);
         const icon = document.querySelector("link[rel='icon']");
         if (icon) icon.setAttribute("data-name", d.serverName);
       }

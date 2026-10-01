@@ -3295,7 +3295,13 @@ function AdminPage() {
         {}
         <div className="px-4 py-5 border-b border-border/30">
           <div className="flex items-center gap-2.5">
-            <img src={`${import.meta.env.BASE_URL}images/nexcore-logo.webp`} className="w-8 h-8 object-contain" />
+            <img
+              src={siteForm.logoUrl || logoUrl || `${import.meta.env.BASE_URL}images/heronika-logo.png`}
+              className="w-8 h-8 object-contain"
+              onError={(e) => {
+                (e.target as HTMLImageElement).src = `${import.meta.env.BASE_URL}images/heronika-logo.png`;
+              }}
+            />
             <div>
               <div className="text-white font-pixel text-xs tracking-wider">{serverName}</div>
               <div className="text-primary text-[10px] font-heading uppercase tracking-widest">Admin Panel</div>
@@ -5183,7 +5189,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     <div className="p-4 md:p-5" style={{ background: `linear-gradient(180deg, rgba(12,15,20,0.96), rgba(17,24,39,0.9))` }}>
                       <div className="flex items-center justify-between gap-3 pb-4 border-b border-border/30">
                         <div className="flex items-center gap-3 min-w-0">
-                          <img src={siteForm.logoUrl || `${import.meta.env.BASE_URL}images/nexcore-logo.webp`} alt="Logo preview" className="w-9 h-9 rounded-xl object-cover border border-border/40" onError={e => { (e.target as HTMLImageElement).src = `${import.meta.env.BASE_URL}images/nexcore-logo.webp`; }} />
+                          <img src={siteForm.logoUrl || `${import.meta.env.BASE_URL}images/heronika-logo.png`} alt="Logo preview" className="w-9 h-9 rounded-xl object-contain border border-border/40" onError={e => { (e.target as HTMLImageElement).src = `${import.meta.env.BASE_URL}images/heronika-logo.png`; }} />
                           <div className="min-w-0">
                             <div className="text-white font-display font-black uppercase tracking-wider text-sm truncate">{siteForm.serverName || "HERONIKA NETWORK"}</div>
                             <div className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Official Minecraft Server</div>
@@ -5391,34 +5397,135 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 </div>
               )}
 
-              {/* Favicon & Logo (owner only) */}
+              {/* Favicon, Logo & Discord Embed (owner only) */}
               {isOwner && (
-                <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5">
-                  <h3 className="font-display font-bold text-white text-sm uppercase tracking-wider mb-1 flex items-center gap-2">
-                    <ImageIcon className="w-4 h-4 text-primary" /> Favicon & Logo
-                  </h3>
-                  <p className="text-muted-foreground text-xs font-sans mb-4">
-                    Set the browser tab icon (favicon) and site logo URL. Use a direct image link (PNG, ICO, WebP, SVG).
-                  </p>
-                  <div className="space-y-4">
-                    <ImageUploadInput
-                      label="Favicon (Browser tab icon)"
-                      value={siteForm.faviconUrl}
-                      onChange={url => setSiteForm(f => ({ ...f, faviconUrl: url }))}
-                      placeholder="https://example.com/icon.png or upload image"
-                      helpText="Direct image link or local image file for browser tab icon."
-                    />
-                    <ImageUploadInput
-                      label="Logo (Navbar / Header logo)"
-                      value={siteForm.logoUrl}
-                      onChange={url => setSiteForm(f => ({ ...f, logoUrl: url }))}
-                      placeholder="https://example.com/logo.png or upload image"
-                      helpText="Direct image link or local image file for site navbar header."
-                    />
-                    <button type="button" disabled={siteLoading} onClick={saveSiteSettings as unknown as React.MouseEventHandler}
-                      className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all disabled:opacity-60">
+                <div className="bg-card border border-border/40 rounded-2xl p-5 mb-5 shadow-xl">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4 pb-3 border-b border-border/30">
+                    <div>
+                      <h3 className="font-display font-bold text-white text-base uppercase tracking-wider flex items-center gap-2">
+                        <ImageIcon className="w-5 h-5 text-primary" /> Server Logo & Discord Embed
+                      </h3>
+                      <p className="text-muted-foreground text-xs font-sans mt-0.5">
+                        Change the logo used on the website navbar header, footer, and the Discord social share embed simultaneously.
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-heading font-bold uppercase tracking-wider bg-primary/10 border border-primary/30 text-primary self-start sm:self-auto">
+                      <Sparkles className="w-3 h-3" /> Live Synced
+                    </span>
+                  </div>
+
+                  {/* Dual Live Previews */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+                    {/* Preview 1: Website Navbar Header */}
+                    <div className="bg-[#0b0d13] border border-border/40 rounded-xl p-4 flex flex-col justify-between">
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <span className="text-[11px] font-heading font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                          <Globe className="w-3.5 h-3.5 text-primary" /> Website Header (Navbar)
+                        </span>
+                        <span className="text-[10px] text-green-400 bg-green-500/10 border border-green-500/30 px-2 py-0.5 rounded-full font-heading">
+                          Header Preview
+                        </span>
+                      </div>
+
+                      <div className="bg-background/90 backdrop-blur-xl border border-border/60 rounded-xl p-3 shadow-lg flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <img
+                            src={siteForm.logoUrl || `${import.meta.env.BASE_URL}images/heronika-logo.png`}
+                            alt="Navbar Logo Preview"
+                            className="h-10 w-10 object-contain drop-shadow-[0_0_8px_hsl(var(--primary)_/_0.6)] shrink-0"
+                            onError={(e) => {
+                              (e.target as HTMLImageElement).src = `${import.meta.env.BASE_URL}images/heronika-logo.png`;
+                            }}
+                          />
+                          <span className="font-pixel text-xs sm:text-sm text-white tracking-wider truncate">
+                            {siteForm.serverName || "HERONIKA NETWORK"}<span className="text-primary">.</span>
+                          </span>
+                        </div>
+                        <div className="hidden sm:flex items-center gap-2 text-[10px] font-heading font-semibold uppercase tracking-wider text-muted-foreground">
+                          <span className="text-primary">Home</span>
+                          <span>Store</span>
+                          <span>Tier Tests</span>
+                          <span>Apply</span>
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground/80 font-sans mt-3">
+                        Displays in the fixed top navigation bar across all pages of the site.
+                      </p>
+                    </div>
+
+                    {/* Preview 2: Discord Share Embed */}
+                    <div className="bg-[#1e1f22] border border-[#2b2d31] rounded-xl p-4 flex flex-col justify-between text-[#dbdee1]">
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <span className="text-[11px] font-heading font-bold uppercase tracking-wider text-[#949ba4] flex items-center gap-1.5">
+                          <MessageSquareText className="w-3.5 h-3.5 text-[#5865f2]" /> Discord Link Embed
+                        </span>
+                        <span className="text-[10px] text-[#5865f2] bg-[#5865f2]/10 border border-[#5865f2]/30 px-2 py-0.5 rounded-full font-heading">
+                          Discord Preview
+                        </span>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="text-[11px] text-[#00a8fc] hover:underline cursor-pointer">
+                          https://heronika.com/
+                        </div>
+                        <div className="bg-[#2b2d31] border-l-4 border-l-primary rounded-r-lg p-3.5 space-y-1.5 shadow-md">
+                          <div className="text-[10px] font-sans font-semibold text-[#949ba4] uppercase tracking-wider">
+                            {siteForm.serverName || "HERONIKA Network"}
+                          </div>
+                          <div className="text-xs sm:text-sm font-sans font-bold text-[#00a8fc] leading-tight">
+                            {siteForm.serverName || "HERONIKA NETWORK"}
+                          </div>
+                          <p className="text-[11px] text-[#dbdee1] font-sans leading-relaxed">
+                            Premium Minecraft server with custom gamemodes, competitive tiers, and an epic community.
+                          </p>
+                          <div className="pt-2 flex justify-center">
+                            <img
+                              src={siteForm.logoUrl || `${import.meta.env.BASE_URL}images/heronika-logo.png`}
+                              alt="Discord Embed Logo Preview"
+                              className="h-28 w-28 object-contain drop-shadow-2xl hover:scale-105 transition-transform"
+                              onError={(e) => {
+                                (e.target as HTMLImageElement).src = `${import.meta.env.BASE_URL}images/heronika-logo.png`;
+                              }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-[#949ba4] font-sans mt-3">
+                        Appears automatically when anyone pastes your server link in Discord channels or DMs.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Input Controls */}
+                  <div className="space-y-4 pt-2">
+                    <div className="p-3.5 rounded-xl border border-primary/30 bg-primary/5">
+                      <ImageUploadInput
+                        label="Server Logo (Header Navbar, Footer & Discord Embed / Social Share Image)"
+                        value={siteForm.logoUrl}
+                        onChange={url => setSiteForm(f => ({ ...f, logoUrl: url }))}
+                        placeholder="https://example.com/logo.png or upload image file..."
+                        helpText="Direct image link (PNG, WebP, SVG) or upload an image file. Changes both the website navbar header and Discord embed simultaneously."
+                      />
+                    </div>
+
+                    <div className="p-3.5 rounded-xl border border-border/40 bg-card/50">
+                      <ImageUploadInput
+                        label="Favicon (Browser tab icon)"
+                        value={siteForm.faviconUrl}
+                        onChange={url => setSiteForm(f => ({ ...f, faviconUrl: url }))}
+                        placeholder="https://example.com/icon.png or upload image file..."
+                        helpText="Direct image link or local file for the browser tab icon (favicon.ico / favicon.png)."
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={siteLoading}
+                      onClick={saveSiteSettings as unknown as React.MouseEventHandler}
+                      className="w-full flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white shadow-[0_0_20px_hsl(var(--primary)_/_0.3)] hover:scale-[1.01] transition-all disabled:opacity-60"
+                    >
                       {siteLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                      Save Favicon & Logo
+                      Save Logo & Discord Embed Settings
                     </button>
                     {siteError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {siteError}</p>}
                     {siteSuccess && <p className="text-green-400 text-sm font-sans">✓ {siteSuccess}</p>}

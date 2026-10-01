@@ -4,7 +4,7 @@ import { useServerSettings } from "@/contexts/ServerSettingsContext";
 
 export function Footer() {
   const server = useServerStatus();
-  const { serverName, discordUrl } = useServerSettings();
+  const { serverName, discordUrl, logoUrl } = useServerSettings();
   const quickLinks = [
     { label: "Home", href: "/" },
     { label: "Store", href: "/store" },
@@ -31,9 +31,12 @@ export function Footer() {
           <div className="md:col-span-2">
             <div className="flex items-center gap-4 mb-6">
               <img
-                src={`${import.meta.env.BASE_URL}images/nexcore-logo.webp`}
+                src={logoUrl || `${import.meta.env.BASE_URL}images/heronika-logo.png`}
                 alt="Server Logo"
                 className="h-16 w-16 object-contain drop-shadow-[0_0_12px_hsl(var(--primary)_/_0.6)] hover:scale-105 transition-transform"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).src = `${import.meta.env.BASE_URL}images/heronika-logo.png`;
+                }}
               />
               <div className="flex flex-col">
                 <span className="font-pixel text-xl text-white tracking-wider">

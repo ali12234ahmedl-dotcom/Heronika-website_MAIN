@@ -29,7 +29,7 @@ export function Navbar() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [location] = useLocation();
   const { player, logout } = usePlayerAuth();
-  const { serverName } = useServerSettings();
+  const { serverName, logoUrl } = useServerSettings();
   const { totalCount, openCart } = useCart();
   const userMenuRef = useRef<HTMLDivElement>(null);
 
@@ -107,9 +107,12 @@ export function Navbar() {
             {}
             <Link href="/" className="flex items-center gap-2 cursor-pointer group shrink-0">
               <img
-                src={`${import.meta.env.BASE_URL}images/nexcore-logo.webp`}
+                src={logoUrl || `${import.meta.env.BASE_URL}images/heronika-logo.png`}
                 alt="Server Logo"
                 className="h-12 w-12 object-contain drop-shadow-[0_0_8px_hsl(var(--primary)_/_0.6)] group-hover:drop-shadow-[0_0_15px_hsl(var(--primary)_/_0.9)] transition-all duration-300 group-hover:scale-105"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).src = `${import.meta.env.BASE_URL}images/heronika-logo.png`;
+                }}
               />
               <span className="font-pixel text-sm text-white tracking-wider hidden lg:block mt-1 group-hover:text-primary transition-colors">
                 {serverName}<span className="text-primary">.</span>
