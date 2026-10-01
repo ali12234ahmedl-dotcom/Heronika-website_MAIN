@@ -3309,14 +3309,18 @@ function AdminPage() {
             <button
               key={t.id}
               onClick={() => setActiveTab(t.id)}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-heading font-bold uppercase tracking-wider transition-all ${
+              className={`group w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-heading font-bold uppercase tracking-wider transition-all ${
                 activeTab === t.id
                   ? "bg-primary/15 text-primary border border-primary/25"
-                  : "text-muted-foreground hover:text-white hover:bg-white/5"
+                  : "text-muted-foreground hover:text-white hover:bg-white/5 border border-transparent"
               }`}
             >
               {t.icon} {t.label}
-              {activeTab === t.id && <ChevronRight className="w-3.5 h-3.5 ml-auto" />}
+              <ChevronRight className={`w-3.5 h-3.5 ml-auto transition-all duration-200 ${
+                activeTab === t.id
+                  ? "opacity-100 translate-x-0 text-primary"
+                  : "opacity-0 -translate-x-2 group-hover:opacity-70 group-hover:translate-x-0"
+              }`} />
             </button>
           ))}
         </nav>
