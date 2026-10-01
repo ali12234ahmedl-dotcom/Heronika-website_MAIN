@@ -2416,6 +2416,9 @@ const handleLogo = async (ctx: HandlerCtx) => {
 route("GET", ["logo"], handleLogo);
 route("GET", ["logo.png"], handleLogo);
 route("GET", ["og-image.png"], handleLogo);
+route("HEAD", ["logo"], handleLogo);
+route("HEAD", ["logo.png"], handleLogo);
+route("HEAD", ["og-image.png"], handleLogo);
 
 route("GET", ["settings"], async (ctx) => {
   const [row] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
