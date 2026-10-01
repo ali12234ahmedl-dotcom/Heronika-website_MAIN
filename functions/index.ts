@@ -28,7 +28,8 @@ export const onRequestGet = async (context: { request: Request; env: Env }) => {
 
       if (row) {
         const serverName = row.serverName || "HERONIKA NETWORK";
-        const logoUrl = `${url.origin}/api/logo.png`;
+        const isJpg = (row.logoUrl || "").includes("jpeg") || (row.logoUrl || "").includes("jpg");
+        const logoUrl = `${url.origin}/api/logo.${isJpg ? "jpg" : "png"}`;
 
         class MetaHandler {
           element(element: any) {

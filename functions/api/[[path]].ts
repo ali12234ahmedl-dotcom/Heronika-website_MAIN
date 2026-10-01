@@ -2422,10 +2422,16 @@ const handleLogo = async (ctx: HandlerCtx) => {
 
 route("GET", ["logo"], handleLogo);
 route("GET", ["logo.png"], handleLogo);
+route("GET", ["logo.jpg"], handleLogo);
+route("GET", ["logo.jpeg"], handleLogo);
 route("GET", ["og-image.png"], handleLogo);
+route("GET", ["og-image.jpg"], handleLogo);
 route("HEAD", ["logo"], handleLogo);
 route("HEAD", ["logo.png"], handleLogo);
+route("HEAD", ["logo.jpg"], handleLogo);
+route("HEAD", ["logo.jpeg"], handleLogo);
 route("HEAD", ["og-image.png"], handleLogo);
+route("HEAD", ["og-image.jpg"], handleLogo);
 
 route("GET", ["settings"], async (ctx) => {
   const [row] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);

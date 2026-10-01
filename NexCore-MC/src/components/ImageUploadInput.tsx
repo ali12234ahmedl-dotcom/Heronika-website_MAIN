@@ -182,8 +182,8 @@ function processAndCompressImage(file: File, maxDimension: number): Promise<stri
 
         ctx.drawImage(img, 0, 0, width, height);
 
-        const mimeType = file.type === "image/png" ? "image/png" : "image/jpeg";
-        const compressedDataUrl = canvas.toDataURL(mimeType, 0.85);
+        const mimeType = "image/png";
+        const compressedDataUrl = canvas.toDataURL(mimeType);
         resolve(compressedDataUrl);
       };
       img.src = result;
