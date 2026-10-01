@@ -2349,7 +2349,7 @@ const SETTINGS_DEFAULTS = {
   banAppealsOpen: false,
 };
 
-route("GET", ["logo"], async (ctx) => {
+const handleLogo = async (ctx: HandlerCtx) => {
   try {
     const [row] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
     const logoUrl = row?.logoUrl || "";
@@ -2375,18 +2375,47 @@ route("GET", ["logo"], async (ctx) => {
       }
     }
 
-    if (logoUrl.startsWith("http://") || logoUrl.startsWith("https://")) {
-      return Response.redirect(logoUrl, 302);
+    const url = new URL(ctx.request.url);
+    const targetUrl = (logoUrl.startsWith("http://") || logoUrl.startsWith("https://"))
+      ? logoUrl
+      : `${url.origin}${logoUrl.startsWith("/") ? "" : "/"}${logoUrl || "images/heronika-logo.png"}`;
+
+    const res = await fetch(targetUrl);
+    if (res.ok) {
+      const contentType = res.headers.get("Content-Type") || "image/png";
+      const buffer = await res.arrayBuffer();
+      return new Response(buffer, {
+        status: 200,
+        headers: {
+          "Content-Type": contentType,
+          "Cache-Control": "public, max-age=300",
+        },
+      });
     }
 
-    const url = new URL(ctx.request.url);
-    const fallbackUrl = `${url.origin}/images/heronika-logo.png`;
-    return Response.redirect(fallbackUrl, 302);
+    return new Response(null, { status: 404 });
   } catch {
-    const url = new URL(ctx.request.url);
-    return Response.redirect(`${url.origin}/images/heronika-logo.png`, 302);
+    try {
+      const url = new URL(ctx.request.url);
+      const res = await fetch(`${url.origin}/images/heronika-logo.png`);
+      if (res.ok) {
+        const buffer = await res.arrayBuffer();
+        return new Response(buffer, {
+          status: 200,
+          headers: {
+            "Content-Type": "image/png",
+            "Cache-Control": "public, max-age=300",
+          },
+        });
+      }
+    } catch {}
+    return new Response(null, { status: 500 });
   }
-});
+};
+
+route("GET", ["logo"], handleLogo);
+route("GET", ["logo.png"], handleLogo);
+route("GET", ["og-image.png"], handleLogo);
 
 route("GET", ["settings"], async (ctx) => {
   const [row] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);

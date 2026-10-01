@@ -68,7 +68,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     }
 
     const serverName = settings.serverName || "HERONIKA NETWORK";
-    const apiLogoUrl = `${url.origin}/api/logo`;
+    const apiLogoUrl = `${url.origin}/api/logo.png`;
     const description = "Premium Minecraft server with custom gamemodes, competitive tiers, and an epic community.";
 
     // Rewrite Open Graph & Twitter meta tags in HTML
