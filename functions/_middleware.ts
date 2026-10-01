@@ -38,6 +38,76 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   const { request, env, next } = context;
   const url = new URL(request.url);
 
+  // 1. Direct Image Endpoint for Discord & Social Scrapers
+  if (
+    url.pathname === "/api/logo" ||
+    url.pathname === "/api/logo.png" ||
+    url.pathname === "/logo.png" ||
+    url.pathname === "/api/og-image.png"
+  ) {
+    try {
+      if (env.TURSO_DATABASE_URL) {
+        const { db } = createDb(env);
+        const [settings] = await db.select().from(schema.siteSettingsTable).limit(1);
+        const logoUrl = settings?.logoUrl || "";
+
+        if (logoUrl.startsWith("data:")) {
+          const match = logoUrl.match(/^data:([^;]+);base64,(.+)$/);
+          if (match) {
+            const mimeType = match[1];
+            const base64Data = match[2];
+            const binaryString = atob(base64Data);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+              bytes[i] = binaryString.charCodeAt(i);
+            }
+            return new Response(bytes, {
+              status: 200,
+              headers: {
+                "Content-Type": mimeType,
+                "Cache-Control": "public, max-age=60, s-maxage=60",
+                "Access-Control-Allow-Origin": "*",
+              },
+            });
+          }
+        }
+
+        if (logoUrl.startsWith("http://") || logoUrl.startsWith("https://")) {
+          const res = await fetch(logoUrl);
+          if (res.ok) {
+            const buf = await res.arrayBuffer();
+            return new Response(buf, {
+              status: 200,
+              headers: {
+                "Content-Type": res.headers.get("Content-Type") || "image/png",
+                "Cache-Control": "public, max-age=300",
+                "Access-Control-Allow-Origin": "*",
+              },
+            });
+          }
+        }
+      }
+    } catch {}
+
+    // Fallback: fetch local static /images/heronika-logo.png
+    try {
+      const fallbackRes = await fetch(`${url.origin}/images/heronika-logo.png`);
+      if (fallbackRes.ok) {
+        const buf = await fallbackRes.arrayBuffer();
+        return new Response(buf, {
+          status: 200,
+          headers: {
+            "Content-Type": "image/png",
+            "Cache-Control": "public, max-age=300",
+            "Access-Control-Allow-Origin": "*",
+          },
+        });
+      }
+    } catch {}
+    return new Response(null, { status: 404 });
+  }
+
   // Skip API routes and static asset requests (js, css, images, fonts, etc.)
   if (
     url.pathname.startsWith("/api") ||
