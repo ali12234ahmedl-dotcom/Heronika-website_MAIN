@@ -2350,6 +2350,7 @@ const SETTINGS_DEFAULTS = {
 };
 
 const handleLogo = async (ctx: HandlerCtx) => {
+  const isHead = ctx.request.method === "HEAD";
   try {
     const [row] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
     const logoUrl = row?.logoUrl || "";
@@ -2365,11 +2366,13 @@ const handleLogo = async (ctx: HandlerCtx) => {
         for (let i = 0; i < len; i++) {
           bytes[i] = binaryString.charCodeAt(i);
         }
-        return new Response(bytes, {
+        return new Response(isHead ? null : bytes, {
           status: 200,
           headers: {
             "Content-Type": mimeType,
+            "Content-Length": String(len),
             "Cache-Control": "public, max-age=60, s-maxage=60",
+            "Accept-Ranges": "bytes",
           },
         });
       }
@@ -2384,11 +2387,13 @@ const handleLogo = async (ctx: HandlerCtx) => {
     if (res.ok) {
       const contentType = res.headers.get("Content-Type") || "image/png";
       const buffer = await res.arrayBuffer();
-      return new Response(buffer, {
+      return new Response(isHead ? null : buffer, {
         status: 200,
         headers: {
           "Content-Type": contentType,
+          "Content-Length": String(buffer.byteLength),
           "Cache-Control": "public, max-age=60",
+          "Accept-Ranges": "bytes",
         },
       });
     }
@@ -2400,11 +2405,13 @@ const handleLogo = async (ctx: HandlerCtx) => {
       const res = await fetch(`${url.origin}/images/heronika-icon-512.png`);
       if (res.ok) {
         const buffer = await res.arrayBuffer();
-        return new Response(buffer, {
+        return new Response(isHead ? null : buffer, {
           status: 200,
           headers: {
             "Content-Type": "image/png",
+            "Content-Length": String(buffer.byteLength),
             "Cache-Control": "public, max-age=60",
+            "Accept-Ranges": "bytes",
           },
         });
       }
