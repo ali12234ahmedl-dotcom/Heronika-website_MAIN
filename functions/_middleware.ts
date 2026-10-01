@@ -68,10 +68,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     }
 
     const serverName = settings.serverName || "HERONIKA NETWORK";
-    const serverLogo = settings.logoUrl || "/images/heronika-logo.png";
-    const absoluteLogoUrl = serverLogo.startsWith("http")
-      ? serverLogo
-      : `${url.origin}${serverLogo.startsWith("/") ? "" : "/"}${serverLogo}`;
+    const apiLogoUrl = `${url.origin}/api/logo`;
     const description = "Premium Minecraft server with custom gamemodes, competitive tiers, and an epic community.";
 
     // Rewrite Open Graph & Twitter meta tags in HTML
@@ -93,7 +90,12 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       })
       .on('meta[property="og:image"]', {
         element(e) {
-          e.setAttribute("content", absoluteLogoUrl);
+          e.setAttribute("content", apiLogoUrl);
+        },
+      })
+      .on('meta[property="og:image:secure_url"]', {
+        element(e) {
+          e.setAttribute("content", apiLogoUrl);
         },
       })
       .on('meta[property="og:description"]', {
@@ -108,7 +110,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       })
       .on('meta[name="twitter:image"]', {
         element(e) {
-          e.setAttribute("content", absoluteLogoUrl);
+          e.setAttribute("content", apiLogoUrl);
         },
       })
       .on('meta[name="twitter:description"]', {

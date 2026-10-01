@@ -2349,6 +2349,45 @@ const SETTINGS_DEFAULTS = {
   banAppealsOpen: false,
 };
 
+route("GET", ["logo"], async (ctx) => {
+  try {
+    const [row] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
+    const logoUrl = row?.logoUrl || "";
+
+    if (logoUrl.startsWith("data:")) {
+      const match = logoUrl.match(/^data:([^;]+);base64,(.+)$/);
+      if (match) {
+        const mimeType = match[1];
+        const base64Data = match[2];
+        const binaryString = atob(base64Data);
+        const len = binaryString.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) {
+          bytes[i] = binaryString.charCodeAt(i);
+        }
+        return new Response(bytes, {
+          status: 200,
+          headers: {
+            "Content-Type": mimeType,
+            "Cache-Control": "public, max-age=60, s-maxage=60",
+          },
+        });
+      }
+    }
+
+    if (logoUrl.startsWith("http://") || logoUrl.startsWith("https://")) {
+      return Response.redirect(logoUrl, 302);
+    }
+
+    const url = new URL(ctx.request.url);
+    const fallbackUrl = `${url.origin}/images/heronika-logo.png`;
+    return Response.redirect(fallbackUrl, 302);
+  } catch {
+    const url = new URL(ctx.request.url);
+    return Response.redirect(`${url.origin}/images/heronika-logo.png`, 302);
+  }
+});
+
 route("GET", ["settings"], async (ctx) => {
   const [row] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
   const data = row ?? SETTINGS_DEFAULTS;
