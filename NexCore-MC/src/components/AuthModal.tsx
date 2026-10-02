@@ -245,12 +245,10 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
     setError("");
     try {
       if (tab === "login") {
-        if (TURNSTILE_SITE_KEY && !turnstileToken) throw new Error("Please complete the security check.");
         await login(form.username, form.password, turnstileToken ?? undefined);
         onClose();
       } else if (tab === "register") {
         if (!form.email.trim()) throw new Error("Email is required to register.");
-        if (TURNSTILE_SITE_KEY && !turnstileToken) throw new Error("Please complete the security check.");
         await sendRegisterCode(form.email.trim(), form.username, turnstileToken ?? undefined);
         setResendIn(45);
         setStep("code");
@@ -258,7 +256,6 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
       } else if (tab === "forgot") {
         const target = form.email.trim() || form.username.trim();
         if (!target) throw new Error("Please enter your email or username.");
-        if (TURNSTILE_SITE_KEY && !turnstileToken) throw new Error("Please complete the security check.");
         const res = await sendForgotPasswordCode(target, turnstileToken ?? undefined);
         setForgotTargetEmail(res.email);
         setResendIn(45);

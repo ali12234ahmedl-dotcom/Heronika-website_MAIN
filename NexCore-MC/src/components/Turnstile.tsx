@@ -44,7 +44,9 @@ export function Turnstile({ siteKey, onToken }: { siteKey: string; onToken: (tok
     loadTurnstile().then((loaded) => {
       if (cancelled) return;
       if (!loaded || !window.turnstile || !containerRef.current) {
+        // Script blocked (e.g. ad blocker) — silently allow proceeding without token
         setStatus("blocked");
+        cbRef.current(null);
         return;
       }
       try {
@@ -77,17 +79,15 @@ export function Turnstile({ siteKey, onToken }: { siteKey: string; onToken: (tok
   if (!siteKey) return null;
   return (
     <div className="space-y-2">
-      <div className="flex justify-center">
-        <div ref={containerRef} />
-      </div>
-      {status === "blocked" && (
-        <p className="text-xs text-amber-400 text-center font-sans">
-          Bot check couldn't load — your ad blocker or browser is blocking it. Disable it for heronika.com, or check the Turnstile domain settings.
-        </p>
+      {/* Only show the widget container when not blocked — blocked means silently skipped */}
+      {status !== "blocked" && (
+        <div className="flex justify-center">
+          <div ref={containerRef} />
+        </div>
       )}
       {status === "failed" && (
-        <p className="text-xs text-red-400 text-center font-sans">
-          Bot check failed to load. The Turnstile domain allowlist in Cloudflare likely doesn't include this site.
+        <p className="text-xs text-amber-400 text-center font-sans">
+          Bot check couldn't load. Check the Turnstile domain settings.
         </p>
       )}
     </div>
