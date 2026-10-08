@@ -483,11 +483,11 @@ async function requireOwnerOf(ctx: HandlerCtx): Promise<TokenPayload | Response>
   const admin = await requireAdmin(ctx);
   if (admin instanceof Response) return admin;
   const role = String(admin.role || "").toLowerCase().trim();
-  if (["apex", "administrator", "admin", "owner", "co-owner"].includes(role)) {
+  if (["apex", "administrator", "admin", "supervisor", "owner", "co-owner"].includes(role)) {
     return admin;
   }
   const perms = await getEffectivePermissions(ctx, admin);
-  if (perms.includes("manage_staff") || perms.includes("manage_staff_visibility") || perms.includes("manage_roles") || perms.includes("*")) {
+  if (perms.includes("manage_staff") || perms.includes("manage_staff_visibility") || perms.includes("manage_roles") || perms.includes("manage_permissions") || perms.includes("*")) {
     return admin;
   }
   return error("Executive permission required", 403);

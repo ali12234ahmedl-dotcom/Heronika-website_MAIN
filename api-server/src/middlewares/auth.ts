@@ -32,7 +32,7 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
 export function isExecutiveStaff(role?: string): boolean {
   if (!role) return false;
   const lower = role.toLowerCase().trim();
-  return ["apex", "administrator", "admin", "owner", "co-owner"].includes(lower);
+  return ["apex", "administrator", "admin", "supervisor", "owner", "co-owner"].includes(lower);
 }
 
 export function requireOwner(req: Request, res: Response, next: NextFunction) {
@@ -44,7 +44,7 @@ export function requireOwner(req: Request, res: Response, next: NextFunction) {
   if (isExecutiveStaff(admin.role)) {
     return next();
   }
-  if (Array.isArray(admin.permissions) && (admin.permissions.includes("manage_staff") || admin.permissions.includes("manage_roles") || admin.permissions.includes("*"))) {
+  if (Array.isArray(admin.permissions) && (admin.permissions.includes("manage_staff") || admin.permissions.includes("manage_roles") || admin.permissions.includes("manage_permissions") || admin.permissions.includes("*"))) {
     return next();
   }
   res.status(403).json({ error: "Executive permission required" });

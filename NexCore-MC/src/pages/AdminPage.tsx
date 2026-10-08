@@ -1488,7 +1488,7 @@ function AdminPage() {
   const [colorSaving, setColorSaving] = useState(false);
   const [colorSuccess, setColorSuccess] = useState("");
 
-  const isExecutive = Boolean(admin?.role && ["apex", "administrator", "admin", "owner", "co-owner"].includes(admin.role.toLowerCase().trim()));
+  const isExecutive = Boolean(admin?.role && ["apex", "administrator", "admin", "supervisor", "owner", "co-owner"].includes(admin.role.toLowerCase().trim()));
 
   const parseOverridesMap = (input: any): Record<string, boolean> => {
     if (!input) return {};
