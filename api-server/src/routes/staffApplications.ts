@@ -1,8 +1,11 @@
 import { Router } from "express";
 import { pool } from "../../lib/db/src/index.js";
 import { requireAuth, requireOwner } from "../middlewares/auth.js";
+import { optionalPlayer } from "../middlewares/playerAuth.js";
+import type { Request } from "express";
 
 const router = Router();
+type PlayerRequest = Request & { player?: { id: number } };
 
 const DEFAULT_FORM_CONFIG = {
   fields: [
@@ -35,16 +38,18 @@ router.get("/status", async (_req, res) => {
   finally { client.release(); }
 });
 
-router.get("/check", async (req, res) => {
+router.get("/check", optionalPlayer, async (req, res) => {
+  const accountId = (req as PlayerRequest).player?.id ?? null;
   const username = req.query.username?.toString().trim();
   if (!username) return res.status(400).json({ error: "Username required" });
   const client = await pool.connect();
   try {
     const { rows } = await client.query(
-      `SELECT id, status, submitted_at, admin_notes FROM staff_applications
-       WHERE LOWER(minecraft_username) = LOWER($1)
+        `SELECT id, status, submitted_at, admin_notes FROM staff_applications
+         WHERE ($1::integer IS NOT NULL AND account_id = $1)
+          OR ($1::integer IS NULL AND LOWER(minecraft_username) = LOWER($2))
        ORDER BY submitted_at DESC LIMIT 1`,
-      [username]
+        [accountId, username]
     );
     if (!rows[0]) return res.json({ found: false });
 
@@ -121,7 +126,8 @@ router.put("/form", requireAuth, requireOwner, async (req, res) => {
   } finally { client.release(); }
 });
 
-router.post("/", async (req, res) => {
+router.post("/", optionalPlayer, async (req, res) => {
+  const accountId = (req as PlayerRequest).player?.id ?? null;
   const client = await pool.connect();
   try {
     const { rows: cfg } = await client.query("SELECT staff_apps_open, staff_form_config FROM site_settings LIMIT 1");
@@ -154,8 +160,11 @@ router.post("/", async (req, res) => {
     }
 
     const { rows: existing } = await client.query(
-      "SELECT status, submitted_at FROM staff_applications WHERE LOWER(minecraft_username) = LOWER($1) ORDER BY submitted_at DESC LIMIT 1",
-      [minecraftUsername]
+      `SELECT status, submitted_at FROM staff_applications
+       WHERE ($1::integer IS NOT NULL AND account_id = $1)
+         OR ($1::integer IS NULL AND LOWER(minecraft_username) = LOWER($2))
+       ORDER BY submitted_at DESC LIMIT 1`,
+      [accountId, minecraftUsername]
     );
     if (existing[0]) {
       if (existing[0].status !== "rejected") {
@@ -178,9 +187,10 @@ router.post("/", async (req, res) => {
 
     await client.query(
       `INSERT INTO staff_applications
-        (minecraft_username, discord_username, age, timezone, why_apply, experience, hours_per_week, custom_answers)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        (account_id, minecraft_username, discord_username, age, timezone, why_apply, experience, hours_per_week, custom_answers)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
       [
+        accountId,
         minecraftUsername,
         discordUsername,
         body.age?.toString().trim() || "",

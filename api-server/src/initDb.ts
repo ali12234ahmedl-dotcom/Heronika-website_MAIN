@@ -249,6 +249,8 @@ export async function initDb() {
     `);
 
     await client.query(`ALTER TABLE staff_applications ADD COLUMN IF NOT EXISTS custom_answers JSONB DEFAULT '{}'`);
+    await client.query(`ALTER TABLE staff_applications ADD COLUMN IF NOT EXISTS account_id INTEGER`);
+    await client.query(`UPDATE staff_applications a SET account_id = p.id FROM players p WHERE a.account_id IS NULL AND LOWER(a.minecraft_username) = LOWER(p.minecraft_username)`);
 
     await client.query(`
       CREATE TABLE IF NOT EXISTS builder_applications (
@@ -266,6 +268,8 @@ export async function initDb() {
         custom_answers JSONB DEFAULT '{}'
       )
     `);
+    await client.query(`ALTER TABLE builder_applications ADD COLUMN IF NOT EXISTS account_id INTEGER`);
+    await client.query(`UPDATE builder_applications a SET account_id = p.id FROM players p WHERE a.account_id IS NULL AND LOWER(a.minecraft_username) = LOWER(p.minecraft_username)`);
 
     await client.query(`
       CREATE TABLE IF NOT EXISTS developer_applications (
@@ -283,6 +287,8 @@ export async function initDb() {
         custom_answers JSONB DEFAULT '{}'
       )
     `);
+    await client.query(`ALTER TABLE developer_applications ADD COLUMN IF NOT EXISTS account_id INTEGER`);
+    await client.query(`UPDATE developer_applications a SET account_id = p.id FROM players p WHERE a.account_id IS NULL AND LOWER(a.minecraft_username) = LOWER(p.minecraft_username)`);
 
     await client.query(`
       CREATE TABLE IF NOT EXISTS rules (

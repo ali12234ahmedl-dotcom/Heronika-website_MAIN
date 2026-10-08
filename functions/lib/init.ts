@@ -211,6 +211,7 @@ const DDL: string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS staff_applications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id INTEGER,
     minecraft_username TEXT NOT NULL,
     discord_username TEXT NOT NULL,
     age TEXT NOT NULL DEFAULT '',
@@ -225,6 +226,7 @@ const DDL: string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS builder_applications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id INTEGER,
     minecraft_username TEXT NOT NULL,
     discord_username TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending',
@@ -234,6 +236,7 @@ const DDL: string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS developer_applications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id INTEGER,
     minecraft_username TEXT NOT NULL,
     discord_username TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending',
@@ -392,6 +395,14 @@ export async function initDb(client: Client, db: Db): Promise<void> {
       SELECT id, COALESCE(category, 'General'), COALESCE(rule, title, ''), COALESCE(display_order, 0), COALESCE(active, 1), created_at FROM rules`);
     await client.execute(`DROP TABLE rules`);
     await client.execute(`ALTER TABLE rules_new RENAME TO rules`);
+  }
+
+  for (const table of ["staff_applications", "builder_applications", "developer_applications"]) {
+    const columns = await client.execute(`PRAGMA table_info("${table}")`);
+    if (!columns.rows.some((row: any) => row.name === "account_id")) {
+      await client.execute(`ALTER TABLE ${table} ADD COLUMN account_id INTEGER`);
+    }
+    await client.execute(`UPDATE ${table} SET account_id = (SELECT id FROM players WHERE LOWER(players.minecraft_username) = LOWER(${table}.minecraft_username)) WHERE account_id IS NULL AND EXISTS (SELECT 1 FROM players WHERE LOWER(players.minecraft_username) = LOWER(${table}.minecraft_username))`);
   }
 
   const settingsCols = await client.execute(`PRAGMA table_info("site_settings")`);

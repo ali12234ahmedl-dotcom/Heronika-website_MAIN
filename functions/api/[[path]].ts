@@ -382,6 +382,13 @@ async function requireAdmin(ctx: HandlerCtx): Promise<TokenPayload | Response> {
   return payload;
 }
 
+async function getOptionalPlayer(ctx: HandlerCtx): Promise<TokenPayload | null> {
+  const authHeader = ctx.request.headers.get("authorization");
+  if (!authHeader?.startsWith("Bearer ")) return null;
+  const payload = await verifyToken(authHeader.slice(7), getSecret(ctx.env));
+  return payload?.type === "player" ? payload : null;
+}
+
 const DEFAULT_ROLE_BASE_PERMISSIONS: Record<string, string[]> = {
   apprentice: ["manage_rules", "manage_staff_apps", "manage_dev_apps", "manage_tier_tests"],
   associate: ["manage_staff_apps"],
@@ -3165,13 +3172,16 @@ route("GET", ["staff-applications", "status"], async (ctx) => {
 });
 
 route("GET", ["staff-applications", "check"], async (ctx) => {
+  const player = await getOptionalPlayer(ctx);
   const url = new URL(ctx.request.url);
   const username = url.searchParams.get("username")?.trim();
   if (!username) return error("Username required", 400);
   const [row] = await ctx.db
     .select({ id: schema.staffApplicationsTable.id, status: schema.staffApplicationsTable.status, submittedAt: schema.staffApplicationsTable.submittedAt, adminNotes: schema.staffApplicationsTable.adminNotes })
     .from(schema.staffApplicationsTable)
-    .where(sql`LOWER(${schema.staffApplicationsTable.minecraftUsername}) = LOWER(${username})`)
+    .where(player
+      ? sql`${schema.staffApplicationsTable.accountId} = ${player.id}`
+      : sql`LOWER(${schema.staffApplicationsTable.minecraftUsername}) = LOWER(${username})`)
     .orderBy(desc(schema.staffApplicationsTable.submittedAt))
     .limit(1);
   if (!row) return json({ found: false });
@@ -3215,6 +3225,7 @@ route("PUT", ["staff-applications", "form"], async (ctx) => {
 });
 
 route("POST", ["staff-applications"], async (ctx) => {
+  const player = await getOptionalPlayer(ctx);
   const [cfg] = await ctx.db
     .select({ open: schema.siteSettingsTable.staffAppsOpen, config: schema.siteSettingsTable.staffFormConfig })
     .from(schema.siteSettingsTable)
@@ -3251,7 +3262,9 @@ route("POST", ["staff-applications"], async (ctx) => {
   const [existing] = await ctx.db
     .select({ status: schema.staffApplicationsTable.status, submittedAt: schema.staffApplicationsTable.submittedAt })
     .from(schema.staffApplicationsTable)
-    .where(sql`LOWER(${schema.staffApplicationsTable.minecraftUsername}) = LOWER(${minecraftUsername})`)
+    .where(player
+      ? sql`${schema.staffApplicationsTable.accountId} = ${player.id}`
+      : sql`LOWER(${schema.staffApplicationsTable.minecraftUsername}) = LOWER(${minecraftUsername})`)
     .orderBy(desc(schema.staffApplicationsTable.submittedAt))
     .limit(1);
   if (existing && existing.status !== "rejected") {
@@ -3268,6 +3281,7 @@ route("POST", ["staff-applications"], async (ctx) => {
   }
 
   await ctx.db.insert(schema.staffApplicationsTable).values({
+    accountId: player?.id ?? null,
     minecraftUsername,
     discordUsername,
     age: body.age?.toString().trim() || "",

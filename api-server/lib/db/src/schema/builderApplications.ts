@@ -2,6 +2,7 @@ import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 
 export const builderApplicationsTable = sqliteTable("builder_applications", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  accountId: integer("account_id"),
   minecraftUsername: text("minecraft_username").notNull(),
   discordUsername: text("discord_username").notNull(),
   status: text("status").notNull().default("pending"),
