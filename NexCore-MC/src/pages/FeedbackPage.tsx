@@ -5,6 +5,7 @@ export default function FeedbackPage() {
   return (
     <SupportActionPage
       storageKey="support-feedback"
+      endpoint="feedback"
       eyebrow="Feedback"
       title="Submit"
       highlight="Feedback"

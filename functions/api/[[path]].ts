@@ -17,6 +17,12 @@ interface Env {
   DISCORD_BOT_TOKEN?: string;
   DISCORD_GUILD_ID?: string;
   DISCORD_PUBLIC_KEY?: string;
+  /**
+   * Shared secret for the Discord bot's /bot/sync call. The bot holds this
+   * instead of a database credential, so losing it costs one endpoint rather
+   * than the whole database.
+   */
+  BOT_API_SECRET?: string;
 }
 
 interface HandlerCtx {
@@ -3232,6 +3238,17 @@ route("POST", ["staff-applications"], async (ctx) => {
     .limit(1);
   if (!cfg?.open) return error("Staff applications are currently closed.", 403);
 
+  // The waiting period after a punishment, from the Link section. Checked
+  // here as well as on the page, because the page can be skipped.
+  const staffLinkSettings = await readLinkSettings(ctx);
+  if (staffLinkSettings.requireLinkForApplications && !player) {
+    return error("Sign in and link your Minecraft account before applying.", 401);
+  }
+  if (player) {
+    const staffVerdict = applyVerdict(await readLink(ctx, player.id), staffLinkSettings, "staff");
+    if (!staffVerdict.allowed) return error(staffVerdict.reason, 403);
+  }
+
   let formConfig = DEFAULT_FORM_CONFIG;
   if (cfg.config) {
     try {
@@ -3358,6 +3375,18 @@ route("GET", ["ban-appeals", "check"], async (ctx) => {
 });
 
 route("POST", ["ban-appeals"], async (ctx) => {
+  // Appeals are submitted by a logged-in account, and only for that account's
+  // own Minecraft name.
+  //
+  // This used to accept anonymous submissions for any name at all, which the
+  // duplicate check below turned into a way to silence someone: whoever filed
+  // first owned the name, and the real player was told an appeal "already
+  // exists" and could never file one. Requiring the account closes that, and
+  // it costs legitimate players nothing - the appeal page has always hidden
+  // the form behind a sign-in card, so everyone reaching it is logged in.
+  const player = await requirePlayer(ctx);
+  if (player instanceof Response) return player;
+
   const [cfg] = await ctx.db.select({ open: schema.siteSettingsTable.banAppealsOpen, config: schema.siteSettingsTable.banFormConfig }).from(schema.siteSettingsTable).limit(1);
   if (!cfg?.open) return error("Ban appeals are currently closed.", 403);
   const body = ctx.body as any || {};
@@ -3370,13 +3399,39 @@ route("POST", ["ban-appeals"], async (ctx) => {
   }
   const minecraftUsername = collected.fixed.minecraft_username || body.minecraftUsername?.toString().trim() || "";
   if (!minecraftUsername) return error("Minecraft username is required.", 400);
-const [existing] = await ctx.db
+
+  // The name on the appeal must be the name on the account. Read it from the
+  // database rather than the token, so changing it mid-session cannot be used
+  // to file under someone else.
+  const [account] = await ctx.db
+    .select({ minecraftUsername: schema.playersTable.minecraftUsername })
+    .from(schema.playersTable)
+    .where(eq(schema.playersTable.id, player.id))
+    .limit(1);
+  if (!account) return error("Account not found.", 401);
+  if (account.minecraftUsername.trim().toLowerCase() !== minecraftUsername.trim().toLowerCase()) {
+    return error(
+      `You can only appeal for your own Minecraft account (${account.minecraftUsername}). Change it in your profile first if it is wrong.`,
+      403,
+    );
+  }
+
+  // And, if the Link section says so, the account has to have a proven
+  // Minecraft account with something actually worth appealing.
+  const linkSettings = await readLinkSettings(ctx);
+  const verdict = appealVerdict(await readLink(ctx, player.id), linkSettings);
+  if (!verdict.allowed) return error(verdict.reason, 403);
+
+  // Now that a name can only be used by its own account, an existing appeal
+  // genuinely belongs to the person submitting - so this stops double
+  // submissions rather than locking anybody out.
+  const [existing] = await ctx.db
     .select({ status: schema.banAppealsTable.status })
     .from(schema.banAppealsTable)
     .where(sql`LOWER(${schema.banAppealsTable.minecraftUsername}) = LOWER(${minecraftUsername})`)
     .limit(1);
   if (existing && existing.status !== "rejected") {
-    return json({ error: "An appeal for this Minecraft username already exists.", existingStatus: existing.status }, 409);
+    return json({ error: "You already have an appeal waiting to be reviewed.", existingStatus: existing.status }, 409);
   }
   await ctx.db.insert(schema.banAppealsTable).values({
     minecraftUsername,
@@ -3638,6 +3693,17 @@ route("PUT", ["partners", "applications", "form"], async (ctx) => {
 route("POST", ["partners", "applications"], async (ctx) => {
   const [st] = await ctx.db.select({ open: schema.siteSettingsTable.partnerAppsOpen, config: schema.siteSettingsTable.partnerFormConfig }).from(schema.siteSettingsTable).limit(1);
   if (!st?.open) return error("Applications are currently closed", 403);
+
+  // Media / partner applications carry the shorter waiting period.
+  const partnerLinkSettings = await readLinkSettings(ctx);
+  const partnerPlayer = await getOptionalPlayer(ctx);
+  if (partnerLinkSettings.requireLinkForApplications && !partnerPlayer) {
+    return error("Sign in and link your Minecraft account before applying.", 401);
+  }
+  if (partnerPlayer) {
+    const partnerVerdict = applyVerdict(await readLink(ctx, partnerPlayer.id), partnerLinkSettings, "media");
+    if (!partnerVerdict.allowed) return error(partnerVerdict.reason, 403);
+  }
   const body = ctx.body as any || {};
   const formConfig = parseStoredConfig(st.config, PARTNER_FORM_CONFIG);
   let collected: { fixed: Record<string, string>; custom: Record<string, string> };
@@ -4055,6 +4121,668 @@ registerAppCrudRoutes("mute-appeals", schema.muteAppealsTable, "Mute Appeal");
 registerAppCrudRoutes("reports", schema.reportsTable, "Player Report");
 registerAppCrudRoutes("suggestions", schema.suggestionsTable, "Suggestion");
 registerAppCrudRoutes("feedback", schema.feedbackTable, "Feedback");
+
+/**
+ * The public half of the four support forms.
+ *
+ * registerAppCrudRoutes above gives staff the list, edit and delete routes,
+ * but it never registered a way for a player to submit one - so /mute-appeal,
+ * /report-player, /suggestion and /feedback had no endpoint to post to, and
+ * the page simply showed "Submitted" without sending anything. Every appeal
+ * and report filed through the site was discarded in the browser. These are
+ * the missing routes; the staff screens already waiting for the rows need no
+ * changes.
+ *
+ * All four need a signed-in account, which is what the pages have always told
+ * players ("Sign In Required"), and they record the account's own Minecraft
+ * name rather than a typed one, so staff can trust who filed what.
+ */
+/** Form keys the shared support form sends; everything else is a custom answer. */
+const SUPPORT_BODY_KEYS = ["name", "minecraftUsername", "discordContact", "reason", "details", "evidence", "reportedPlayer"];
+
+function registerSupportSubmitRoute(
+  prefix: string,
+  table: any,
+  toRow: (fields: Record<string, string>) => Record<string, any>,
+  options: {
+    validate?: (fields: Record<string, string>) => string | null;
+    /**
+     * Refuse a second submission while one is still pending.
+     *
+     * Only right where a player can genuinely only have one at a time. A
+     * player may well need to report two different cheaters in one evening,
+     * or send a second suggestion, so this stays off for everything but mute
+     * appeals - those are about a single active punishment.
+     */
+    onePending?: boolean;
+    /** Apply the Link section's appeal rules before accepting this. */
+    appealGate?: boolean;
+  } = {},
+) {
+  const { validate, onePending, appealGate } = options;
+  route("POST", [prefix], async (ctx) => {
+    const player = await requirePlayer(ctx);
+    if (player instanceof Response) return player;
+
+    const [account] = await ctx.db
+      .select({ minecraftUsername: schema.playersTable.minecraftUsername, username: schema.playersTable.username })
+      .from(schema.playersTable)
+      .where(eq(schema.playersTable.id, player.id))
+      .limit(1);
+    if (!account) return error("Account not found.", 401);
+
+    const body = (ctx.body as any) || {};
+    const read = (key: string) => String(body[key] ?? "").trim();
+
+    // The form keeps a draft in localStorage and can be submitted with every
+    // box empty, which would file a blank row staff then have to clear out.
+    const details = read("details");
+    const reason = read("reason");
+    if (!details && !reason) {
+      return error("Please describe your request before sending it.", 400);
+    }
+
+    const fields: Record<string, string> = {
+      name: read("name") || account.username,
+      minecraftUsername: account.minecraftUsername,
+      discordUsername: read("discordContact"),
+      reason,
+      details,
+      evidence: read("evidence"),
+      reportedPlayer: read("reportedPlayer"),
+    };
+
+    const problem = validate?.(fields);
+    if (problem) return error(problem, 400);
+
+    if (appealGate) {
+      const verdict = appealVerdict(await readLink(ctx, player.id), await readLinkSettings(ctx));
+      if (!verdict.allowed) return error(verdict.reason, 403);
+    }
+
+    if (onePending) {
+      const [waiting] = await ctx.db
+        .select({ id: table.id })
+        .from(table)
+        .where(sql`LOWER(${table.minecraftUsername}) = LOWER(${fields.minecraftUsername}) AND ${table.status} = 'pending'`)
+        .limit(1);
+      if (waiting) {
+        return json({ error: "You already have an appeal waiting for staff. Please wait for a reply." }, 409);
+      }
+    }
+
+    // Anything the form collected that has no column of its own is kept in
+    // custom_answers, which the staff screens already display.
+    const custom: Record<string, string> = {};
+    for (const [key, value] of Object.entries(body)) {
+      if (SUPPORT_BODY_KEYS.includes(key) || value === undefined || value === null) continue;
+      const text = String(value).trim();
+      if (text) custom[key] = text;
+    }
+    if (read("name") && read("name") !== account.username) custom["Name given"] = read("name");
+
+    await ctx.db.insert(table).values({
+      ...toRow(fields),
+      minecraftUsername: fields.minecraftUsername,
+      discordUsername: fields.discordUsername,
+      customAnswers: JSON.stringify(custom),
+      submittedAt: Date.now(),
+    });
+    return json({ ok: true });
+  });
+}
+
+// A player has one active mute, so one appeal at a time is the whole point.
+registerSupportSubmitRoute(
+  "mute-appeals",
+  schema.muteAppealsTable,
+  (f) => ({
+    muteReason: f.reason,
+    appealReason: f.details,
+    additionalInfo: f.evidence,
+  }),
+  { onePending: true, appealGate: true },
+);
+
+registerSupportSubmitRoute(
+  "reports",
+  schema.reportsTable,
+  (f) => ({
+    reportedPlayer: f.reportedPlayer,
+    reason: f.reason || f.details,
+    evidence: f.evidence,
+  }),
+  // A report with nobody named in it is not actionable.
+  { validate: (f) => (f.reportedPlayer ? null : "Please enter the name of the player you are reporting.") },
+);
+
+registerSupportSubmitRoute("suggestions", schema.suggestionsTable, (f) => ({
+  title: f.reason || f.details.slice(0, 60),
+  suggestion: f.details,
+  category: "General",
+}));
+
+// `rating` is a number column in the admin view, so the free-text summary
+// belongs with the feedback itself rather than stuffed into it.
+registerSupportSubmitRoute("feedback", schema.feedbackTable, (f) => ({
+  rating: "5",
+  feedbackText: [f.reason, f.details].filter(Boolean).join(" — "),
+  category: "General",
+}));
+
+/**
+ * The support pages ask for this on load and quietly fall back when it 404s,
+ * which is what has been happening. Serving it keeps the field list in one
+ * place; the admin panel can be given an editor for it later without the
+ * pages needing another change.
+ */
+const SUPPORT_FORM_FIELDS = [
+  { id: "name", label: "Your name", type: "text", placeholder: "Enter your name", required: false, active: true, core: true },
+  { id: "minecraftUsername", label: "Minecraft username", type: "text", placeholder: "Enter your Minecraft username", required: false, active: true, core: true },
+  { id: "discordContact", label: "Discord contact", type: "text", placeholder: "Discord name or tag", required: false, active: true, core: true },
+  { id: "reason", label: "Reason", type: "text", placeholder: "Short summary of the request", required: false, active: true, core: true },
+  { id: "details", label: "Request details", type: "textarea", placeholder: "Explain what you need help with", required: true, active: true, core: true },
+  { id: "evidence", label: "Proof or extra context", type: "textarea", placeholder: "Paste screenshots, clips, logs, or anything useful", required: false, active: true, core: true },
+];
+
+route("GET", ["support", "form"], () => json({ fields: SUPPORT_FORM_FIELDS }), false);
+
+// =======================================================================
+//  Account linking
+//
+//  Three identities, one person: a website account, a Minecraft account and
+//  a Discord account. The game already ties Minecraft to Discord through the
+//  in-game /link command. What was missing is the website end, and the only
+//  hard part is that a Cloudflare Worker cannot open a MySQL connection, so
+//  the site can never read the game's database directly.
+//
+//  The Discord bot bridges it. It already talks to the game's MySQL, so once
+//  every thirty seconds it posts here: the codes /link has handed out, and
+//  what the game knows about each linked player's punishments. It takes back
+//  any unlinks the website has queued. Nothing else crosses, and the bot
+//  never holds a database credential - only BOT_API_SECRET, which lets it
+//  call this one endpoint and nothing more.
+//
+//  What this buys, beyond a tidy profile page: the site finally knows that a
+//  Minecraft name belongs to the person typing it, and whether they are
+//  actually punished. Both gates below rest on that.
+// =======================================================================
+
+type LinkSettings = {
+  /** Appeals need a proven Minecraft account. */
+  requireLinkForAppeals: boolean;
+  /** Appeals need an actual active punishment, not just a link. */
+  requireActivePunishment: boolean;
+  /** Staff and media applications need a proven Minecraft account. */
+  requireLinkForApplications: boolean;
+  /** Clean days needed before applying for staff. */
+  staffMuteDays: number;
+  staffBanDays: number;
+  /** Clean days needed before applying as media / partner. */
+  mediaMuteDays: number;
+  mediaBanDays: number;
+};
+
+const DEFAULT_LINK_SETTINGS: LinkSettings = {
+  requireLinkForAppeals: true,
+  requireActivePunishment: true,
+  requireLinkForApplications: true,
+  staffMuteDays: 60,
+  staffBanDays: 180,
+  mediaMuteDays: 30,
+  mediaBanDays: 90,
+};
+
+async function readLinkSettings(ctx: HandlerCtx): Promise<LinkSettings> {
+  try {
+    const [row] = await ctx.db
+      .select({ config: schema.siteSettingsTable.linkSettings })
+      .from(schema.siteSettingsTable)
+      .limit(1);
+    if (!row?.config) return { ...DEFAULT_LINK_SETTINGS };
+    const parsed = JSON.parse(row.config);
+    // Merge rather than replace, so a setting added later still has a value
+    // on a site whose row was written before it existed.
+    return { ...DEFAULT_LINK_SETTINGS, ...parsed };
+  } catch {
+    return { ...DEFAULT_LINK_SETTINGS };
+  }
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The bot, and only the bot. Fails closed when the secret is not configured. */
+function requireBotSecret(ctx: HandlerCtx): Response | null {
+  const expected = ctx.env.BOT_API_SECRET;
+  if (!expected) return error("Bot endpoint is not configured.", 503);
+  const given = ctx.request.headers.get("x-bot-secret") || "";
+  // Length-independent compare is overkill for a shared secret sent over
+  // TLS, but a plain !== leaks nothing useful here either way.
+  if (given !== expected) return error("Unauthorized", 401);
+  return null;
+}
+
+type LinkRow = {
+  uuid: string;
+  mcName: string;
+  discordId: string | null;
+  activeMute: boolean;
+  activeBan: boolean;
+  lastMuteAt: number | null;
+  lastBanAt: number | null;
+};
+
+/** Whether this person may open an appeal, and why not when they may not. */
+function appealVerdict(link: LinkRow | null, s: LinkSettings): { allowed: boolean; reason: string } {
+  if (!link) {
+    return s.requireLinkForAppeals
+      ? { allowed: false, reason: "Link your Minecraft account first so we know the appeal is really yours." }
+      : { allowed: true, reason: "" };
+  }
+  if (s.requireActivePunishment && !link.activeMute && !link.activeBan) {
+    return { allowed: false, reason: "You have no active punishment to appeal." };
+  }
+  return { allowed: true, reason: "" };
+}
+
+/**
+ * Whether this person may apply, and when they can if not.
+ *
+ * Measured from the last punishment rather than counting them, so a clean
+ * stretch always eventually opens the door again.
+ */
+function applyVerdict(
+  link: LinkRow | null,
+  s: LinkSettings,
+  kind: "staff" | "media",
+): { allowed: boolean; reason: string; waitUntil: number | null } {
+  if (!link) {
+    return s.requireLinkForApplications
+      ? { allowed: false, reason: "Link your Minecraft account first.", waitUntil: null }
+      : { allowed: true, reason: "", waitUntil: null };
+  }
+  const muteDays = kind === "staff" ? s.staffMuteDays : s.mediaMuteDays;
+  const banDays = kind === "staff" ? s.staffBanDays : s.mediaBanDays;
+
+  if (link.activeBan) return { allowed: false, reason: "You are currently banned.", waitUntil: null };
+  if (link.activeMute) return { allowed: false, reason: "You are currently muted.", waitUntil: null };
+
+  const now = Date.now();
+  const until: number[] = [];
+  if (link.lastMuteAt && muteDays > 0) until.push(link.lastMuteAt + muteDays * DAY_MS);
+  if (link.lastBanAt && banDays > 0) until.push(link.lastBanAt + banDays * DAY_MS);
+  const waitUntil = until.filter((t) => t > now).sort((a, b) => b - a)[0] ?? null;
+
+  if (waitUntil) {
+    const days = Math.ceil((waitUntil - now) / DAY_MS);
+    return {
+      allowed: false,
+      reason: `Your record is not clear yet. You can apply again in ${days} day${days === 1 ? "" : "s"}.`,
+      waitUntil,
+    };
+  }
+  return { allowed: true, reason: "", waitUntil: null };
+}
+
+async function readLink(ctx: HandlerCtx, playerId: number): Promise<LinkRow | null> {
+  const [row] = await ctx.db
+    .select({
+      uuid: schema.minecraftLinksTable.uuid,
+      mcName: schema.minecraftLinksTable.mcName,
+      discordId: schema.minecraftLinksTable.discordId,
+      activeMute: schema.minecraftLinksTable.activeMute,
+      activeBan: schema.minecraftLinksTable.activeBan,
+      lastMuteAt: schema.minecraftLinksTable.lastMuteAt,
+      lastBanAt: schema.minecraftLinksTable.lastBanAt,
+    })
+    .from(schema.minecraftLinksTable)
+    .where(eq(schema.minecraftLinksTable.playerId, playerId))
+    .limit(1);
+  return row ?? null;
+}
+
+// -----------------------------------------------------------------------
+//  The bot's one endpoint
+// -----------------------------------------------------------------------
+
+route("POST", ["bot", "sync"], async (ctx) => {
+  const denied = requireBotSecret(ctx);
+  if (denied) return denied;
+
+  const body = (ctx.body as any) || {};
+  const codes: any[] = Array.isArray(body.codes) ? body.codes : [];
+  const players: any[] = Array.isArray(body.players) ? body.players : [];
+  const now = Date.now();
+
+  // Codes are cheap and short-lived; replace the set rather than diffing it.
+  await ctx.db.delete(schema.minecraftLinkCodesTable).where(sql`expires_at < ${now}`);
+  for (const entry of codes.slice(0, 500)) {
+    const code = String(entry?.code || "").trim().toUpperCase();
+    const uuid = String(entry?.uuid || "").trim();
+    if (!code || !uuid) continue;
+    await ctx.db
+      .insert(schema.minecraftLinkCodesTable)
+      .values({
+        code,
+        uuid,
+        mcName: String(entry?.name || entry?.mc_name || "").trim(),
+        discordId: entry?.discord_id ? String(entry.discord_id) : null,
+        discordName: entry?.discord_name ? String(entry.discord_name) : null,
+        expiresAt: Number(entry?.expires_at) || now + 10 * 60 * 1000,
+      })
+      .onConflictDoNothing();
+  }
+
+  // Refresh what the game knows about everyone already linked. Matched on
+  // uuid, because that is the identity that cannot be changed by renaming.
+  let refreshed = 0;
+  for (const entry of players.slice(0, 2000)) {
+    const uuid = String(entry?.uuid || "").trim();
+    if (!uuid) continue;
+    const result = await ctx.db
+      .update(schema.minecraftLinksTable)
+      .set({
+        mcName: String(entry?.name || entry?.mc_name || "").trim() || undefined,
+        discordId: entry?.discord_id ? String(entry.discord_id) : null,
+        activeMute: !!entry?.active_mute,
+        activeBan: !!entry?.active_ban,
+        lastMuteAt: entry?.last_mute_at ? Number(entry.last_mute_at) : null,
+        lastBanAt: entry?.last_ban_at ? Number(entry.last_ban_at) : null,
+        updatedAt: now,
+      })
+      .where(eq(schema.minecraftLinksTable.uuid, uuid));
+    void result;
+    refreshed += 1;
+  }
+
+  // Hand back the unlinks waiting to be cleared in game, and consider them
+  // delivered. If the bot dies mid-pass the player is unlinked here anyway,
+  // which is the safe direction to fail.
+  const pending = await ctx.db
+    .select({ id: schema.minecraftUnlinkRequestsTable.id, uuid: schema.minecraftUnlinkRequestsTable.uuid })
+    .from(schema.minecraftUnlinkRequestsTable)
+    .where(eq(schema.minecraftUnlinkRequestsTable.done, false))
+    .limit(200);
+  if (pending.length > 0) {
+    await ctx.db
+      .update(schema.minecraftUnlinkRequestsTable)
+      .set({ done: true })
+      .where(sql`done = 0 AND id <= ${pending[pending.length - 1].id}`);
+  }
+
+  // Tell the bot which Minecraft accounts this site actually cares about.
+  //
+  // Without this the bot would have to guess. Its obvious guess - everyone
+  // who linked Discord in game - misses anybody who linked the website but
+  // never used Discord, and those players would silently never have their
+  // punishments synced, so the appeal gate would tell them they have nothing
+  // to appeal. Naming them here keeps the bot's query small and exact.
+  const watched = await ctx.db
+    .select({ uuid: schema.minecraftLinksTable.uuid })
+    .from(schema.minecraftLinksTable)
+    .limit(5000);
+
+  return json({
+    ok: true,
+    codes: codes.length,
+    refreshed,
+    unlink: pending.map((p) => p.uuid),
+    uuids: watched.map((w) => w.uuid),
+  });
+});
+
+// -----------------------------------------------------------------------
+//  What a player sees and does
+// -----------------------------------------------------------------------
+
+route("GET", ["link", "me"], async (ctx) => {
+  const player = await requirePlayer(ctx);
+  if (player instanceof Response) return player;
+  const settings = await readLinkSettings(ctx);
+  const link = await readLink(ctx, player.id);
+
+  return json({
+    linked: !!link,
+    minecraft: link ? { uuid: link.uuid, name: link.mcName } : null,
+    discordLinked: !!link?.discordId,
+    punishment: link ? { muted: link.activeMute, banned: link.activeBan } : null,
+    appeal: appealVerdict(link, settings),
+    staff: applyVerdict(link, settings, "staff"),
+    media: applyVerdict(link, settings, "media"),
+  });
+});
+
+route("POST", ["link", "claim"], async (ctx) => {
+  const player = await requirePlayer(ctx);
+  if (player instanceof Response) return player;
+
+  const code = String((ctx.body as any)?.code || "").trim().toUpperCase();
+  if (!code) return error("Enter the code from /link in game.", 400);
+
+  const [existing] = await ctx.db
+    .select({ mcName: schema.minecraftLinksTable.mcName })
+    .from(schema.minecraftLinksTable)
+    .where(eq(schema.minecraftLinksTable.playerId, player.id))
+    .limit(1);
+  if (existing) {
+    return error(`This account is already linked to ${existing.mcName}. Unlink it first.`, 409);
+  }
+
+  const [row] = await ctx.db
+    .select()
+    .from(schema.minecraftLinkCodesTable)
+    .where(eq(schema.minecraftLinkCodesTable.code, code))
+    .limit(1);
+  if (!row) return error("That code is not valid. Run /link in game for a new one.", 404);
+  if (row.claimedBy) return error("That code has already been used.", 409);
+  if (row.expiresAt < Date.now()) return error("That code has expired. Run /link in game for a new one.", 410);
+
+  // One Minecraft account cannot belong to two website accounts.
+  const [taken] = await ctx.db
+    .select({ playerId: schema.minecraftLinksTable.playerId })
+    .from(schema.minecraftLinksTable)
+    .where(eq(schema.minecraftLinksTable.uuid, row.uuid))
+    .limit(1);
+  if (taken) {
+    return error("That Minecraft account is already linked to a different website account.", 409);
+  }
+
+  const now = Date.now();
+  await ctx.db.insert(schema.minecraftLinksTable).values({
+    playerId: player.id,
+    uuid: row.uuid,
+    mcName: row.mcName,
+    discordId: row.discordId,
+    discordName: row.discordName,
+    linkedAt: now,
+    updatedAt: now,
+  });
+  await ctx.db
+    .update(schema.minecraftLinkCodesTable)
+    .set({ claimedBy: player.id, claimedAt: now })
+    .where(eq(schema.minecraftLinkCodesTable.code, code));
+
+  // The typed name on the account was never verified; now there is a proven
+  // one, so make them agree.
+  await ctx.db
+    .update(schema.playersTable)
+    .set({ minecraftUsername: row.mcName })
+    .where(eq(schema.playersTable.id, player.id));
+
+  await writeAuditLog(ctx, "minecraft_linked", row.mcName, { uuid: row.uuid, playerId: player.id });
+  return json({ ok: true, minecraft: { uuid: row.uuid, name: row.mcName } });
+});
+
+route("POST", ["link", "unlink", "send-code"], async (ctx) => {
+  const player = await requirePlayer(ctx);
+  if (player instanceof Response) return player;
+
+  const [account] = await ctx.db
+    .select({ email: schema.playersTable.email })
+    .from(schema.playersTable)
+    .where(eq(schema.playersTable.id, player.id))
+    .limit(1);
+  if (!account?.email) return error("Your account has no email. Add one in your profile first.", 400);
+
+  const link = await readLink(ctx, player.id);
+  if (!link) return error("Your account is not linked.", 404);
+
+  // Unlinking is confirmed by email, not by a button, because the link is
+  // what proves a punished player is who they say they are. Someone who
+  // borrows an unlocked session should not be able to throw that away.
+  const [recent] = await ctx.db
+    .select({ expiresAt: schema.minecraftUnlinkCodesTable.expiresAt })
+    .from(schema.minecraftUnlinkCodesTable)
+    .where(eq(schema.minecraftUnlinkCodesTable.playerId, player.id))
+    .limit(1);
+  if (recent && recent.expiresAt - 14 * 60 * 1000 > Date.now()) {
+    return error("A code was just sent. Check your email.", 429);
+  }
+
+  const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+  const sent = await sendVerificationEmail(account.email, code, ctx.env);
+  if (!sent.ok) return error(sent.message, 502);
+
+  await ctx.db.delete(schema.minecraftUnlinkCodesTable).where(eq(schema.minecraftUnlinkCodesTable.playerId, player.id));
+  await ctx.db.insert(schema.minecraftUnlinkCodesTable).values({
+    playerId: player.id,
+    code,
+    expiresAt: Date.now() + 15 * 60 * 1000,
+  });
+  return json({ ok: true });
+});
+
+route("POST", ["link", "unlink", "confirm"], async (ctx) => {
+  const player = await requirePlayer(ctx);
+  if (player instanceof Response) return player;
+
+  const code = String((ctx.body as any)?.code || "").trim();
+  if (!code) return error("Enter the code from your email.", 400);
+
+  const [row] = await ctx.db
+    .select()
+    .from(schema.minecraftUnlinkCodesTable)
+    .where(eq(schema.minecraftUnlinkCodesTable.playerId, player.id))
+    .limit(1);
+  if (!row) return error("Request a code first.", 404);
+  if (row.attempts >= 5) return error("Too many wrong tries. Request a new code.", 429);
+  if (row.expiresAt < Date.now()) return error("That code has expired. Request a new one.", 410);
+  if (row.code !== code) {
+    await ctx.db
+      .update(schema.minecraftUnlinkCodesTable)
+      .set({ attempts: row.attempts + 1 })
+      .where(eq(schema.minecraftUnlinkCodesTable.playerId, player.id));
+    return error("That code is not right.", 400);
+  }
+
+  const link = await readLink(ctx, player.id);
+  if (!link) return error("Your account is not linked.", 404);
+
+  await ctx.db.delete(schema.minecraftLinksTable).where(eq(schema.minecraftLinksTable.playerId, player.id));
+  await ctx.db.delete(schema.minecraftUnlinkCodesTable).where(eq(schema.minecraftUnlinkCodesTable.playerId, player.id));
+  await ctx.db.insert(schema.minecraftUnlinkRequestsTable).values({
+    uuid: link.uuid,
+    reason: "player",
+    requestedAt: Date.now(),
+  });
+  await writeAuditLog(ctx, "minecraft_unlinked", link.mcName, { uuid: link.uuid, playerId: player.id });
+  return json({ ok: true });
+});
+
+// -----------------------------------------------------------------------
+//  The Link section of the admin panel
+// -----------------------------------------------------------------------
+
+route("GET", ["admin", "links"], async (ctx) => {
+  const staff = await requirePermission(ctx, "manage_players");
+  if (staff instanceof Response) return staff;
+
+  const search = (new URL(ctx.request.url).searchParams.get("q") || "").trim().toLowerCase();
+  const rows = await ctx.db
+    .select({
+      playerId: schema.minecraftLinksTable.playerId,
+      uuid: schema.minecraftLinksTable.uuid,
+      mcName: schema.minecraftLinksTable.mcName,
+      discordId: schema.minecraftLinksTable.discordId,
+      discordName: schema.minecraftLinksTable.discordName,
+      activeMute: schema.minecraftLinksTable.activeMute,
+      activeBan: schema.minecraftLinksTable.activeBan,
+      lastMuteAt: schema.minecraftLinksTable.lastMuteAt,
+      lastBanAt: schema.minecraftLinksTable.lastBanAt,
+      linkedAt: schema.minecraftLinksTable.linkedAt,
+      updatedAt: schema.minecraftLinksTable.updatedAt,
+      username: schema.playersTable.username,
+      email: schema.playersTable.email,
+    })
+    .from(schema.minecraftLinksTable)
+    .leftJoin(schema.playersTable, eq(schema.playersTable.id, schema.minecraftLinksTable.playerId))
+    .orderBy(desc(schema.minecraftLinksTable.linkedAt))
+    .limit(500);
+
+  const filtered = search
+    ? rows.filter((r) =>
+        [r.mcName, r.username, r.email, r.discordName, r.uuid]
+          .filter(Boolean)
+          .some((v) => String(v).toLowerCase().includes(search)),
+      )
+    : rows;
+  return json(filtered);
+});
+
+route("DELETE", ["admin", "links", ":playerId"], async (ctx) => {
+  const staff = await requirePermission(ctx, "manage_players");
+  if (staff instanceof Response) return staff;
+
+  const playerId = Number(ctx.pathParams.playerId);
+  if (!Number.isFinite(playerId)) return error("Invalid player id", 400);
+
+  const link = await readLink(ctx, playerId);
+  if (!link) return error("That account is not linked.", 404);
+
+  await ctx.db.delete(schema.minecraftLinksTable).where(eq(schema.minecraftLinksTable.playerId, playerId));
+  await ctx.db.insert(schema.minecraftUnlinkRequestsTable).values({
+    uuid: link.uuid,
+    reason: "staff",
+    requestedAt: Date.now(),
+  });
+  await writeAuditLog(ctx, "minecraft_unlinked_by_staff", link.mcName, { uuid: link.uuid, playerId });
+  return json({ ok: true });
+});
+
+route("GET", ["admin", "link-settings"], async (ctx) => {
+  const staff = await requirePermission(ctx, "manage_players");
+  if (staff instanceof Response) return staff;
+  return json(await readLinkSettings(ctx));
+});
+
+route("PUT", ["admin", "link-settings"], async (ctx) => {
+  const owner = await requireOwnerOf(ctx);
+  if (owner instanceof Response) return owner;
+
+  const body = (ctx.body as any) || {};
+  const current = await readLinkSettings(ctx);
+  const bool = (key: keyof LinkSettings) =>
+    typeof body[key] === "boolean" ? body[key] : (current[key] as boolean);
+  // Clamped so a slip of the keyboard cannot lock applications for a decade.
+  const days = (key: keyof LinkSettings) => {
+    const n = Number(body[key]);
+    if (!Number.isFinite(n) || n < 0) return current[key] as number;
+    return Math.min(Math.round(n), 3650);
+  };
+
+  const next: LinkSettings = {
+    requireLinkForAppeals: bool("requireLinkForAppeals"),
+    requireActivePunishment: bool("requireActivePunishment"),
+    requireLinkForApplications: bool("requireLinkForApplications"),
+    staffMuteDays: days("staffMuteDays"),
+    staffBanDays: days("staffBanDays"),
+    mediaMuteDays: days("mediaMuteDays"),
+    mediaBanDays: days("mediaBanDays"),
+  };
+  await ctx.db.update(schema.siteSettingsTable).set({ linkSettings: JSON.stringify(next) });
+  await writeAuditLog(ctx, "link_settings_updated", "link", next);
+  return json(next);
+});
 
 
 

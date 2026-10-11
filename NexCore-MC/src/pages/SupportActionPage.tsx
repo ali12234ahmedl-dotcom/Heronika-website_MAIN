@@ -11,12 +11,22 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 type SupportActionPageProps = {
   storageKey: string;
+  /**
+   * The API path this form submits to, e.g. "mute-appeals".
+   *
+   * Until this existed the page only ever wrote a draft to localStorage and
+   * showed a tick, so mute appeals, reports, suggestions and feedback never
+   * reached staff at all.
+   */
+  endpoint: string;
   eyebrow: string;
   title: string;
   highlight: string;
   description: string;
   accentClass: string;
   icon: JSX.Element;
+  /** Extra inputs this particular form needs on top of the shared ones. */
+  extraFields?: FormField[];
 };
 
 type FormField = {
@@ -50,17 +60,21 @@ const EMPTY_FORM: Record<string, string> = DEFAULT_FORM_CONFIG.fields.reduce((ac
 
 export function SupportActionPage({
   storageKey,
+  endpoint,
   eyebrow,
   title,
   highlight,
   description,
   accentClass,
   icon,
+  extraFields,
 }: SupportActionPageProps) {
   const { player } = usePlayerAuth();
   const [formConfig, setFormConfig] = useState<FormConfig | null>(null);
   const [form, setForm] = useState<Record<string, string>>(EMPTY_FORM);
   const [submitted, setSubmitted] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (player) {
@@ -98,12 +112,45 @@ export function SupportActionPage({
     setForm(prev => ({ ...prev, [field]: value }));
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    setSubmitted(true);
+    if (sending || !player) return;
+    setError(null);
+    setSending(true);
+    try {
+      const response = await fetch(`${BASE}/api/${endpoint}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${player.token}`,
+        },
+        body: JSON.stringify(form),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(data?.error || "Could not send that. Please try again in a moment.");
+        return;
+      }
+      setSubmitted(true);
+      // The draft existed so nothing was lost before sending. Now that staff
+      // have it, clear it so reopening the page does not look like it failed.
+      setForm(EMPTY_FORM);
+      try {
+        localStorage.removeItem(storageKey);
+      } catch {
+        // Private browsing - nothing to clear.
+      }
+    } catch {
+      setError("Network error. Please check your connection and try again.");
+    } finally {
+      setSending(false);
+    }
   };
 
-  const activeFields = (formConfig ?? DEFAULT_FORM_CONFIG).fields.filter((field) => field.active);
+  const activeFields = [
+    ...(formConfig ?? DEFAULT_FORM_CONFIG).fields,
+    ...(extraFields ?? []),
+  ].filter((field) => field.active);
 
   const renderField = (field: FormField) => {
     const value = form[field.id] ?? "";
@@ -200,8 +247,18 @@ export function SupportActionPage({
                 {activeFields.map(renderField)}
               </div>
 
-              <button type="submit" className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-heading font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-fuchsia-500 to-violet-600 text-white hover:scale-[1.02] transition-transform">
-                Save request
+              {error && (
+                <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4">
+                  <p className="text-sm text-red-200 font-sans leading-relaxed">{error}</p>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={sending}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-heading font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-fuchsia-500 to-violet-600 text-white hover:scale-[1.02] transition-transform disabled:opacity-60 disabled:hover:scale-100 disabled:cursor-not-allowed"
+              >
+                {sending ? "Sending…" : "Send to staff"}
                 <ArrowRight className="w-4 h-4" />
               </button>
             </motion.form>
@@ -212,10 +269,10 @@ export function SupportActionPage({
             {submitted ? (
               <div className="flex items-start gap-3 rounded-xl border border-green-500/20 bg-green-500/10 p-4 mb-6">
                 <CheckCircle2 className="w-5 h-5 text-green-400 shrink-0 mt-0.5" />
-                <p className="text-sm text-muted-foreground font-sans leading-relaxed">Your draft has been saved on this device. Open the same page later and your details will still be here.</p>
+                <p className="text-sm text-muted-foreground font-sans leading-relaxed">Sent to staff. They will review it and reply to you — you do not need to send it again.</p>
               </div>
             ) : (
-              <p className="text-muted-foreground font-sans leading-relaxed mb-6">Fill out the form above and save the request. The data stays in your browser so you can come back to it later.</p>
+              <p className="text-muted-foreground font-sans leading-relaxed mb-6">Fill out the form above and send it. Staff will see it straight away, and what you type is kept on this device until you do.</p>
             )}
             <div className="flex flex-col sm:flex-row gap-3">
               <Link href="/support" className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-heading font-bold uppercase tracking-wider text-sm border border-white/10 bg-white/5 text-white hover:bg-white/10 transition-colors">

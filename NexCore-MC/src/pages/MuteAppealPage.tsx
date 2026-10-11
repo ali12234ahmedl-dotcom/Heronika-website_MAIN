@@ -5,6 +5,7 @@ export default function MuteAppealPage() {
   return (
     <SupportActionPage
       storageKey="support-mute"
+      endpoint="mute-appeals"
       eyebrow="Mute Appeals"
       title="Submit a"
       highlight="Request"

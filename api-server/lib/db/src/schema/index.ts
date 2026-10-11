@@ -24,3 +24,4 @@ export * from "./muteAppeals";
 export * from "./reports";
 export * from "./suggestions";
 export * from "./feedback";
+export * from "./minecraftLinks";

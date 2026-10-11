@@ -142,9 +142,14 @@ export default function BanAppealPage() {
           }
         }
       }
+      // The appeal is filed against the signed-in account, so the token has
+      // to go with it - without this the API answers "Login required".
       const r = await fetch(`${BASE}/api/ban-appeals`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(player?.token ? { Authorization: `Bearer ${player.token}` } : {}),
+        },
         body: JSON.stringify(payload),
       });
       const d = await r.json();

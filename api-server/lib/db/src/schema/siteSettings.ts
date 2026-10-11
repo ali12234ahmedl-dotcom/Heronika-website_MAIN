@@ -33,6 +33,8 @@ export const siteSettingsTable = sqliteTable("site_settings", {
   partnerFormConfig: text("partner_form_config"),
   banAppealsOpen: integer("ban_appeals_open", { mode: "boolean" }).default(false),
   roleColors: text("role_colors"),
+  /** JSON: the Link section's switches and waiting periods. See LinkSettings. */
+  linkSettings: text("link_settings"),
   updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 

@@ -28,7 +28,7 @@ import {
   Swords, Store, ExternalLink, Palette, Globe, HelpCircle, Ticket, Tag, Wrench,
   ToggleLeft, ToggleRight, Star, ClipboardList, BookOpen, Send, FileText, Trophy, Upload, ImageOff,
   Hammer, Code2, MessageCircle, MessageCircleMore, Flag, Sparkles, MessageSquareText, ScrollText, ChevronDown, Gavel, Mail,
-  Download, FileSpreadsheet, FileCode, BarChart2,
+  Download, FileSpreadsheet, FileCode, BarChart2, Link2, Unlink, ShieldCheck,
 } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -69,7 +69,7 @@ interface Stats {
   recentOrders: Order[]; recentPlayers: PlayerAccount[];
 }
 
-type TabId = "dashboard" | "announcements" | "orders" | "players" | "public-chat" | "store" | "gamemodes" | "vote-sites" | "faq" | "coupons" | "staff" | "permissions" | "settings" | "staff-apps" | "builder-apps" | "developer-apps" | "rules" | "ban-appeals" | "mute-appeals" | "reports" | "suggestions" | "feedback" | "partners" | "partner-apps" | "tier-tests" | "logs";
+type TabId = "dashboard" | "announcements" | "orders" | "players" | "public-chat" | "store" | "gamemodes" | "vote-sites" | "faq" | "coupons" | "staff" | "permissions" | "settings" | "staff-apps" | "builder-apps" | "developer-apps" | "rules" | "ban-appeals" | "mute-appeals" | "reports" | "suggestions" | "feedback" | "partners" | "partner-apps" | "tier-tests" | "link" | "logs";
 
 interface Partner {
   id: number; name: string; platform: string; channelUrl: string;
@@ -186,6 +186,7 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode; ownerOnly?: boole
   { id: "partners",      label: "Partners",       icon: <Star className="w-4 h-4" /> },
   { id: "partner-apps",  label: "Partner Apps",   icon: <Send className="w-4 h-4" /> },
   { id: "tier-tests",    label: "Tier Tests",     icon: <Trophy className="w-4 h-4" /> },
+  { id: "link",          label: "Link",           icon: <Link2 className="w-4 h-4" /> },
   { id: "settings",      label: "Settings",       icon: <Settings className="w-4 h-4" /> },
   { id: "logs",          label: "Audit Logs",     icon: <ScrollText className="w-4 h-4" /> },
 ];
@@ -250,6 +251,7 @@ const TAB_PERMISSIONS: Record<TabId, string> = {
   partners: "manage_partners",
   "partner-apps": "manage_partners",
   "tier-tests": "manage_tier_tests",
+  link: "manage_players",
   settings: "manage_staff",
   logs: "manage_audit_logs",
 };
@@ -1967,6 +1969,7 @@ function AdminPage() {
     if (activeTab === "developer-apps" && hasTabAccess("developer-apps")) { fetchDeveloperApps(); fetchDeveloperAppsStatus(); fetchFormConfig("developer"); }
     if (activeTab === "ban-appeals" && hasTabAccess("ban-appeals")) { fetchBanAppeals(); fetchBanAppealsStatus(); fetchFormConfig("ban"); }
     if (activeTab === "mute-appeals" && hasTabAccess("mute-appeals")) fetchMuteAppeals();
+    if (activeTab === "link" && hasTabAccess("link")) { fetchLinks(); fetchLinkSettings(); }
     if (activeTab === "reports" && hasTabAccess("reports")) fetchReports();
     if (activeTab === "suggestions" && hasTabAccess("suggestions")) fetchSuggestions();
     if (activeTab === "feedback" && hasTabAccess("feedback")) fetchFeedback();
@@ -2845,6 +2848,56 @@ function AdminPage() {
   };
 
   // ── Mute Appeals handlers ─────────────────────────────────────
+  // ---- Account linking -------------------------------------------------
+  // The website cannot see the game database, so everything here was pushed
+  // across by the Discord bot. Unlinking from this screen queues the removal
+  // and the bot clears the game side within about half a minute.
+  const [links, setLinks] = useState<any[]>([]);
+  const [linksLoading, setLinksLoading] = useState(false);
+  const [linkQuery, setLinkQuery] = useState("");
+  const [linkSettings, setLinkSettings] = useState<any | null>(null);
+  const [linkSaving, setLinkSaving] = useState(false);
+  const [linkSaved, setLinkSaved] = useState(false);
+
+  const fetchLinks = useCallback(async () => {
+    if (!token) return;
+    setLinksLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/admin/links`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setLinks(await r.json());
+    } finally { setLinksLoading(false); }
+  }, [token]);
+
+  const fetchLinkSettings = useCallback(async () => {
+    if (!token) return;
+    const r = await fetch(`${BASE}/api/admin/link-settings`, { headers: { Authorization: `Bearer ${token}` } });
+    if (r.ok) setLinkSettings(await r.json());
+  }, [token]);
+
+  const saveLinkSettings = async () => {
+    if (!token || !linkSettings) return;
+    setLinkSaving(true);
+    setLinkSaved(false);
+    try {
+      const r = await fetch(`${BASE}/api/admin/link-settings`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(linkSettings),
+      });
+      if (r.ok) { setLinkSettings(await r.json()); setLinkSaved(true); }
+    } finally { setLinkSaving(false); }
+  };
+
+  const forceUnlink = async (playerId: number, name: string) => {
+    if (!token) return;
+    if (!window.confirm(`Unlink ${name}? They will have to run /link in game again to appeal or apply.`)) return;
+    const r = await fetch(`${BASE}/api/admin/links/${playerId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (r.ok) fetchLinks();
+  };
+
   const fetchMuteAppeals = useCallback(async () => {
     if (!token) return;
     setMuteAppealsLoading(true);
@@ -6190,6 +6243,169 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
 
 
           {/* ── Mute Appeals ─────────────────────────────────── */}
+          {activeTab === "link" && hasTabAccess("link") && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="font-display font-black text-white text-2xl uppercase">Account Link</h1>
+                <p className="text-muted-foreground text-sm font-sans">
+                  Players who have proved they own their Minecraft account, and the rules that depend on it
+                </p>
+              </div>
+
+              {/* The rules. Everything a player can or cannot do because of
+                  their record is decided by these seven values. */}
+              {linkSettings && (
+                <div className="bg-card border border-border/40 rounded-2xl p-5 space-y-5">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-primary" />
+                    <h2 className="font-heading font-bold text-white uppercase tracking-wider text-sm">Rules</h2>
+                  </div>
+
+                  <div className="space-y-3">
+                    {[
+                      { key: "requireLinkForAppeals", label: "Appeals need a linked account",
+                        hint: "Stops anyone appealing in another player's name." },
+                      { key: "requireActivePunishment", label: "Appeals need an active punishment",
+                        hint: "Players with a clean record cannot open an appeal." },
+                      { key: "requireLinkForApplications", label: "Applications need a linked account",
+                        hint: "Applies to staff and media applications." },
+                    ].map(row => (
+                      <label key={row.key} className="flex items-start gap-3 cursor-pointer">
+                        <button
+                          type="button"
+                          onClick={() => setLinkSettings({ ...linkSettings, [row.key]: !linkSettings[row.key] })}
+                          className="mt-0.5 shrink-0"
+                          aria-label={row.label}
+                        >
+                          {linkSettings[row.key]
+                            ? <ToggleRight className="w-8 h-8 text-primary" />
+                            : <ToggleLeft className="w-8 h-8 text-muted-foreground" />}
+                        </button>
+                        <span className="min-w-0">
+                          <span className="block text-sm text-white font-heading font-bold">{row.label}</span>
+                          <span className="block text-xs text-muted-foreground font-sans">{row.hint}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+
+                  <div>
+                    <p className="text-xs text-muted-foreground font-sans mb-3">
+                      Days a player must wait after a punishment before applying. Counted from their last
+                      one — set a value to 0 to ignore it entirely.
+                    </p>
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                      {[
+                        { key: "staffMuteDays", label: "Staff · after a mute" },
+                        { key: "staffBanDays", label: "Staff · after a ban" },
+                        { key: "mediaMuteDays", label: "Media · after a mute" },
+                        { key: "mediaBanDays", label: "Media · after a ban" },
+                      ].map(row => (
+                        <label key={row.key} className="grid gap-1.5">
+                          <span className="text-xs font-heading uppercase tracking-wider text-muted-foreground">{row.label}</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={3650}
+                            value={linkSettings[row.key] ?? 0}
+                            onChange={(e) => setLinkSettings({ ...linkSettings, [row.key]: Number(e.target.value) })}
+                            className="w-full bg-background border border-border/50 rounded-xl px-3 py-2 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={saveLinkSettings}
+                      disabled={linkSaving}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-white text-xs font-heading font-bold uppercase tracking-wider hover:bg-primary/90 transition-colors disabled:opacity-60"
+                    >
+                      <Save className="w-3.5 h-3.5" /> {linkSaving ? "Saving…" : "Save rules"}
+                    </button>
+                    {linkSaved && <span className="text-xs text-green-400 font-sans">Saved.</span>}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center gap-3">
+                <input
+                  value={linkQuery}
+                  onChange={(e) => setLinkQuery(e.target.value)}
+                  placeholder="Search by Minecraft name, account, email or Discord…"
+                  className="flex-1 bg-card border border-border/40 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
+                />
+                <button
+                  onClick={fetchLinks}
+                  className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" /> Refresh
+                </button>
+              </div>
+
+              {linksLoading ? (
+                <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+              ) : links.length === 0 ? (
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center">
+                  <Link2 className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                  <p className="text-muted-foreground font-heading font-semibold uppercase tracking-wider text-sm">Nobody has linked yet</p>
+                  <p className="text-muted-foreground/60 text-xs font-sans mt-2">
+                    Players link by running /link in game and entering the code at heronika.com/link
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {links
+                    .filter(l => {
+                      const q = linkQuery.trim().toLowerCase();
+                      if (!q) return true;
+                      return [l.mcName, l.username, l.email, l.discordName, l.uuid]
+                        .filter(Boolean).some((v: string) => String(v).toLowerCase().includes(q));
+                    })
+                    .map(l => (
+                      <div key={l.playerId} className="bg-card border border-border/40 rounded-2xl p-5 flex items-start justify-between gap-4">
+                        <div className="flex items-start gap-4 min-w-0">
+                          <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
+                            <Link2 className="w-5 h-5 text-primary" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                              <span className="text-white font-heading font-bold">{l.mcName}</span>
+                              {l.activeBan ? (
+                                <span className="text-xs font-heading font-bold px-2 py-0.5 rounded-full border text-red-400 bg-red-500/10 border-red-500/30">Banned</span>
+                              ) : l.activeMute ? (
+                                <span className="text-xs font-heading font-bold px-2 py-0.5 rounded-full border text-amber-400 bg-amber-500/10 border-amber-500/30">Muted</span>
+                              ) : (
+                                <span className="text-xs font-heading font-bold px-2 py-0.5 rounded-full border text-green-400 bg-green-500/10 border-green-500/30">Clear</span>
+                              )}
+                            </div>
+                            <p className="text-muted-foreground text-xs font-sans">
+                              Account: {l.username || "—"}{l.discordName ? ` · Discord: ${l.discordName}` : ""}
+                            </p>
+                            <p className="text-muted-foreground/60 text-xs font-sans mt-0.5 break-all">{l.uuid}</p>
+                            {l.updatedAt && (
+                              <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">
+                                Record updated {new Date(l.updatedAt).toLocaleString()}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            onClick={() => forceUnlink(l.playerId, l.mcName)}
+                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-red-300 hover:border-red-500/40 font-heading font-bold uppercase tracking-wider transition-all"
+                          >
+                            <Unlink className="w-3.5 h-3.5" /> Unlink
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {activeTab === "mute-appeals" && hasTabAccess("mute-appeals") && (
             <div className="space-y-6">
               <div>

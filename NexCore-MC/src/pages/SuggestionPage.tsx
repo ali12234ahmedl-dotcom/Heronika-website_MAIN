@@ -5,6 +5,7 @@ export default function SuggestionPage() {
   return (
     <SupportActionPage
       storageKey="support-suggestion"
+      endpoint="suggestions"
       eyebrow="Suggestions"
       title="Submit a"
       highlight="Suggestion"

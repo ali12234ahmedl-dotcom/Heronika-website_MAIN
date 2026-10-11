@@ -350,6 +350,69 @@ const DDL: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS audit_log_created_at_idx ON audit_log (created_at)`,
   `CREATE INDEX IF NOT EXISTS audit_log_action_idx ON audit_log (action)`,
+
+  // ---------------------------------------------------------------------
+  //  Account linking (website <-> Minecraft <-> Discord)
+  //
+  //  The website cannot reach the game's MySQL - a Worker has no way to open
+  //  a MySQL connection - so the Discord bot, which already talks to both,
+  //  pushes what is needed here over HTTPS. These three tables are the whole
+  //  of what it writes.
+  // ---------------------------------------------------------------------
+
+  // One row per linked website account. player_id is the key because a
+  // person has one account; uuid is the Minecraft identity it is proven to
+  // own. The punishment columns are a copy of what the game knows, refreshed
+  // every pass, and are what the appeal and application gates read.
+  `CREATE TABLE IF NOT EXISTS minecraft_links (
+    player_id INTEGER PRIMARY KEY,
+    uuid TEXT NOT NULL,
+    mc_name TEXT NOT NULL,
+    discord_id TEXT,
+    discord_name TEXT,
+    active_mute INTEGER NOT NULL DEFAULT 0,
+    active_ban INTEGER NOT NULL DEFAULT 0,
+    last_mute_at INTEGER,
+    last_ban_at INTEGER,
+    linked_at INTEGER,
+    updated_at INTEGER
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS minecraft_links_uuid_idx ON minecraft_links (uuid)`,
+
+  // Codes handed out by /link in game. The bot copies them here so the
+  // website can check one without reaching into the game database, and they
+  // are short-lived and single-use.
+  `CREATE TABLE IF NOT EXISTS minecraft_link_codes (
+    code TEXT PRIMARY KEY,
+    uuid TEXT NOT NULL,
+    mc_name TEXT NOT NULL,
+    discord_id TEXT,
+    discord_name TEXT,
+    expires_at INTEGER NOT NULL,
+    claimed_by INTEGER,
+    claimed_at INTEGER
+  )`,
+  `CREATE INDEX IF NOT EXISTS minecraft_link_codes_expires_idx ON minecraft_link_codes (expires_at)`,
+
+  // Unlinks have to travel the other way: the player undoes it here, and the
+  // bot picks the row up and clears the game side on its next pass.
+  `CREATE TABLE IF NOT EXISTS minecraft_unlink_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    uuid TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT 'player',
+    requested_at INTEGER,
+    done INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE INDEX IF NOT EXISTS minecraft_unlink_done_idx ON minecraft_unlink_requests (done)`,
+
+  // The email codes that confirm an unlink. Kept apart from the site's other
+  // email codes so expiring or clearing one cannot affect sign-in.
+  `CREATE TABLE IF NOT EXISTS minecraft_unlink_codes (
+    player_id INTEGER PRIMARY KEY,
+    code TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0
+  )`,
 ];
 
 const DEFAULT_FAQS = [
@@ -409,6 +472,13 @@ export async function initDb(client: Client, db: Db): Promise<void> {
   const settingsNames = settingsCols.rows.map((r: any) => r.name);
   if (!settingsNames.includes("ban_form_config")) {
     await client.execute(`ALTER TABLE site_settings ADD COLUMN ban_form_config TEXT`);
+  }
+  // Everything the Link section of the admin panel can change: whether a
+  // link is required to appeal or apply, and how long after a punishment
+  // somebody has to wait. Stored as JSON so new switches do not each need a
+  // column and a migration.
+  if (!settingsNames.includes("link_settings")) {
+    await client.execute(`ALTER TABLE site_settings ADD COLUMN link_settings TEXT`);
   }
   if (!settingsNames.includes("partner_form_config")) {
     await client.execute(`ALTER TABLE site_settings ADD COLUMN partner_form_config TEXT`);

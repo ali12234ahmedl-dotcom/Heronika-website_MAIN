@@ -27,6 +27,7 @@ import ReportPlayerPage from "@/pages/ReportPlayerPage";
 import SuggestionPage from "@/pages/SuggestionPage";
 import FeedbackPage from "@/pages/FeedbackPage";
 import { ProfilePage } from "@/pages/ProfilePage";
+import LinkPage from "@/pages/LinkPage";
 import { PlayerAuthProvider } from "@/contexts/PlayerAuthContext";
 import { ServerSettingsProvider, useServerSettings } from "@/contexts/ServerSettingsContext";
 import { CartProvider } from "@/contexts/CartContext";
@@ -75,6 +76,7 @@ function AnimatedRoutes() {
           <Route path="/partners" component={PartnersPage} />
           <Route path="/tier-test" component={TierTestPage} />
           <Route path="/profile" component={ProfilePage} />
+          <Route path="/link" component={LinkPage} />
           <Route path="/admin" component={AdminPage} />
           <Route component={NotFound} />
         </Switch>
