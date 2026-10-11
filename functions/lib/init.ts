@@ -425,8 +425,29 @@ const DEFAULT_FAQS = [
 ];
 
 export async function initDb(client: Client, db: Db): Promise<void> {
-  for (const ddl of DDL) {
-    await client.execute(ddl);
+  // The whole schema in one request rather than one per statement.
+  //
+  // Every client.execute() is a separate HTTP call to Turso, and Cloudflare
+  // counts each as a subrequest - capped at 50 for a single request on the
+  // free plan. This runs inside whichever request happens to warm a new
+  // isolate, so the DDL alone was spending the entire budget: 40 statements
+  // here plus ten more below left nothing for the route's own queries, and
+  // the whole thing failed as "Database unavailable". Batching makes it one
+  // call, which also makes every cold start markedly faster.
+  //
+  // Keep new tables in the DDL array above, never as another execute() here.
+  try {
+    await client.batch(DDL, "write");
+  } catch (err) {
+    // Older libsql clients have no batch(). Falling back one at a time is
+    // slow and close to the subrequest cap, but it beats not starting.
+    if (err instanceof TypeError || (err as any)?.message?.includes("batch")) {
+      for (const ddl of DDL) {
+        await client.execute(ddl);
+      }
+    } else {
+      throw err;
+    }
   }
 
   const ruleCols = await client.execute(`PRAGMA table_info("rules")`);
