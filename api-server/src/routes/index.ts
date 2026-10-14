@@ -19,6 +19,7 @@ import banAppealsRouter from "./banAppeals.js";
 import partnersRouter from "./partners.js";
 import tierTestsRouter from "./tierTests.js";
 import applicationsRouter from "./applications.js";
+import infoCardsRouter from "./infoCards.js";
 
 const router: IRouter = Router();
 
@@ -38,6 +39,7 @@ router.use("/staff-applications", staffApplicationsRouter);
 router.use("/builder-applications", builderApplicationsRouter);
 router.use("/developer-applications", developerApplicationsRouter);
 router.use("/rules", rulesRouter);
+router.use("/info-cards", infoCardsRouter);
 router.use("/ban-appeals", banAppealsRouter);
 router.use("/partners", partnersRouter);
 router.use("/public-chat", publicChatRouter);

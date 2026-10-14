@@ -1,7 +1,10 @@
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { motion } from "framer-motion";
-import { BookOpen, Shield, Loader2, AlertTriangle, Info, FileText, UserCheck, CheckCircle2, ChevronRight } from "lucide-react";
+import {
+  BookOpen, Shield, Loader2, AlertTriangle, Info, FileText, UserCheck, CheckCircle2, ChevronRight,
+  Star, Sparkles, Heart, Award, Flame, Clock, Swords, HelpCircle, Mail, Users,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -11,6 +14,40 @@ interface Rule {
   category: string;
   rule: string;
   displayOrder: number;
+}
+
+export interface InfoCard {
+  id: number;
+  section: "rules" | "staff-info" | "general";
+  category?: string | null;
+  title: string;
+  subtitle?: string | null;
+  content: string;
+  icon?: string | null;
+  displayOrder?: number;
+  active?: boolean;
+}
+
+function getCardIcon(iconName?: string | null, className = "w-5 h-5") {
+  switch (iconName?.toLowerCase()) {
+    case "usercheck": return <UserCheck className={className} />;
+    case "shield": return <Shield className={className} />;
+    case "alerttriangle": case "alert": case "warning": return <AlertTriangle className={className} />;
+    case "checkcircle2": case "check": return <CheckCircle2 className={className} />;
+    case "bookopen": case "book": return <BookOpen className={className} />;
+    case "filetext": case "file": return <FileText className={className} />;
+    case "star": return <Star className={className} />;
+    case "sparkles": return <Sparkles className={className} />;
+    case "heart": return <Heart className={className} />;
+    case "award": return <Award className={className} />;
+    case "flame": return <Flame className={className} />;
+    case "clock": return <Clock className={className} />;
+    case "swords": return <Swords className={className} />;
+    case "helpcircle": case "help": return <HelpCircle className={className} />;
+    case "mail": return <Mail className={className} />;
+    case "users": return <Users className={className} />;
+    default: return <Info className={className} />;
+  }
 }
 
 function renderFormattedLine(line: string) {
@@ -101,14 +138,19 @@ const DEFAULT_STAFF_INFOS = [
 
 export default function RulesPage() {
   const [rules, setRules] = useState<Rule[]>([]);
+  const [infoCards, setInfoCards] = useState<InfoCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"rules" | "staff-info" | "general">("rules");
 
   useEffect(() => {
-    fetch(`${BASE}/api/rules`)
-      .then(r => r.ok ? r.json() : Promise.reject())
-      .then(data => { setRules(data); setLoading(false); })
-      .catch(() => setLoading(false));
+    Promise.all([
+      fetch(`${BASE}/api/rules`).then(r => r.ok ? r.json() : []).catch(() => []),
+      fetch(`${BASE}/api/info-cards`).then(r => r.ok ? r.json() : []).catch(() => []),
+    ]).then(([rulesData, cardsData]) => {
+      setRules(Array.isArray(rulesData) ? rulesData : []);
+      setInfoCards(Array.isArray(cardsData) ? cardsData : []);
+      setLoading(false);
+    }).catch(() => setLoading(false));
   }, []);
 
   const serverRuleCategories = Array.from(new Set(rules.filter(r => !r.category.toLowerCase().includes("staff")).map(r => r.category)));
@@ -190,17 +232,46 @@ export default function RulesPage() {
           {/* TAB 1: SERVER RULES */}
           {activeTab === "rules" && (
             <div className="space-y-8">
-              <motion.div
-                initial={{ opacity: 0, y: 15 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 flex items-start gap-3"
-              >
-                <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-amber-400 font-heading font-bold uppercase tracking-wider text-sm mb-1">Notice</p>
-                  <p className="text-muted-foreground font-sans text-sm">Breaking server rules may result in a warning, mute, kick, or permanent ban. Ignorance of rules is not an excuse.</p>
-                </div>
-              </motion.div>
+              {/* Dynamic Notice & Guidance Boxes */}
+              {infoCards.filter(c => c.section === "rules").length > 0 ? (
+                infoCards.filter(c => c.section === "rules").sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)).map((card, idx) => (
+                  <motion.div
+                    key={card.id}
+                    initial={{ opacity: 0, y: 15 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: idx * 0.05 }}
+                    className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 flex items-start gap-3.5 shadow-lg shadow-black/20"
+                  >
+                    <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0 mt-0.5">
+                      {getCardIcon(card.icon, "w-4 h-4")}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1 flex-wrap">
+                        {card.category && (
+                          <span className="text-xs font-heading font-bold text-amber-400 uppercase tracking-wider px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
+                            {card.category}
+                          </span>
+                        )}
+                        <h3 className="text-white font-display font-bold text-base">{card.title}</h3>
+                      </div>
+                      {card.subtitle && <p className="text-xs text-muted-foreground font-sans mb-2">{card.subtitle}</p>}
+                      <FormattedRuleText text={card.content} />
+                    </div>
+                  </motion.div>
+                ))
+              ) : (
+                <motion.div
+                  initial={{ opacity: 0, y: 15 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 flex items-start gap-3"
+                >
+                  <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-amber-400 font-heading font-bold uppercase tracking-wider text-sm mb-1">Notice</p>
+                    <p className="text-muted-foreground font-sans text-sm">Breaking server rules may result in a warning, mute, kick, or permanent ban. Ignorance of rules is not an excuse.</p>
+                  </div>
+                </motion.div>
+              )}
 
               {loading ? (
                 <div className="flex justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
@@ -290,72 +361,144 @@ export default function RulesPage() {
                 );
               })}
 
-              {DEFAULT_STAFF_INFOS.map((section, idx) => (
-                <motion.div
-                  key={section.title}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: idx * 0.08 }}
-                  className="bg-card border border-border/40 rounded-2xl overflow-hidden shadow-lg shadow-black/20 p-6 space-y-4"
-                >
-                  <h3 className="font-display font-black text-white text-lg uppercase tracking-wider flex items-center gap-2">
-                    <CheckCircle2 className="w-5 h-5 text-primary" />
-                    {section.title}
-                  </h3>
-                  <div className="space-y-2.5">
-                    {section.items.map((item, i) => (
-                      <div key={i} className="flex items-start gap-3 p-3 rounded-xl bg-background/50 border border-border/30">
-                        <ChevronRight className="w-4 h-4 text-accent shrink-0 mt-0.5" />
-                        <div className="flex-1">
-                          <FormattedRuleText text={item} />
-                        </div>
+              {/* Dynamic Staff Information Cards with Fallback to DEFAULT_STAFF_INFOS */}
+              {infoCards.filter(c => c.section === "staff-info").length > 0 ? (
+                infoCards.filter(c => c.section === "staff-info").sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)).map((card, idx) => (
+                  <motion.div
+                    key={card.id}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: idx * 0.08 }}
+                    className="bg-card border border-border/40 rounded-2xl overflow-hidden shadow-lg shadow-black/20 p-6 space-y-4"
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0 mt-0.5">
+                        {getCardIcon(card.icon, "w-5 h-5")}
                       </div>
-                    ))}
-                  </div>
-                </motion.div>
-              ))}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1 flex-wrap">
+                          {card.category && (
+                            <span className="text-[11px] font-heading font-bold uppercase tracking-wider text-primary px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/20">
+                              {card.category}
+                            </span>
+                          )}
+                          <h3 className="font-display font-black text-white text-lg uppercase tracking-wider">
+                            {card.title}
+                          </h3>
+                        </div>
+                        {card.subtitle && (
+                          <p className="text-xs text-muted-foreground font-sans mt-0.5">{card.subtitle}</p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="p-4 rounded-xl bg-background/50 border border-border/30">
+                      <FormattedRuleText text={card.content} />
+                    </div>
+                  </motion.div>
+                ))
+              ) : (
+                DEFAULT_STAFF_INFOS.map((section, idx) => (
+                  <motion.div
+                    key={section.title}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: idx * 0.08 }}
+                    className="bg-card border border-border/40 rounded-2xl overflow-hidden shadow-lg shadow-black/20 p-6 space-y-4"
+                  >
+                    <h3 className="font-display font-black text-white text-lg uppercase tracking-wider flex items-center gap-2">
+                      <CheckCircle2 className="w-5 h-5 text-primary" />
+                      {section.title}
+                    </h3>
+                    <div className="space-y-2.5">
+                      {section.items.map((item, i) => (
+                        <div key={i} className="flex items-start gap-3 p-3 rounded-xl bg-background/50 border border-border/30">
+                          <ChevronRight className="w-4 h-4 text-accent shrink-0 mt-0.5" />
+                          <div className="flex-1">
+                            <FormattedRuleText text={item} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </motion.div>
+                ))
+              )}
             </div>
           )}
 
           {/* TAB 3: GENERAL SERVER INFO */}
           {activeTab === "general" && (
             <div className="space-y-6">
-              <motion.div
-                initial={{ opacity: 0, y: 15 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="bg-card border border-border/40 rounded-2xl p-6 space-y-4"
-              >
-                <div className="flex items-center gap-3 border-b border-border/30 pb-4">
-                  <Info className="w-6 h-6 text-primary" />
-                  <div>
-                    <h2 className="font-display font-black text-white text-xl uppercase">Heronika Network Essentials</h2>
-                    <p className="text-muted-foreground text-xs font-sans">Official server information and key resources</p>
-                  </div>
+              {/* Dynamic General Cards or Default Essentials */}
+              {infoCards.filter(c => c.section === "general").length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {infoCards.filter(c => c.section === "general").sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)).map((card, idx) => (
+                    <motion.div
+                      key={card.id}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: idx * 0.06 }}
+                      className="bg-card border border-border/40 rounded-2xl p-6 flex flex-col justify-between shadow-lg shadow-black/20 hover:border-primary/30 transition-all"
+                    >
+                      <div>
+                        <div className="flex items-center gap-3 border-b border-border/30 pb-3 mb-3">
+                          <div className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
+                            {getCardIcon(card.icon, "w-5 h-5")}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            {card.category && (
+                              <span className="text-[10px] font-heading font-bold uppercase tracking-wider text-primary">
+                                {card.category}
+                              </span>
+                            )}
+                            <h3 className="font-display font-bold text-white text-lg leading-tight">{card.title}</h3>
+                          </div>
+                        </div>
+                        {card.subtitle && <p className="text-xs text-muted-foreground font-sans mb-3">{card.subtitle}</p>}
+                        <div className="p-3.5 rounded-xl bg-background/60 border border-border/30">
+                          <FormattedRuleText text={card.content} />
+                        </div>
+                      </div>
+                    </motion.div>
+                  ))}
                 </div>
+              ) : (
+                <motion.div
+                  initial={{ opacity: 0, y: 15 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="bg-card border border-border/40 rounded-2xl p-6 space-y-4"
+                >
+                  <div className="flex items-center gap-3 border-b border-border/30 pb-4">
+                    <Info className="w-6 h-6 text-primary" />
+                    <div>
+                      <h2 className="font-display font-black text-white text-xl uppercase">Heronika Network Essentials</h2>
+                      <p className="text-muted-foreground text-xs font-sans">Official server information and key resources</p>
+                    </div>
+                  </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                  <div className="bg-background/60 border border-border/40 rounded-xl p-4 space-y-1">
-                    <span className="text-xs font-heading uppercase text-muted-foreground font-semibold">Server IP Address</span>
-                    <p className="text-white font-mono font-bold text-base">Play.heronika.com</p>
-                    <p className="text-xs text-muted-foreground font-sans">Supports Java Edition 1.16 - 1.20+</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                    <div className="bg-background/60 border border-border/40 rounded-xl p-4 space-y-1">
+                      <span className="text-xs font-heading uppercase text-muted-foreground font-semibold">Server IP Address</span>
+                      <p className="text-white font-mono font-bold text-base">Play.heronika.com</p>
+                      <p className="text-xs text-muted-foreground font-sans">Supports Java Edition 1.16 - 1.20+</p>
+                    </div>
+                    <div className="bg-background/60 border border-border/40 rounded-xl p-4 space-y-1">
+                      <span className="text-xs font-heading uppercase text-muted-foreground font-semibold">Official Discord</span>
+                      <p className="text-accent font-sans font-bold text-base">discord.gg/heronika</p>
+                      <p className="text-xs text-muted-foreground font-sans">Support tickets, community events & announcements</p>
+                    </div>
+                    <div className="bg-background/60 border border-border/40 rounded-xl p-4 space-y-1">
+                      <span className="text-xs font-heading uppercase text-muted-foreground font-semibold">Official Store</span>
+                      <p className="text-primary font-sans font-bold text-base">store.heronika.com</p>
+                      <p className="text-xs text-muted-foreground font-sans">Ranks, cosmetics, keys & server support items</p>
+                    </div>
+                    <div className="bg-background/60 border border-border/40 rounded-xl p-4 space-y-1">
+                      <span className="text-xs font-heading uppercase text-muted-foreground font-semibold">Support & Appeals</span>
+                      <p className="text-white font-sans font-bold text-base">heronika.com/support</p>
+                      <p className="text-xs text-muted-foreground font-sans">Ban appeals, mute appeals & player reports</p>
+                    </div>
                   </div>
-                  <div className="bg-background/60 border border-border/40 rounded-xl p-4 space-y-1">
-                    <span className="text-xs font-heading uppercase text-muted-foreground font-semibold">Official Discord</span>
-                    <p className="text-accent font-sans font-bold text-base">discord.gg/heronika</p>
-                    <p className="text-xs text-muted-foreground font-sans">Support tickets, community events & announcements</p>
-                  </div>
-                  <div className="bg-background/60 border border-border/40 rounded-xl p-4 space-y-1">
-                    <span className="text-xs font-heading uppercase text-muted-foreground font-semibold">Official Store</span>
-                    <p className="text-primary font-sans font-bold text-base">store.heronika.com</p>
-                    <p className="text-xs text-muted-foreground font-sans">Ranks, cosmetics, keys & server support items</p>
-                  </div>
-                  <div className="bg-background/60 border border-border/40 rounded-xl p-4 space-y-1">
-                    <span className="text-xs font-heading uppercase text-muted-foreground font-semibold">Support & Appeals</span>
-                    <p className="text-white font-sans font-bold text-base">heronika.com/support</p>
-                    <p className="text-xs text-muted-foreground font-sans">Ban appeals, mute appeals & player reports</p>
-                  </div>
-                </div>
-              </motion.div>
+                </motion.div>
+              )}
             </div>
           )}
         </div>

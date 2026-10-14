@@ -7,6 +7,7 @@ import {
   storeItemsTable,
   gamemodesTable,
   tierTestsTable,
+  infoCardsTable,
 } from "../../api-server/lib/db/src/schema";
 import type { Db } from "./db";
 import { hashPassword } from "./password";
@@ -350,6 +351,19 @@ const DDL: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS audit_log_created_at_idx ON audit_log (created_at)`,
   `CREATE INDEX IF NOT EXISTS audit_log_action_idx ON audit_log (action)`,
+  `CREATE TABLE IF NOT EXISTS info_cards (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    section TEXT NOT NULL DEFAULT 'rules',
+    category TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL,
+    subtitle TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL DEFAULT '',
+    icon TEXT NOT NULL DEFAULT 'Info',
+    display_order INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER
+  )`,
+  `CREATE INDEX IF NOT EXISTS info_cards_section_idx ON info_cards (section)`,
 
   // ---------------------------------------------------------------------
   //  Account linking (website <-> Minecraft <-> Discord)
@@ -422,6 +436,105 @@ const DEFAULT_FAQS = [
   { q: "Can I upgrade my rank later?", a: "Yes, upgrades are available at a discounted price. Contact a staff member on our Discord server for upgrade pricing.", cat: "Purchases", order: 4 },
   { q: "Do coins carry over between seasons?", a: "Coins are tied to your account and persist across seasons unless a full economy reset is announced with advance notice.", cat: "General", order: 5 },
   { q: "How do I report a bug or player?", a: "Please open a ticket on our Discord server or use the /report command in-game. Our staff team reviews all reports within 24 hours.", cat: "General", order: 6 },
+];
+
+const DEFAULT_INFO_CARDS = [
+  // Staff Information cards
+  {
+    section: "staff-info",
+    category: "Hierarchy",
+    title: "Staff Hierarchy & Responsibilities",
+    subtitle: "Overview of server leadership and staffing tiers",
+    icon: "UserCheck",
+    displayOrder: 1,
+    content: [
+      "**Apex / Executive Management**: Oversees all operations, development, staffing decisions, and community leadership.",
+      "**Administrator**: Manages daily moderation staff, handles ban appeals, evaluates staff applications, and resolves complex player reports.",
+      "**Supervisor & Manager**: Supervises support tickets, tier testing procedures, in-game events, and staff performance.",
+      "**Tier Test Coordinator / Manager**: Conducts tier evaluations, updates official tier test leaderboards, and enforces tier rules.",
+      "**Apprentice / Support Staff**: Assists players on Discord and in-game, handles basic reports, and monitors public chat."
+    ].join("\n"),
+  },
+  {
+    section: "staff-info",
+    category: "Code of Conduct",
+    title: "Staff Code of Conduct & Expectations",
+    subtitle: "Core conduct rules for all appointed staff members",
+    icon: "Shield",
+    displayOrder: 2,
+    content: [
+      "Maintain extreme professionalism and neutrality in all player interactions and dispute resolutions.",
+      "Never abuse staff permissions, commands, or private information for personal gain or favoritism.",
+      "Keep all internal staff channels, private evidence, and staff discussions completely confidential.",
+      "Log all punishments (mutes, bans, kicks) with valid evidence and documentation."
+    ].join("\n"),
+  },
+  {
+    section: "staff-info",
+    category: "Requirements",
+    title: "How to Apply for Staff & Requirements",
+    subtitle: "Application prerequisites and review procedures",
+    icon: "CheckCircle2",
+    displayOrder: 3,
+    content: [
+      "Must be at least 15 years old with an active Discord account and clean player punishment history.",
+      "Must have a minimum of 20 hours played on Heronika Network across gamemodes.",
+      "Submit your official application under the **Apply** section on the website.",
+      "Applications are reviewed within 48–72 hours by Administration. Do not ping staff regarding application status."
+    ].join("\n"),
+  },
+  // General Info cards
+  {
+    section: "general",
+    category: "Essentials",
+    title: "Heronika Network Essentials",
+    subtitle: "Official server information and key resources",
+    icon: "Info",
+    displayOrder: 1,
+    content: [
+      "**Server IP Address**: Play.heronika.com (Supports Java Edition 1.16 - 1.20+)",
+      "**Official Discord**: discord.gg/heronika (Support tickets, community events & announcements)",
+      "**Official Store**: store.heronika.com (Ranks, cosmetics, keys & server support items)",
+      "**Support & Appeals**: heronika.com/support (Ban appeals, mute appeals & player reports)"
+    ].join("\n"),
+  },
+  {
+    section: "general",
+    category: "Connection",
+    title: "Connection & Compatibility",
+    subtitle: "Supported versions and server connection details",
+    icon: "Zap",
+    displayOrder: 2,
+    content: [
+      "- Server IP: `Play.heronika.com`",
+      "- Supported Versions: Minecraft Java Edition 1.16 through 1.21+",
+      "- Bedrock Port: Default port `19132` (if enabled)",
+      "- Optimized anti-cheat and high-performance server hosting."
+    ].join("\n"),
+  },
+  {
+    section: "general",
+    category: "Community",
+    title: "Community Guidelines & Support",
+    subtitle: "Getting assistance and engaging with the community",
+    icon: "HelpCircle",
+    displayOrder: 3,
+    content: [
+      "- Join our Discord community for giveaways, sneak peeks, and direct support.",
+      "- Use the in-game `/report` command to notify staff of rule breakers.",
+      "- Need help with purchases? Contact our billing support on Discord."
+    ].join("\n"),
+  },
+  // Server Rules notice
+  {
+    section: "rules",
+    category: "Notice",
+    title: "Community Safety & Rules Notice",
+    subtitle: "Essential conduct guidelines for all players",
+    icon: "AlertTriangle",
+    displayOrder: 1,
+    content: "Breaking server rules may result in a warning, mute, kick, or permanent ban. Ignorance of rules is not an excuse. Treat all players and staff with respect.",
+  }
 ];
 
 export async function initDb(client: Client, db: Db): Promise<void> {
@@ -613,6 +726,27 @@ export async function initDb(client: Client, db: Db): Promise<void> {
     await seedStoreItems(db);
     await seedGamemodes(db);
     await seedTierTests(db);
+  }
+
+  try {
+    const existingCards = await db.select({ value: count() }).from(infoCardsTable);
+    if ((existingCards[0]?.value ?? 0) === 0) {
+      for (const card of DEFAULT_INFO_CARDS) {
+        await db.insert(infoCardsTable).values({
+          section: card.section,
+          category: card.category,
+          title: card.title,
+          subtitle: card.subtitle,
+          content: card.content,
+          icon: card.icon,
+          displayOrder: card.displayOrder,
+          active: true,
+          createdAt: new Date(),
+        });
+      }
+    }
+  } catch (err) {
+    console.warn("info_cards seeding skipped or failed:", err);
   }
 
   const admins = await db

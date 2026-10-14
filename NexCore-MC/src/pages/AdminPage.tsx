@@ -29,6 +29,7 @@ import {
   ToggleLeft, ToggleRight, Star, ClipboardList, BookOpen, Send, FileText, Trophy, Upload, ImageOff,
   Hammer, Code2, MessageCircle, MessageCircleMore, Flag, Sparkles, MessageSquareText, ScrollText, ChevronDown, Gavel, Mail,
   Download, FileSpreadsheet, FileCode, BarChart2, Link2, Unlink, ShieldCheck,
+  ChevronUp, ArrowUp, ArrowDown, Info, Zap, CheckCircle2, Heart, Award, Flame,
 } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -121,6 +122,18 @@ interface Feedback {
 }
 interface RuleAdmin {
   id: number; category: string; rule: string; displayOrder: number; active: boolean;
+}
+export interface InfoCard {
+  id: number;
+  section: "rules" | "staff-info" | "general";
+  category?: string;
+  title: string;
+  subtitle?: string;
+  content: string;
+  icon?: string;
+  displayOrder: number;
+  active: boolean;
+  createdAt?: string | number;
 }
 interface FormField {
   id: string; label: string; type: "text" | "textarea" | "select";
@@ -624,6 +637,31 @@ function GradientPicker({ start, end, onStart, onEnd }: {
   );
 }
 
+
+function getCardIcon(iconName?: string, className = "w-5 h-5") {
+  switch (iconName?.toLowerCase()) {
+    case "usercheck": return <UserCheck className={className} />;
+    case "shield": return <Shield className={className} />;
+    case "alerttriangle": case "alert": case "warning": return <AlertTriangle className={className} />;
+    case "checkcircle2": case "check": return <CheckCircle2 className={className} />;
+    case "bookopen": case "book": return <BookOpen className={className} />;
+    case "filetext": case "file": return <FileText className={className} />;
+    case "zap": return <Zap className={className} />;
+    case "star": return <Star className={className} />;
+    case "trophy": return <Trophy className={className} />;
+    case "sparkles": return <Sparkles className={className} />;
+    case "hammer": return <Hammer className={className} />;
+    case "helpcircle": case "help": return <HelpCircle className={className} />;
+    case "swords": return <Swords className={className} />;
+    case "heart": return <Heart className={className} />;
+    case "award": return <Award className={className} />;
+    case "flame": return <Flame className={className} />;
+    case "clock": return <Clock className={className} />;
+    case "mail": return <Mail className={className} />;
+    case "users": return <Users className={className} />;
+    default: return <Info className={className} />;
+  }
+}
 
 const LEGACY_CUSTOM_ID_MAP: Record<string, string> = {
   "CUSTOM_1788675722496": "Have you ever been punished or banned on the server?",
@@ -1405,6 +1443,34 @@ function AdminPage() {
   const [ruleError, setRuleError] = useState("");
   const [ruleDeleteConfirm, setRuleDeleteConfirm] = useState<number | null>(null);
 
+  const [rulesActiveSubTab, setRulesActiveSubTab] = useState<"rules" | "staff-info" | "general">("rules");
+  const [infoCards, setInfoCards] = useState<InfoCard[]>([]);
+  const [infoCardsLoading, setInfoCardsLoading] = useState(false);
+  const [infoCardModalOpen, setInfoCardModalOpen] = useState(false);
+  const [infoCardEditingId, setInfoCardEditingId] = useState<number | null>(null);
+  const [infoCardForm, setInfoCardForm] = useState<{
+    section: "rules" | "staff-info" | "general";
+    category: string;
+    title: string;
+    subtitle: string;
+    content: string;
+    icon: string;
+    displayOrder: number;
+    active: boolean;
+  }>({
+    section: "rules",
+    category: "",
+    title: "",
+    subtitle: "",
+    content: "",
+    icon: "Info",
+    displayOrder: 0,
+    active: true,
+  });
+  const [infoCardSaving, setInfoCardSaving] = useState(false);
+  const [infoCardError, setInfoCardError] = useState("");
+  const [infoCardDeleteConfirm, setInfoCardDeleteConfirm] = useState<number | null>(null);
+
   
   const [banAppeals, setBanAppeals] = useState<BanAppeal[]>([]);
   const [banAppealsLoading, setBanAppealsLoading] = useState(false);
@@ -1973,7 +2039,7 @@ function AdminPage() {
     if (activeTab === "reports" && hasTabAccess("reports")) fetchReports();
     if (activeTab === "suggestions" && hasTabAccess("suggestions")) fetchSuggestions();
     if (activeTab === "feedback" && hasTabAccess("feedback")) fetchFeedback();
-    if (activeTab === "rules" && hasTabAccess("rules")) fetchRules();
+    if (activeTab === "rules" && hasTabAccess("rules")) { fetchRules(); fetchInfoCards(); }
     if (activeTab === "partners" && hasTabAccess("partners")) fetchPartners();
     if (activeTab === "partner-apps" && hasTabAccess("partner-apps")) { fetchPartnerApps(); fetchPartnerAppsStatus(); fetchFormConfig("partner"); }
     if (activeTab === "settings" && hasTabAccess("settings")) { loadSiteSettings(); fetchStaff(); fetchStaffAppsStatus(); fetchBuilderAppsStatus(); fetchDeveloperAppsStatus(); }
@@ -2783,7 +2849,23 @@ function AdminPage() {
     setBanAppealsLoading(true);
     try {
       const r = await fetch(`${BASE}/api/ban-appeals`, { headers: { Authorization: `Bearer ${token}` } });
-      if (r.ok) setBanAppeals(await r.json());
+      if (r.ok) {
+        const raw = await r.json();
+        const list = Array.isArray(raw) ? raw : [];
+        setBanAppeals(list.map((a: any) => ({
+          ...a,
+          id: a.id,
+          minecraftUsername: a.minecraftUsername || a.minecraft_username || "Unknown",
+          discordUsername: a.discordUsername || a.discord_username || "",
+          banReason: a.banReason || a.ban_reason || "",
+          appealReason: a.appealReason || a.appeal_reason || "",
+          additionalInfo: a.additionalInfo || a.additional_info || "",
+          status: a.status || "pending",
+          adminNotes: a.adminNotes || a.admin_notes || "",
+          customAnswers: a.customAnswers ?? a.custom_answers ?? {},
+          submittedAt: a.submittedAt || a.submitted_at || new Date().toISOString(),
+        })));
+      }
     } finally { setBanAppealsLoading(false); }
   }, [token]);
 
@@ -3247,6 +3329,108 @@ function AdminPage() {
       body: JSON.stringify({ active: !rule.active }),
     });
     fetchRules();
+  };
+
+  const fetchInfoCards = useCallback(async () => {
+    if (!token) return;
+    setInfoCardsLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/info-cards/all`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) {
+        const d = await r.json();
+        setInfoCards(Array.isArray(d) ? d : []);
+      }
+    } finally { setInfoCardsLoading(false); }
+  }, [token]);
+
+  const openInfoCardForm = (card?: InfoCard, defaultSection?: "rules" | "staff-info" | "general") => {
+    if (card) {
+      setInfoCardEditingId(card.id);
+      setInfoCardForm({
+        section: card.section || defaultSection || "rules",
+        category: card.category || "",
+        title: card.title || "",
+        subtitle: card.subtitle || "",
+        content: card.content || "",
+        icon: card.icon || "Info",
+        displayOrder: card.displayOrder ?? 0,
+        active: card.active !== false,
+      });
+    } else {
+      setInfoCardEditingId(null);
+      const targetSec = defaultSection || rulesActiveSubTab || "rules";
+      setInfoCardForm({
+        section: targetSec,
+        category: targetSec === "staff-info" ? "Requirements" : targetSec === "general" ? "Essentials" : "Notice",
+        title: "",
+        subtitle: "",
+        content: "",
+        icon: targetSec === "staff-info" ? "UserCheck" : targetSec === "general" ? "Info" : "AlertTriangle",
+        displayOrder: infoCards.filter(c => c.section === targetSec).length + 1,
+        active: true,
+      });
+    }
+    setInfoCardError("");
+    setInfoCardModalOpen(true);
+  };
+
+  const saveInfoCard = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setInfoCardSaving(true);
+    setInfoCardError("");
+    try {
+      const url = infoCardEditingId ? `${BASE}/api/info-cards/${infoCardEditingId}` : `${BASE}/api/info-cards`;
+      const method = infoCardEditingId ? "PATCH" : "POST";
+      const r = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(infoCardForm),
+      });
+      const d = await r.json();
+      if (!r.ok) { setInfoCardError(d.error || "Failed to save card"); return; }
+      setInfoCardModalOpen(false);
+      fetchInfoCards();
+    } catch {
+      setInfoCardError("Network error saving info card");
+    } finally {
+      setInfoCardSaving(false);
+    }
+  };
+
+  const deleteInfoCard = async (id: number) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/info-cards/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setInfoCardDeleteConfirm(null);
+    fetchInfoCards();
+  };
+
+  const toggleInfoCardActive = async (card: InfoCard) => {
+    if (!token) return;
+    await fetch(`${BASE}/api/info-cards/${card.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ active: !card.active }),
+    });
+    fetchInfoCards();
+  };
+
+  const moveInfoCardOrder = async (card: InfoCard, direction: "up" | "down") => {
+    if (!token) return;
+    const secCards = infoCards.filter(c => c.section === card.section);
+    const idx = secCards.findIndex(c => c.id === card.id);
+    if (idx < 0) return;
+    const targetIdx = direction === "up" ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= secCards.length) return;
+    const neighbor = secCards[targetIdx];
+    const newOrder = direction === "up" ? Math.max(0, (neighbor.displayOrder ?? 0) - 1) : (neighbor.displayOrder ?? 0) + 1;
+
+    await fetch(`${BASE}/api/info-cards/${card.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ displayOrder: newOrder }),
+    });
+    fetchInfoCards();
   };
 
   const saveSiteSettings = async (e: React.FormEvent) => {
@@ -6202,27 +6386,44 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       : appeal.status === "rejected"
                       ? { color: "text-red-400 bg-red-500/10 border-red-500/30", label: "Rejected" }
                       : { color: "text-amber-400 bg-amber-500/10 border-amber-500/30", label: "Pending" };
+                    const submittedDate = appeal.submittedAt || (appeal as any).submitted_at;
+                    const dateFormatted = submittedDate && !isNaN(new Date(submittedDate).getTime())
+                      ? new Date(submittedDate).toLocaleDateString()
+                      : "Recently";
+
+                    const openAppealModal = () => {
+                      setSelectedAppeal(appeal);
+                      setAppealStatus(appeal.status || "pending");
+                      setAppealNotes(appeal.adminNotes || (appeal as any).admin_notes || "");
+                    };
+
                     return (
-                      <div key={appeal.id} className="bg-card border border-border/40 rounded-2xl p-5 flex items-start justify-between gap-4">
+                      <div
+                        key={appeal.id}
+                        onClick={openAppealModal}
+                        className="bg-card hover:bg-card/90 border border-border/40 hover:border-primary/40 rounded-2xl p-5 flex items-start justify-between gap-4 cursor-pointer transition-all"
+                      >
                         <div className="flex items-start gap-4 min-w-0">
                           <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
                             <Ban className="w-5 h-5 text-primary" />
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                              <span className="text-white font-heading font-bold">{appeal.minecraftUsername}</span>
+                              <span className="text-white font-heading font-bold">{appeal.minecraftUsername || (appeal as any).minecraft_username}</span>
                               <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${statusCfg.color}`}>{statusCfg.label}</span>
                             </div>
-                            <p className="text-muted-foreground text-xs font-sans">Discord: {appeal.discordUsername}</p>
-                            <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(appeal.submittedAt).toLocaleDateString()}</p>
+                            <p className="text-muted-foreground text-xs font-sans">Discord: {appeal.discordUsername || (appeal as any).discord_username || "None"}</p>
+                            <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{dateFormatted}</p>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-2 shrink-0" onClick={e => e.stopPropagation()}>
                           <button
-                            onClick={() => { setSelectedAppeal(appeal); setAppealStatus(appeal.status); setAppealNotes(appeal.adminNotes || ""); }}
-                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/40 text-xs text-muted-foreground hover:text-white hover:border-primary/40 font-heading font-bold uppercase tracking-wider transition-all"
+                            type="button"
+                            onClick={openAppealModal}
+                            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary/10 hover:bg-primary/20 border border-primary/30 text-xs text-primary hover:text-white font-heading font-bold uppercase tracking-wider transition-all shadow-sm"
+                            title="Open appeal details"
                           >
-                            <Eye className="w-3.5 h-3.5" /> Review
+                            <Eye className="w-3.5 h-3.5" /> Open
                           </button>
                           {deleteAppealConfirm === appeal.id ? (
                             <div className="flex gap-1">
@@ -7151,58 +7352,363 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Rules ───────────────────────────────────────── */}
+          {/* ── Rules & Information Management ───────────────── */}
           {activeTab === "rules" && hasTabAccess("rules") && (
             <div className="space-y-6">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h1 className="font-display font-black text-white text-2xl uppercase">Rules</h1>
-                  <p className="text-muted-foreground text-sm font-sans">Manage server rules with Markdown/Discord formatting and line breaks</p>
+                  <h1 className="font-display font-black text-white text-2xl uppercase">Rules & Informations</h1>
+                  <p className="text-muted-foreground text-sm font-sans">Manage server rules, staff information boxes, requirements, and general server info cards</p>
                 </div>
-                <button onClick={() => openRuleForm()}
-                  className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all">
-                  <Plus className="w-4 h-4" /> Add Rule
+                <div className="flex items-center gap-2 flex-wrap">
+                  {rulesActiveSubTab === "rules" ? (
+                    <>
+                      <button onClick={() => openInfoCardForm(undefined, "rules")}
+                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-xs border border-primary/40 text-primary hover:bg-primary/10 transition-all">
+                        <Plus className="w-3.5 h-3.5" /> Notice Box
+                      </button>
+                      <button onClick={() => openRuleForm()}
+                        className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]">
+                        <Plus className="w-4 h-4" /> Add Rule
+                      </button>
+                    </>
+                  ) : rulesActiveSubTab === "staff-info" ? (
+                    <button onClick={() => openInfoCardForm(undefined, "staff-info")}
+                      className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]">
+                      <Plus className="w-4 h-4" /> Add Staff Info Box
+                    </button>
+                  ) : (
+                    <button onClick={() => openInfoCardForm(undefined, "general")}
+                      className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]">
+                      <Plus className="w-4 h-4" /> Add General Info Box
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Sub-tab Pills */}
+              <div className="flex items-center gap-2 border-b border-border/40 pb-4 flex-wrap">
+                <button
+                  onClick={() => setRulesActiveSubTab("rules")}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl font-heading font-bold text-xs uppercase tracking-wider transition-all ${
+                    rulesActiveSubTab === "rules"
+                      ? "bg-primary text-white shadow-lg shadow-primary/25 border border-primary"
+                      : "bg-card border border-border/40 text-muted-foreground hover:text-white hover:bg-white/5"
+                  }`}
+                >
+                  <Shield className="w-3.5 h-3.5" />
+                  Server Rules ({rulesList.length})
+                </button>
+                <button
+                  onClick={() => setRulesActiveSubTab("staff-info")}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl font-heading font-bold text-xs uppercase tracking-wider transition-all ${
+                    rulesActiveSubTab === "staff-info"
+                      ? "bg-primary text-white shadow-lg shadow-primary/25 border border-primary"
+                      : "bg-card border border-border/40 text-muted-foreground hover:text-white hover:bg-white/5"
+                  }`}
+                >
+                  <UserCheck className="w-3.5 h-3.5" />
+                  Staff Information ({infoCards.filter(c => c.section === "staff-info").length})
+                </button>
+                <button
+                  onClick={() => setRulesActiveSubTab("general")}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl font-heading font-bold text-xs uppercase tracking-wider transition-all ${
+                    rulesActiveSubTab === "general"
+                      ? "bg-primary text-white shadow-lg shadow-primary/25 border border-primary"
+                      : "bg-card border border-border/40 text-muted-foreground hover:text-white hover:bg-white/5"
+                  }`}
+                >
+                  <Info className="w-3.5 h-3.5" />
+                  General Info ({infoCards.filter(c => c.section === "general").length})
                 </button>
               </div>
 
-              {rulesLoading ? (
-                <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
-              ) : rulesList.length === 0 ? (
-                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center text-muted-foreground">No rules yet — click Add Rule</div>
-              ) : (
-                <div className="space-y-2">
-                  {rulesList.map(rule => (
-                    <div key={rule.id} className={`bg-card border rounded-xl p-4 flex items-start gap-3 ${rule.active ? "border-border/40" : "border-border/20 opacity-50"}`}>
-                      <div className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0 mt-0.5">
-                        <BookOpen className="w-3.5 h-3.5 text-primary" />
+              {/* ── Sub-tab 1: SERVER RULES ── */}
+              {rulesActiveSubTab === "rules" && (
+                <div className="space-y-6">
+                  {/* Notice Boxes on Rules Page */}
+                  {infoCards.filter(c => c.section === "rules").length > 0 && (
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h2 className="text-xs font-heading font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                          <AlertTriangle className="w-3.5 h-3.5" /> Server Rules Notice & Guidance Boxes
+                        </h2>
+                        <span className="text-[11px] text-muted-foreground font-sans">Appears prominently at top of Server Rules</span>
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="text-xs font-heading font-bold text-primary uppercase tracking-wider">{rule.category}</span>
-                          {!rule.active && <span className="text-xs text-muted-foreground font-sans">(hidden)</span>}
-                        </div>
-                        <div className="mt-1">
-                          <FormattedRuleText text={rule.rule} />
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button onClick={() => toggleRuleActive(rule)} className="p-1.5 rounded-lg text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors" title={rule.active ? "Hide" : "Show"}>
-                          {rule.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                        </button>
-                        <button onClick={() => openRuleForm(rule)} className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors">
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        {ruleDeleteConfirm === rule.id ? (
-                          <div className="flex items-center gap-1">
-                            <button onClick={() => deleteRule(rule.id)} className="p-1.5 rounded-lg text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-colors"><Check className="w-3.5 h-3.5" /></button>
-                            <button onClick={() => setRuleDeleteConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-3.5 h-3.5" /></button>
+                      <div className="space-y-2">
+                        {infoCards.filter(c => c.section === "rules").sort((a,b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)).map((card, idx, arr) => (
+                          <div key={card.id} className={`bg-card border rounded-xl p-4 flex items-start gap-3.5 ${card.active ? "border-amber-500/30 bg-amber-500/[0.03]" : "border-border/20 opacity-50"}`}>
+                            <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0 mt-0.5 text-amber-400">
+                              {getCardIcon(card.icon, "w-4 h-4")}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 mb-1 flex-wrap">
+                                <span className="text-xs font-heading font-bold text-amber-400 uppercase tracking-wider">{card.category || "Notice"}</span>
+                                <span className="text-sm font-display font-bold text-white">{card.title}</span>
+                                {!card.active && <span className="text-[11px] px-1.5 py-0.5 rounded bg-white/5 text-muted-foreground font-sans">(hidden)</span>}
+                              </div>
+                              {card.subtitle && <p className="text-xs text-muted-foreground mb-1.5 font-sans">{card.subtitle}</p>}
+                              <div className="mt-1">
+                                <FormattedRuleText text={card.content} />
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button onClick={() => moveInfoCardOrder(card, "up")} disabled={idx === 0}
+                                className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors disabled:opacity-20" title="Move Up">
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button onClick={() => moveInfoCardOrder(card, "down")} disabled={idx === arr.length - 1}
+                                className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors disabled:opacity-20" title="Move Down">
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                              <button onClick={() => toggleInfoCardActive(card)} className="p-1.5 rounded-lg text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors" title={card.active ? "Hide" : "Show"}>
+                                {card.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                              </button>
+                              <button onClick={() => openInfoCardForm(card, "rules")} className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors" title="Edit">
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              {infoCardDeleteConfirm === card.id ? (
+                                <div className="flex items-center gap-1">
+                                  <button onClick={() => deleteInfoCard(card.id)} className="p-1.5 rounded-lg text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-colors"><Check className="w-3.5 h-3.5" /></button>
+                                  <button onClick={() => setInfoCardDeleteConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-3.5 h-3.5" /></button>
+                                </div>
+                              ) : (
+                                <button onClick={() => setInfoCardDeleteConfirm(card.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors" title="Delete">
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        ) : (
-                          <button onClick={() => setRuleDeleteConfirm(rule.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
-                        )}
+                        ))}
                       </div>
                     </div>
-                  ))}
+                  )}
+
+                  {/* Standard Rules List */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-xs font-heading font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
+                        <BookOpen className="w-3.5 h-3.5" /> Server Rule Clauses ({rulesList.length})
+                      </h2>
+                    </div>
+
+                    {rulesLoading ? (
+                      <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+                    ) : rulesList.length === 0 ? (
+                      <div className="bg-card border border-border/40 rounded-2xl p-12 text-center text-muted-foreground">No rules yet — click Add Rule</div>
+                    ) : (
+                      <div className="space-y-2">
+                        {rulesList.map(rule => (
+                          <div key={rule.id} className={`bg-card border rounded-xl p-4 flex items-start gap-3 ${rule.active ? "border-border/40" : "border-border/20 opacity-50"}`}>
+                            <div className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0 mt-0.5">
+                              <BookOpen className="w-3.5 h-3.5 text-primary" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 mb-1">
+                                <span className="text-xs font-heading font-bold text-primary uppercase tracking-wider">{rule.category}</span>
+                                {!rule.active && <span className="text-xs text-muted-foreground font-sans">(hidden)</span>}
+                              </div>
+                              <div className="mt-1">
+                                <FormattedRuleText text={rule.rule} />
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button onClick={() => toggleRuleActive(rule)} className="p-1.5 rounded-lg text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors" title={rule.active ? "Hide" : "Show"}>
+                                {rule.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                              </button>
+                              <button onClick={() => openRuleForm(rule)} className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors">
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              {ruleDeleteConfirm === rule.id ? (
+                                <div className="flex items-center gap-1">
+                                  <button onClick={() => deleteRule(rule.id)} className="p-1.5 rounded-lg text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-colors"><Check className="w-3.5 h-3.5" /></button>
+                                  <button onClick={() => setRuleDeleteConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-3.5 h-3.5" /></button>
+                                </div>
+                              ) : (
+                                <button onClick={() => setRuleDeleteConfirm(rule.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* ── Sub-tab 2: STAFF INFORMATION ── */}
+              {rulesActiveSubTab === "staff-info" && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h2 className="text-base font-display font-bold text-white uppercase flex items-center gap-2">
+                        <UserCheck className="w-4 h-4 text-primary" /> Staff Information Content Boxes
+                      </h2>
+                      <p className="text-xs text-muted-foreground font-sans">Manage requirements, staff responsibilities, guidelines, and application policies displayed on the Staff Information page.</p>
+                    </div>
+                  </div>
+
+                  {infoCardsLoading ? (
+                    <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+                  ) : infoCards.filter(c => c.section === "staff-info").length === 0 ? (
+                    <div className="bg-card border border-border/40 rounded-2xl p-12 text-center space-y-3">
+                      <UserCheck className="w-10 h-10 text-muted-foreground mx-auto" />
+                      <p className="text-muted-foreground font-heading text-sm">No staff information boxes found.</p>
+                      <button onClick={() => openInfoCardForm(undefined, "staff-info")}
+                        className="px-4 py-2 rounded-xl text-xs font-display font-bold uppercase tracking-wider bg-primary text-white hover:bg-primary/90 transition-colors">
+                        Create First Staff Box
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {infoCards.filter(c => c.section === "staff-info").sort((a,b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)).map((card, idx, arr) => (
+                        <div key={card.id} className={`bg-card border rounded-xl p-5 transition-all ${card.active ? "border-border/40 shadow-sm" : "border-border/20 opacity-50"}`}>
+                          <div className="flex items-start justify-between gap-4">
+                            <div className="flex items-start gap-3.5 flex-1 min-w-0">
+                              <div className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0 mt-0.5 text-primary">
+                                {getCardIcon(card.icon, "w-4 h-4")}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-2 mb-1 flex-wrap">
+                                  {card.category && (
+                                    <span className="text-[11px] font-heading font-bold text-primary uppercase tracking-wider px-2 py-0.5 rounded bg-primary/10 border border-primary/20">
+                                      {card.category}
+                                    </span>
+                                  )}
+                                  <h3 className="font-display font-bold text-white text-base tracking-wide">{card.title}</h3>
+                                  {!card.active && (
+                                    <span className="text-[11px] px-2 py-0.5 rounded bg-white/5 text-muted-foreground font-sans">
+                                      (Hidden from website)
+                                    </span>
+                                  )}
+                                </div>
+                                {card.subtitle && (
+                                  <p className="text-xs text-muted-foreground font-sans mb-3">{card.subtitle}</p>
+                                )}
+                                <div className="p-3.5 rounded-xl bg-background/50 border border-border/30">
+                                  <FormattedRuleText text={card.content} />
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Action Buttons */}
+                            <div className="flex items-center gap-1 shrink-0 pt-1">
+                              <button onClick={() => moveInfoCardOrder(card, "up")} disabled={idx === 0}
+                                className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors disabled:opacity-20" title="Move Up">
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button onClick={() => moveInfoCardOrder(card, "down")} disabled={idx === arr.length - 1}
+                                className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors disabled:opacity-20" title="Move Down">
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                              <button onClick={() => toggleInfoCardActive(card)} className="p-1.5 rounded-lg text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors" title={card.active ? "Hide" : "Show"}>
+                                {card.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                              </button>
+                              <button onClick={() => openInfoCardForm(card, "staff-info")} className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors" title="Edit Box">
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              {infoCardDeleteConfirm === card.id ? (
+                                <div className="flex items-center gap-1">
+                                  <button onClick={() => deleteInfoCard(card.id)} className="p-1.5 rounded-lg text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-colors"><Check className="w-3.5 h-3.5" /></button>
+                                  <button onClick={() => setInfoCardDeleteConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-3.5 h-3.5" /></button>
+                                </div>
+                              ) : (
+                                <button onClick={() => setInfoCardDeleteConfirm(card.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors" title="Delete Box">
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* ── Sub-tab 3: GENERAL INFO ── */}
+              {rulesActiveSubTab === "general" && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h2 className="text-base font-display font-bold text-white uppercase flex items-center gap-2">
+                        <Info className="w-4 h-4 text-primary" /> General Server Information Cards
+                      </h2>
+                      <p className="text-xs text-muted-foreground font-sans">Manage server essentials, IP guidelines, connection advice, store notices, and general cards displayed on the General Info tab.</p>
+                    </div>
+                  </div>
+
+                  {infoCardsLoading ? (
+                    <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+                  ) : infoCards.filter(c => c.section === "general").length === 0 ? (
+                    <div className="bg-card border border-border/40 rounded-2xl p-12 text-center space-y-3">
+                      <Info className="w-10 h-10 text-muted-foreground mx-auto" />
+                      <p className="text-muted-foreground font-heading text-sm">No general information boxes found.</p>
+                      <button onClick={() => openInfoCardForm(undefined, "general")}
+                        className="px-4 py-2 rounded-xl text-xs font-display font-bold uppercase tracking-wider bg-primary text-white hover:bg-primary/90 transition-colors">
+                        Create First General Info Box
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {infoCards.filter(c => c.section === "general").sort((a,b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)).map((card, idx, arr) => (
+                        <div key={card.id} className={`bg-card border rounded-xl p-5 flex flex-col justify-between ${card.active ? "border-border/40" : "border-border/20 opacity-50"}`}>
+                          <div>
+                            <div className="flex items-start justify-between gap-3 mb-3">
+                              <div className="flex items-center gap-2.5">
+                                <div className="w-8 h-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
+                                  {getCardIcon(card.icon, "w-4 h-4")}
+                                </div>
+                                <div>
+                                  {card.category && (
+                                    <span className="text-[10px] font-heading font-bold uppercase tracking-wider text-primary">
+                                      {card.category}
+                                    </span>
+                                  )}
+                                  <h3 className="font-display font-bold text-white text-base leading-tight">{card.title}</h3>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button onClick={() => moveInfoCardOrder(card, "up")} disabled={idx === 0}
+                                  className="p-1 rounded text-muted-foreground hover:text-white disabled:opacity-20" title="Move Up">
+                                  <ArrowUp className="w-3 h-3" />
+                                </button>
+                                <button onClick={() => moveInfoCardOrder(card, "down")} disabled={idx === arr.length - 1}
+                                  className="p-1 rounded text-muted-foreground hover:text-white disabled:opacity-20" title="Move Down">
+                                  <ArrowDown className="w-3 h-3" />
+                                </button>
+                                <button onClick={() => toggleInfoCardActive(card)} className="p-1 rounded text-muted-foreground hover:text-amber-400" title={card.active ? "Hide" : "Show"}>
+                                  {card.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                                </button>
+                                <button onClick={() => openInfoCardForm(card, "general")} className="p-1 rounded text-muted-foreground hover:text-primary" title="Edit">
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                {infoCardDeleteConfirm === card.id ? (
+                                  <div className="flex items-center gap-1">
+                                    <button onClick={() => deleteInfoCard(card.id)} className="p-1 rounded text-red-400 bg-red-500/10 hover:bg-red-500/20"><Check className="w-3 h-3" /></button>
+                                    <button onClick={() => setInfoCardDeleteConfirm(null)} className="p-1 rounded text-muted-foreground hover:bg-white/5"><X className="w-3 h-3" /></button>
+                                  </div>
+                                ) : (
+                                  <button onClick={() => setInfoCardDeleteConfirm(card.id)} className="p-1 rounded text-muted-foreground hover:text-red-400" title="Delete">
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            {card.subtitle && <p className="text-xs text-muted-foreground font-sans mb-2.5">{card.subtitle}</p>}
+                            <div className="p-3 rounded-lg bg-background/50 border border-border/30 text-xs">
+                              <FormattedRuleText text={card.content} />
+                            </div>
+                          </div>
+                          {!card.active && (
+                            <div className="mt-3 text-[10px] text-muted-foreground font-sans italic">
+                              * Currently hidden from public website
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -7675,27 +8181,40 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
               className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
               <div className="h-1 bg-gradient-to-r from-primary to-accent" />
-              <div className="p-6 space-y-5">
+              <div className="p-6 space-y-5 max-h-[88vh] overflow-y-auto">
                 <div className="flex items-center justify-between">
                   <h2 className="text-lg font-display font-bold text-white uppercase">Review Appeal</h2>
                   <button onClick={() => setSelectedAppeal(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
                 </div>
 
-                <ApplicantProfileCard ign={selectedAppeal.minecraftUsername} discord={selectedAppeal.discordUsername} getRoleGradient={getRoleGradient} token={token} />
+                {(() => {
+                  const ign = selectedAppeal.minecraftUsername || (selectedAppeal as any).minecraft_username || "Unknown";
+                  const discord = selectedAppeal.discordUsername || (selectedAppeal as any).discord_username || "None";
+                  const submittedDate = selectedAppeal.submittedAt || (selectedAppeal as any).submitted_at;
+                  const dateFormatted = submittedDate && !isNaN(new Date(submittedDate).getTime())
+                    ? new Date(submittedDate).toLocaleDateString()
+                    : "Recently";
 
-                <div className="grid grid-cols-2 gap-3">
-                  {[
-                    ["Minecraft IGN", selectedAppeal.minecraftUsername],
-                    ["Discord", selectedAppeal.discordUsername],
-                    ["Submitted", new Date(selectedAppeal.submittedAt).toLocaleDateString()],
-                    ["Status", selectedAppeal.status],
-                  ].map(([k, v]) => (
-                    <div key={k} className="bg-background/60 rounded-xl p-3">
-                      <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p>
-                      <p className="text-white font-sans text-sm font-semibold capitalize">{v}</p>
-                    </div>
-                  ))}
-                </div>
+                  return (
+                    <>
+                      <ApplicantProfileCard ign={ign} discord={discord} getRoleGradient={getRoleGradient} token={token} />
+
+                      <div className="grid grid-cols-2 gap-3">
+                        {[
+                          ["Minecraft IGN", ign],
+                          ["Discord", discord],
+                          ["Submitted", dateFormatted],
+                          ["Status", selectedAppeal.status || "pending"],
+                        ].map(([k, v]) => (
+                          <div key={k} className="bg-background/60 rounded-xl p-3">
+                            <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p>
+                            <p className="text-white font-sans text-sm font-semibold capitalize">{v}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  );
+                })()}
 
                 {/* Punishment Details (Mocked/Placeholder for LiteBans Integration) */}
                 <div className="bg-primary/5 border border-primary/20 rounded-xl p-4">
@@ -7717,12 +8236,14 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     </div>
                     <div className="col-span-2">
                       <p className="text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Reason</p>
-                      <p className="text-sm text-white font-sans bg-background/50 p-2 rounded-lg border border-border/30">Cheating (KillAura) - [Auto-Ban]</p>
+                      <p className="text-sm text-white font-sans bg-background/50 p-2 rounded-lg border border-border/30">
+                        {selectedAppeal.banReason || (selectedAppeal as any).ban_reason || "Cheating (KillAura) - [Auto-Ban]"}
+                      </p>
                     </div>
                     <div className="col-span-2">
                       <p className="text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Duration & Staff</p>
                       <p className="text-xs text-muted-foreground font-sans">
-                        Permanent ban by <span className="text-white">AntiCheat</span> on <span className="text-white">{new Date().toLocaleDateString()}</span>
+                        Permanent ban by <span className="text-white">AntiCheat</span>
                       </p>
                     </div>
                   </div>
@@ -7730,23 +8251,38 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
 
                 {/* Appeal Q&A — numbered, matching form order */}
                 {(() => {
-                  const rawA = typeof selectedAppeal.customAnswers === "string" ? JSON.parse(selectedAppeal.customAnswers || "{}") : (selectedAppeal.customAnswers ?? {});
-                  const answers = rawA as Record<string, string>;
+                  let answers: Record<string, string> = {};
+                  try {
+                    const raw = selectedAppeal.customAnswers ?? (selectedAppeal as any).custom_answers;
+                    if (typeof raw === "string") {
+                      answers = JSON.parse(raw || "{}");
+                    } else if (typeof raw === "object" && raw !== null) {
+                      answers = raw as Record<string, string>;
+                    }
+                  } catch {
+                    answers = {};
+                  }
+
+                  const safeTrim = (v: any): string => {
+                    if (v === undefined || v === null) return "";
+                    return typeof v === "string" ? v.trim() : String(v).trim();
+                  };
 
                   const orderedQAs: Array<{ question: string; answer: string }> = [];
                   const usedKeys = new Set<string>();
 
                   // Core appeal fields in order
-                  const coreFields: Array<{ key: string; label: string }> = [
-                    { key: "banReason", label: banFormConfig?.fields?.find(f => f.id === "banReason")?.label || "What were you banned for?" },
-                    { key: "appealReason", label: banFormConfig?.fields?.find(f => f.id === "appealReason")?.label || "Why should you be unbanned?" },
-                    { key: "additionalInfo", label: banFormConfig?.fields?.find(f => f.id === "additionalInfo")?.label || "Additional information" },
+                  const coreFields: Array<{ key: string; altKey: string; label: string }> = [
+                    { key: "banReason", altKey: "ban_reason", label: banFormConfig?.fields?.find(f => f.id === "banReason")?.label || "What were you banned for?" },
+                    { key: "appealReason", altKey: "appeal_reason", label: banFormConfig?.fields?.find(f => f.id === "appealReason")?.label || "Why should you be unbanned?" },
+                    { key: "additionalInfo", altKey: "additional_info", label: banFormConfig?.fields?.find(f => f.id === "additionalInfo")?.label || "Additional information" },
                   ];
-                  for (const { key, label } of coreFields) {
-                    const val = (selectedAppeal as any)[key] || answers[key] || answers[label] || "";
-                    if (val?.trim()) {
-                      orderedQAs.push({ question: label, answer: val.trim() });
+                  for (const { key, altKey, label } of coreFields) {
+                    const val = safeTrim((selectedAppeal as any)[key] || (selectedAppeal as any)[altKey] || answers[key] || answers[label] || answers[altKey]);
+                    if (val) {
+                      orderedQAs.push({ question: label, answer: val });
                       usedKeys.add(key);
+                      usedKeys.add(altKey);
                       usedKeys.add(label);
                     }
                   }
@@ -7754,10 +8290,10 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   // Custom answers using banFormConfig field order
                   if (banFormConfig?.fields) {
                     for (const field of banFormConfig.fields) {
-                      if (["appealType","minecraftUsername","discordUsername","banReason","appealReason","additionalInfo"].includes(field.id)) continue;
-                      const val = answers[field.id] ?? answers[field.label] ?? "";
-                      if (val?.trim() && !usedKeys.has(field.id) && !usedKeys.has(field.label)) {
-                        orderedQAs.push({ question: field.label, answer: val.trim() });
+                      if (["appealType", "minecraftUsername", "discordUsername", "banReason", "appealReason", "additionalInfo"].includes(field.id)) continue;
+                      const val = safeTrim(answers[field.id] ?? answers[field.label]);
+                      if (val && !usedKeys.has(field.id) && !usedKeys.has(field.label)) {
+                        orderedQAs.push({ question: field.label, answer: val });
                         usedKeys.add(field.id);
                         usedKeys.add(field.label);
                       }
@@ -7765,10 +8301,13 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   }
 
                   // Remaining legacy/unlabeled entries
-                  for (const [k, v] of Object.entries(answers)) {
-                    if (!usedKeys.has(k) && v?.trim()) {
-                      const qTitle = resolveQuestionLabel(k, banFormConfig);
-                      orderedQAs.push({ question: qTitle, answer: v.trim() });
+                  if (answers && typeof answers === "object") {
+                    for (const [k, v] of Object.entries(answers)) {
+                      const val = safeTrim(v);
+                      if (!usedKeys.has(k) && val) {
+                        const qTitle = resolveQuestionLabel(k, banFormConfig);
+                        orderedQAs.push({ question: qTitle, answer: val });
+                      }
                     }
                   }
 
@@ -7911,6 +8450,193 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     <button type="submit" disabled={ruleSaving}
                       className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
                       {ruleSaving ? "Saving..." : ruleEditingId ? "Update Rule" : "Add Rule"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Info Card Create/Edit Modal */}
+      <AnimatePresence>
+        {infoCardModalOpen && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto"
+            onClick={e => e.target === e.currentTarget && setInfoCardModalOpen(false)}>
+            <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
+              className="w-full max-w-2xl bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
+              <div className="h-1 bg-gradient-to-r from-primary to-accent" />
+              <div className="p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 className="text-lg font-display font-bold text-white uppercase">{infoCardEditingId ? "Edit Content Box" : "Create Content Box"}</h2>
+                    <p className="text-xs text-muted-foreground font-sans">Customize dynamic info cards & notices with rich markdown formatting and live preview.</p>
+                  </div>
+                  <button onClick={() => setInfoCardModalOpen(false)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+                </div>
+
+                <form onSubmit={saveInfoCard} className="space-y-4">
+                  {/* Section Target Selector */}
+                  <div>
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Target Section</label>
+                    <div className="grid grid-cols-3 gap-2">
+                      <button type="button" onClick={() => setInfoCardForm(f => ({ ...f, section: "rules" }))}
+                        className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-heading font-bold uppercase transition-all ${
+                          infoCardForm.section === "rules"
+                            ? "bg-primary text-white border border-primary shadow-sm"
+                            : "bg-background border border-border/40 text-muted-foreground hover:text-white"
+                        }`}>
+                        <Shield className="w-3.5 h-3.5" /> Server Rules
+                      </button>
+                      <button type="button" onClick={() => setInfoCardForm(f => ({ ...f, section: "staff-info" }))}
+                        className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-heading font-bold uppercase transition-all ${
+                          infoCardForm.section === "staff-info"
+                            ? "bg-primary text-white border border-primary shadow-sm"
+                            : "bg-background border border-border/40 text-muted-foreground hover:text-white"
+                        }`}>
+                        <UserCheck className="w-3.5 h-3.5" /> Staff Info
+                      </button>
+                      <button type="button" onClick={() => setInfoCardForm(f => ({ ...f, section: "general" }))}
+                        className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-heading font-bold uppercase transition-all ${
+                          infoCardForm.section === "general"
+                            ? "bg-primary text-white border border-primary shadow-sm"
+                            : "bg-background border border-border/40 text-muted-foreground hover:text-white"
+                        }`}>
+                        <Info className="w-3.5 h-3.5" /> General Info
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Title and Category Row */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Card Title *</label>
+                      <input required value={infoCardForm.title} onChange={e => setInfoCardForm(f => ({ ...f, title: e.target.value }))}
+                        placeholder="e.g. Staff Hierarchy & Expectations"
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Badge / Category</label>
+                      <input value={infoCardForm.category} onChange={e => setInfoCardForm(f => ({ ...f, category: e.target.value }))}
+                        placeholder="e.g. Requirements, Notice"
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                  </div>
+
+                  {/* Subtitle and Icon Picker Row */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Subtitle (Optional)</label>
+                      <input value={infoCardForm.subtitle} onChange={e => setInfoCardForm(f => ({ ...f, subtitle: e.target.value }))}
+                        placeholder="e.g. Please read before applying or opening a ticket"
+                        className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Icon</label>
+                      <select value={infoCardForm.icon} onChange={e => setInfoCardForm(f => ({ ...f, icon: e.target.value }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-3 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                        <option value="Info">Info (Standard)</option>
+                        <option value="UserCheck">UserCheck (Staff)</option>
+                        <option value="Shield">Shield (Rules)</option>
+                        <option value="AlertTriangle">Alert / Warning</option>
+                        <option value="Star">Star (Highlight)</option>
+                        <option value="Sparkles">Sparkles (Special)</option>
+                        <option value="BookOpen">Book (Guides)</option>
+                        <option value="CheckCircle2">Checkmark</option>
+                        <option value="Heart">Heart (Community)</option>
+                        <option value="Award">Award / Trophy</option>
+                        <option value="Flame">Flame (Hot/PVP)</option>
+                        <option value="Clock">Clock / Time</option>
+                        <option value="Swords">Swords (Combat)</option>
+                        <option value="HelpCircle">Help / FAQ</option>
+                        <option value="FileText">File / Document</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Content Area with Markdown Helper Buttons */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5 flex-wrap gap-1">
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider">Content & Description *</label>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <button type="button" onClick={() => setInfoCardForm(f => ({ ...f, content: f.content + "**bold text**" }))}
+                          className="px-2 py-0.5 rounded text-[11px] font-mono bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-border/40 transition-colors">
+                          **Bold**
+                        </button>
+                        <button type="button" onClick={() => setInfoCardForm(f => ({ ...f, content: f.content + "*italic text*" }))}
+                          className="px-2 py-0.5 rounded text-[11px] font-mono bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-border/40 transition-colors">
+                          *Italic*
+                        </button>
+                        <button type="button" onClick={() => setInfoCardForm(f => ({ ...f, content: f.content + "__underlined__" }))}
+                          className="px-2 py-0.5 rounded text-[11px] font-mono bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-border/40 transition-colors">
+                          __Underline__
+                        </button>
+                        <button type="button" onClick={() => setInfoCardForm(f => ({ ...f, content: f.content + "`code`" }))}
+                          className="px-2 py-0.5 rounded text-[11px] font-mono bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-border/40 transition-colors">
+                          `Code`
+                        </button>
+                        <button type="button" onClick={() => setInfoCardForm(f => ({ ...f, content: f.content + (f.content.endsWith("\n") ? "" : "\n") + "• " }))}
+                          className="px-2 py-0.5 rounded text-[11px] font-mono bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-border/40 transition-colors">
+                          • Bullet
+                        </button>
+                      </div>
+                    </div>
+
+                    <textarea required value={infoCardForm.content} onChange={e => setInfoCardForm(f => ({ ...f, content: e.target.value }))}
+                      rows={6} placeholder="Enter your card text, bullet points, policies, links, or guidelines..."
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-3 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-y whitespace-pre-wrap leading-relaxed" />
+                  </div>
+
+                  {/* Live Website Preview */}
+                  {infoCardForm.content.trim() && (
+                    <div className="p-3.5 rounded-xl bg-background/80 border border-primary/20 space-y-2">
+                      <div className="text-[10px] font-heading font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
+                        <Eye className="w-3.5 h-3.5" /> Live Website Preview
+                      </div>
+                      <div className="p-3 rounded-lg bg-card border border-border/30">
+                        <div className="flex items-center gap-2 mb-1.5">
+                          {infoCardForm.category && (
+                            <span className="text-[10px] font-heading font-bold uppercase tracking-wider text-primary px-1.5 py-0.5 rounded bg-primary/10">
+                              {infoCardForm.category}
+                            </span>
+                          )}
+                          <span className="text-sm font-display font-bold text-white">{infoCardForm.title || "Untitled Card"}</span>
+                        </div>
+                        {infoCardForm.subtitle && <p className="text-xs text-muted-foreground font-sans mb-2">{infoCardForm.subtitle}</p>}
+                        <div className="text-sm font-sans pl-1">
+                          <FormattedRuleText text={infoCardForm.content} />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Order & Active Status Row */}
+                  <div className="flex items-center justify-between gap-4 pt-1 flex-wrap">
+                    <div className="flex items-center gap-3">
+                      <label className="text-xs font-heading text-muted-foreground uppercase tracking-wider">Display Order</label>
+                      <input type="number" value={infoCardForm.displayOrder} onChange={e => setInfoCardForm(f => ({ ...f, displayOrder: parseInt(e.target.value) || 0 }))}
+                        className="w-20 bg-background border border-border/50 rounded-xl px-3 py-1.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
+                    </div>
+
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input type="checkbox" checked={infoCardForm.active} onChange={e => setInfoCardForm(f => ({ ...f, active: e.target.checked }))}
+                        className="w-4 h-4 rounded text-primary border-border/50 bg-background focus:ring-0" />
+                      <span className="text-xs font-heading uppercase tracking-wider text-white">Active (Visible on Website)</span>
+                    </label>
+                  </div>
+
+                  {infoCardError && <p className="text-red-400 text-sm font-sans">{infoCardError}</p>}
+
+                  <div className="flex gap-3 pt-2">
+                    <button type="button" onClick={() => setInfoCardModalOpen(false)}
+                      className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-colors">
+                      Cancel
+                    </button>
+                    <button type="submit" disabled={infoCardSaving}
+                      className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60 shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]">
+                      {infoCardSaving ? "Saving..." : infoCardEditingId ? "Update Content Box" : "Save Content Box"}
                     </button>
                   </div>
                 </form>

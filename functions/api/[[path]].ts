@@ -3600,6 +3600,108 @@ route("DELETE", ["rules", ":id"], async (ctx) => {
   return json({ ok: true });
 });
 
+route("GET", ["info-cards"], async (ctx) => {
+  const url = new URL(ctx.request.url);
+  const section = url.searchParams.get("section")?.trim();
+  const rows = await ctx.db
+    .select()
+    .from(schema.infoCardsTable)
+    .where(
+      section
+        ? and(eq(schema.infoCardsTable.active, true), eq(schema.infoCardsTable.section, section))
+        : eq(schema.infoCardsTable.active, true)
+    )
+    .orderBy(asc(schema.infoCardsTable.displayOrder), asc(schema.infoCardsTable.id));
+  return json(rows);
+});
+
+route("GET", ["info-cards", "all"], async (ctx) => {
+  const adminRes = await requirePermission(ctx, "manage_rules");
+  if (adminRes instanceof Response) return adminRes;
+  const url = new URL(ctx.request.url);
+  const section = url.searchParams.get("section")?.trim();
+  const rows = await ctx.db
+    .select()
+    .from(schema.infoCardsTable)
+    .where(section ? eq(schema.infoCardsTable.section, section) : undefined)
+    .orderBy(asc(schema.infoCardsTable.displayOrder), asc(schema.infoCardsTable.id));
+  return json(rows);
+});
+
+route("POST", ["info-cards"], async (ctx) => {
+  const adminRes = await requirePermission(ctx, "manage_rules");
+  if (adminRes instanceof Response) return adminRes;
+  const body = ctx.body as any || {};
+  const title = String(body.title || "").trim();
+  if (!title) return error("Title is required", 400);
+  const section = String(body.section || "rules").trim();
+  const category = String(body.category || "").trim();
+  const subtitle = String(body.subtitle || "").trim();
+  const content = String(body.content || "").trim();
+  const icon = String(body.icon || "Info").trim();
+  const order = Number(body.displayOrder);
+  const displayOrder = Number.isFinite(order) ? Math.trunc(order) : 0;
+  const active = body.active !== undefined ? !!body.active : true;
+
+  try {
+    const [row] = await ctx.db.insert(schema.infoCardsTable).values({
+      section,
+      category,
+      title,
+      subtitle,
+      content,
+      icon,
+      displayOrder,
+      active,
+      createdAt: new Date(),
+    }).returning();
+    await writeAuditLog(ctx, "create_info_card", `Info Card "${row.title}" (${row.section})`, { id: row.id, section: row.section });
+    return json(row, 201);
+  } catch (err) {
+    console.error("info-cards insert failed:", err);
+    return error(`Failed to save card: ${err instanceof Error ? err.message : "unknown error"}`, 500);
+  }
+});
+
+route("PATCH", ["info-cards", ":id"], async (ctx) => {
+  const adminRes = await requirePermission(ctx, "manage_rules");
+  if (adminRes instanceof Response) return adminRes;
+  const id = Number(ctx.pathParams.id);
+  const body = ctx.body as any || {};
+  const updates: Record<string, unknown> = {};
+  if (body.section !== undefined) updates.section = String(body.section).trim();
+  if (body.category !== undefined) updates.category = String(body.category).trim();
+  if (body.title !== undefined) updates.title = String(body.title).trim();
+  if (body.subtitle !== undefined) updates.subtitle = String(body.subtitle).trim();
+  if (body.content !== undefined) updates.content = String(body.content).trim();
+  if (body.icon !== undefined) updates.icon = String(body.icon).trim();
+  if (body.displayOrder !== undefined) {
+    const order = Number(body.displayOrder);
+    updates.displayOrder = Number.isFinite(order) ? Math.trunc(order) : 0;
+  }
+  if (body.active !== undefined) updates.active = !!body.active;
+
+  try {
+    const [row] = await ctx.db.update(schema.infoCardsTable).set(updates).where(eq(schema.infoCardsTable.id, id)).returning();
+    if (!row) return error("Card not found", 404);
+    await writeAuditLog(ctx, "update_info_card", `Info Card "${row.title}"`, { id, updates: Object.keys(updates) });
+    return json(row);
+  } catch (err) {
+    console.error("info-cards update failed:", err);
+    return error(`Failed to update card: ${err instanceof Error ? err.message : "unknown error"}`, 500);
+  }
+});
+
+route("DELETE", ["info-cards", ":id"], async (ctx) => {
+  const adminRes = await requirePermission(ctx, "manage_rules");
+  if (adminRes instanceof Response) return adminRes;
+  const id = Number(ctx.pathParams.id);
+  const [row] = await ctx.db.delete(schema.infoCardsTable).where(eq(schema.infoCardsTable.id, id)).returning();
+  if (!row) return error("Card not found", 404);
+  await writeAuditLog(ctx, "delete_info_card", `Info Card "${row.title}"`, { id });
+  return json({ ok: true });
+});
+
 
 route("GET", ["partners"], async (ctx) => {
   const rows = await ctx.db
