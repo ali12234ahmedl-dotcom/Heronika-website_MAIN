@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { pool } from "../../lib/db/src/index.js";
-import { requireAuth, requireOwner } from "../middlewares/auth.js";
+import { requireAuth, requireOwner, isExecutiveStaff } from "../middlewares/auth.js";
 
 const router = Router();
 
@@ -137,7 +137,14 @@ router.patch("/:id", requireAuth, async (req, res) => {
   } finally { client.release(); }
 });
 
-router.post("/toggle", requireAuth, requireOwner, async (req, res) => {
+router.post("/toggle", requireAuth, (req, res, next) => {
+  const admin = (req as any).admin;
+  if (!admin) return res.status(401).json({ error: "Unauthorized" });
+  if (isExecutiveStaff(admin.role)) return next();
+  const perms = Array.isArray(admin.permissions) ? admin.permissions : [];
+  if (perms.includes("manage_ban_appeals") || perms.includes("manage_appeals") || perms.includes("*")) return next();
+  return requireOwner(req, res, next);
+}, async (req, res) => {
   const client = await pool.connect();
   try {
     const { open } = req.body;

@@ -2900,7 +2900,7 @@ function AdminPage() {
   const fetchBanAppealsStatus = useCallback(async () => {
     try {
       const r = await fetch(`${BASE}/api/ban-appeals/status`);
-      if (r.ok) { const d = await r.json(); setBanAppealsOpen(d.open); }
+      if (r.ok) { const d = await r.json(); setBanAppealsOpen(Boolean(d.open)); }
     } catch {}
   }, []);
 
@@ -2908,11 +2908,18 @@ function AdminPage() {
     if (!token) return;
     setBanAppealsToggling(true);
     try {
-      await fetch(`${BASE}/api/ban-appeals/toggle`, {
+      const r = await fetch(`${BASE}/api/ban-appeals/toggle`, {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ open }),
       });
-      setBanAppealsOpen(open);
+      if (r.ok) {
+        setBanAppealsOpen(open);
+      } else {
+        const d = await r.json().catch(() => ({}));
+        alert(`Failed to toggle Ban Appeals: ${d.error || r.status}`);
+      }
+    } catch (err) {
+      alert(`Network error toggling Ban Appeals: ${err}`);
     } finally { setBanAppealsToggling(false); }
   };
 

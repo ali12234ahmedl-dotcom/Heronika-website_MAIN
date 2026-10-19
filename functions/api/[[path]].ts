@@ -3345,7 +3345,24 @@ route("POST", ["staff-applications", "toggle"], async (ctx) => {
 
 route("GET", ["ban-appeals", "status"], async (ctx) => {
   const [row] = await ctx.db.select({ open: schema.siteSettingsTable.banAppealsOpen }).from(schema.siteSettingsTable).limit(1);
-  return json({ open: row?.open ?? false });
+  return json({ open: !!row?.open });
+});
+
+route("POST", ["ban-appeals", "toggle"], async (ctx) => {
+  const admin = await requireAdmin(ctx);
+  if (admin instanceof Response) return admin;
+  const allowed = (await hasEffectivePermission(ctx, admin, "manage_ban_appeals")) || !(await requireOwnerOf(ctx) instanceof Response);
+  if (!allowed) return error("Access denied: permission manage_ban_appeals required", 403);
+
+  const { open } = ctx.body as any || {};
+  const [existing] = await ctx.db.select({ id: schema.siteSettingsTable.id }).from(schema.siteSettingsTable).limit(1);
+  if (existing) {
+    await ctx.db.update(schema.siteSettingsTable).set({ banAppealsOpen: !!open }).where(eq(schema.siteSettingsTable.id, existing.id));
+  } else {
+    await ctx.db.insert(schema.siteSettingsTable).values({ banAppealsOpen: !!open });
+  }
+  await writeAuditLog(ctx, open ? "open_ban_appeals" : "close_ban_appeals", "Ban Appeals", { open: !!open });
+  return json({ ok: true, open: !!open });
 });
 
 route("GET", ["ban-appeals", "form"], async (ctx) => {
