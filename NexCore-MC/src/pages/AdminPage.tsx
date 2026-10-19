@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useCallback, useMemo, Component } from "react";
+import { useState, useEffect, useCallback, useMemo, Component } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAnnouncements, type Announcement, type AnnouncementType } from "@/hooks/useAnnouncements";
 import { useServerSettings } from "@/contexts/ServerSettingsContext";
@@ -227,7 +227,7 @@ const BLANK_STORE_FORM: StoreForm = {
 };
 
 const BLANK_GM_FORM: GmForm = {
-  title: "", icon: "âš” ", status: "active", players: "Open",
+  title: "", icon: "⚔️ ", status: "active", players: "Open",
   description: "", features: [], colorTheme: "red", displayOrder: 0,
 };
 
@@ -633,11 +633,11 @@ function GradientPicker({ start, end, onStart, onEnd }: {
         <ColorWheel label="End color" value={end} onChange={onEnd} />
       </div>
       <p className="text-[10px] font-sans text-muted-foreground/70 leading-snug">
-        Paste any Discord role color here â€” hex like <span className="font-mono text-muted-foreground">#5865f2</span> or Discord decimal number (e.g. <span className="font-mono text-muted-foreground">5793266</span>).
+        Paste any Discord role color here — hex like <span className="font-mono text-muted-foreground">#5865f2</span> or Discord decimal number (e.g. <span className="font-mono text-muted-foreground">5793266</span>).
       </p>
       <div className="flex flex-wrap gap-1.5">
         {GRADIENT_PRESETS.map((p, i) => (
-          <button key={i} type="button" title={`${p.start} â†’ ${p.end}`}
+          <button key={i} type="button" title={`${p.start} → ${p.end}`}
             onClick={() => { onStart(p.start); onEnd(p.end); }}
             className={`w-8 h-8 rounded-lg border border-border/50 hover:scale-110 transition-transform ${start === p.start && end === p.end ? "ring-2 ring-white/70" : ""}`}
             style={{ background: `linear-gradient(135deg, ${p.start}, ${p.end})` }} />
@@ -949,7 +949,7 @@ function TeamAppReviewModal({ app, status, notes, saving, teamLabel, onStatus, o
             ))}
           </div>
 
-          {/* Ordered Q&A â€” same layout as the applicant sees */}
+          {/* Ordered Q&A — same layout as the applicant sees */}
           {orderedQAs.length > 0 && (
             <div>
               <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-2">Application Responses</p>
@@ -1075,7 +1075,7 @@ function TierTestsSection({ token }: { token: string }) {
     if (!f) return;
     const ext = (f.name.split(".").pop() || "").toLowerCase();
     if (ext !== "png" && ext !== "jpg" && ext !== "jpeg") { setErr("Photo must be a .png or .jpg image"); return; }
-    if (f.size > 800 * 1024) { setErr("Photo too large â€” keep it under ~800 KB"); return; }
+    if (f.size > 800 * 1024) { setErr("Photo too large — keep it under ~800 KB"); return; }
     const reader = new FileReader();
     reader.onload = () => { setPhoto(String(reader.result)); setPhotoName(f.name); setErr(""); };
     reader.readAsDataURL(f);
@@ -1122,7 +1122,7 @@ function TierTestsSection({ token }: { token: string }) {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="font-display font-black text-white text-2xl uppercase">Tier Tests</h1>
-          <p className="text-muted-foreground text-sm font-sans">Ranks shown on the Tier Tests leaderboard â€” auto-sorted by tier</p>
+          <p className="text-muted-foreground text-sm font-sans">Ranks shown on the Tier Tests leaderboard — auto-sorted by tier</p>
         </div>
       </div>
 
@@ -1198,7 +1198,7 @@ function TierTestsSection({ token }: { token: string }) {
                           <span className="font-sans font-semibold text-white">{p.ign}</span>
                         </div>
                       </td>
-                      <td className="p-4 text-sm text-muted-foreground font-sans">{p.tester || "â€”"}</td>
+                      <td className="p-4 text-sm text-muted-foreground font-sans">{p.tester || "—"}</td>
                       <td className="p-4">
                         <span className="px-2.5 py-1 rounded-lg text-xs font-heading font-bold uppercase tracking-wider text-white" style={{ background: "linear-gradient(135deg, hsl(var(--primary) / .7), hsl(var(--secondary) / .7))" }}>
                           TIER {p.tier}
@@ -1277,7 +1277,7 @@ function AdminPage() {
   const [resetPwForm, setResetPwForm] = useState({ newPassword: "", confirm: "" });
   const [playerRolesDraft, setPlayerRolesDraft] = useState<string[]>(["player"]);
 
-  // â”€â”€ Team / Staff state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Team / Staff state ──────────────────────────────────────────────
   const [staffList, setStaffList] = useState<AdminUser[]>([]);
   const [staffLoading, setStaffLoading] = useState(false);
   const [showAddStaff, setShowAddStaff] = useState(false);
@@ -1513,7 +1513,7 @@ function AdminPage() {
   const [deleteBuilderAppConfirm, setDeleteBuilderAppConfirm] = useState<number | null>(null);
   const [deleteDeveloperAppConfirm, setDeleteDeveloperAppConfirm] = useState<number | null>(null);
 
-  // â”€â”€ Mute Appeals state
+  // ── Mute Appeals state
   const [muteAppeals, setMuteAppeals] = useState<MuteAppeal[]>([]);
   const [muteAppealsLoading, setMuteAppealsLoading] = useState(false);
   const [selectedMuteAppeal, setSelectedMuteAppeal] = useState<MuteAppeal | null>(null);
@@ -1522,7 +1522,7 @@ function AdminPage() {
   const [muteAppealSaving, setMuteAppealSaving] = useState(false);
   const [deleteMuteAppealConfirm, setDeleteMuteAppealConfirm] = useState<number | null>(null);
 
-  // â”€â”€ Reports state
+  // ── Reports state
   const [reports, setReports] = useState<PlayerReport[]>([]);
   const [reportsLoading, setReportsLoading] = useState(false);
   const [selectedReport, setSelectedReport] = useState<PlayerReport | null>(null);
@@ -1531,7 +1531,7 @@ function AdminPage() {
   const [reportSaving, setReportSaving] = useState(false);
   const [deleteReportConfirm, setDeleteReportConfirm] = useState<number | null>(null);
 
-  // â”€â”€ Suggestions state
+  // ── Suggestions state
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [selectedSuggestion, setSelectedSuggestion] = useState<Suggestion | null>(null);
@@ -1540,7 +1540,7 @@ function AdminPage() {
   const [suggestionSaving, setSuggestionSaving] = useState(false);
   const [deleteSuggestionConfirm, setDeleteSuggestionConfirm] = useState<number | null>(null);
 
-  // â”€â”€ Feedback state
+  // ── Feedback state
   const [feedbackList, setFeedbackList] = useState<Feedback[]>([]);
   const [feedbackLoading, setFeedbackLoading] = useState(false);
   const [selectedFeedback, setSelectedFeedback] = useState<Feedback | null>(null);
@@ -1562,7 +1562,7 @@ function AdminPage() {
   const [formSaveError, setFormSaveError] = useState("");
   const [builderTarget, setBuilderTarget] = useState<"staff" | "ban" | "partner" | "builder" | "developer">("staff");
 
-  // â”€â”€ Audit log state
+  // ── Audit log state
   const [auditLogs, setAuditLogs] = useState<{ id: number; action: string; actor: string; actorRole: string; target?: string; details?: string; createdAt: string }[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditPage, setAuditPage] = useState(1);
@@ -1571,7 +1571,7 @@ function AdminPage() {
   const [auditExpandedId, setAuditExpandedId] = useState<number | null>(null);
   const AUDIT_PAGE_SIZE = 25;
 
-  // â”€â”€ Permissions Tab & Overrides state
+  // ── Permissions Tab & Overrides state
   const [selectedRoleForPerms, setSelectedRoleForPerms] = useState<string>("Apprentice");
   const [roleBasePermsDraft, setRoleBasePermsDraft] = useState<string[]>(DEFAULT_ROLE_BASE_PERMISSIONS.Apprentice || []);
   const [overrideModalMember, setOverrideModalMember] = useState<PlayerAccount | AdminUser | null>(null);
@@ -1691,7 +1691,7 @@ function AdminPage() {
   const [rulesManagerOpen, setRulesManagerOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<any>(null);
 
-  // â”€â”€ 1-Click Export Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── 1-Click Export Helpers ──────────────────────────────────────────
   const exportDataToCSV = (filename: string, rows: Record<string, any>[]) => {
     if (!rows || rows.length === 0) {
       alert("No data available to export.");
@@ -1734,7 +1734,7 @@ function AdminPage() {
     downloadAnchor.remove();
   };
 
-  // â”€â”€ Visual Analytics Data â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Visual Analytics Data ───────────────────────────────────────────
   const revenueTrendData = useMemo(() => {
     const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     return days.map((day, idx) => {
@@ -2009,7 +2009,7 @@ function AdminPage() {
     fetchGamemodes();
   };
 
-  // â”€â”€ Initial load & tab-switch triggers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Initial load & tab-switch triggers ──────────────────────────────
   useEffect(() => {
     fetchRoleColors();
     if (!token) {
@@ -2074,7 +2074,7 @@ function AdminPage() {
     if (activeTab === "logs" && isExecutive) { fetchAuditLogs(1, auditFilter); }
   }, [activeTab, token, admin]);
 
-  // â”€â”€ Auth â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Auth ─────────────────────────────────────────────────────────────
   const login = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginLoading(true);
@@ -2122,7 +2122,7 @@ function AdminPage() {
 
 
 
-  // Authenticated fetch â€” auto-logout on 401
+  // Authenticated fetch — auto-logout on 401
   const apiFetch = async (url: string, options: RequestInit = {}): Promise<Response> => {
     const headers: Record<string, string> = { ...(options.headers as Record<string, string> || {}) };
     if (token) headers["Authorization"] = `Bearer ${token}`;
@@ -2294,7 +2294,7 @@ function AdminPage() {
     setPlayerAction(null);
   };
 
-  // â”€â”€ Permission Overrides & Member functions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Permission Overrides & Member functions ─────────────────────────
   const openMemberOverrides = (member: PlayerAccount | AdminUser, memberType: "player" | "staff" = "player") => {
     setOverrideModalMember(member);
     setOverrideMemberType(memberType);
@@ -2354,7 +2354,7 @@ function AdminPage() {
     });
   };
 
-  // â”€â”€ Staff management functions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Staff management functions ──────────────────────────────────────
   const addStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     setStaffError(""); setStaffSuccess("");
@@ -2957,7 +2957,7 @@ function AdminPage() {
     fetchDeveloperApps();
   };
 
-  // â”€â”€ Mute Appeals handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Mute Appeals handlers ─────────────────────────────────────
   // ---- Account linking -------------------------------------------------
   // The website cannot see the game database, so everything here was pushed
   // across by the Discord bot. Unlinking from this screen queues the removal
@@ -3037,7 +3037,7 @@ function AdminPage() {
     fetchMuteAppeals();
   };
 
-  // â”€â”€ Reports handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Reports handlers ──────────────────────────────────────────
   const fetchReports = useCallback(async () => {
     if (!token) return;
     setReportsLoading(true);
@@ -3067,7 +3067,7 @@ function AdminPage() {
     fetchReports();
   };
 
-  // â”€â”€ Suggestions handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Suggestions handlers ──────────────────────────────────────
   const fetchSuggestions = useCallback(async () => {
     if (!token) return;
     setSuggestionsLoading(true);
@@ -3097,7 +3097,7 @@ function AdminPage() {
     fetchSuggestions();
   };
 
-  // â”€â”€ Feedback handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Feedback handlers ─────────────────────────────────────────
   const fetchFeedback = useCallback(async () => {
     if (!token) return;
     setFeedbackLoading(true);
@@ -3301,7 +3301,7 @@ function AdminPage() {
         setFormSaveError(d.error || `Save failed (${r.status})`);
       }
     } catch {
-      setFormSaveError("Network error â€” could not save.");
+      setFormSaveError("Network error — could not save.");
     } finally { setFormSaving(false); }
   };
 
@@ -3603,7 +3603,7 @@ function AdminPage() {
                 <input
                   type={showLoginPw ? "text" : "password"} required value={loginForm.password}
                   onChange={e => setLoginForm(f => ({ ...f, password: e.target.value }))}
-                  placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
+                  placeholder="••••••••"
                   className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 pr-10 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
                 />
                 <button type="button" onClick={() => setShowLoginPw(v => !v)}
@@ -3778,7 +3778,7 @@ function AdminPage() {
                     )}
                   </div>
 
-                  {/* â”€â”€ Interactive Visual Analytics & Charts â”€â”€ */}
+                  {/* ── Interactive Visual Analytics & Charts ── */}
                   {hasPermission("manage_store") && (
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
                       {/* Weekly Revenue Trend Area Chart */}
@@ -4134,7 +4134,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                               <span className="text-xs text-muted-foreground capitalize">· {order.gamemode}</span>
                             </div>
                             <div className="flex items-center gap-3 text-xs text-muted-foreground font-sans flex-wrap">
-                              <span>ðŸ‘¤ <strong className="text-white">{order.playerUsername}</strong></span>
+                              <span>Account: <strong className="text-white">{order.playerUsername}</strong></span>
                               <span>IGN:  <strong className="text-white">{order.minecraftUsername}</strong></span>
                               <span className="text-primary font-bold">$ {order.price}</span>
                               <span>#{order.id} · {new Date(order.createdAt).toLocaleString()}</span>
@@ -4386,7 +4386,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                                       }}
                                       className="hover:opacity-80 text-white cursor-pointer ml-0.5"
                                     >
-                                      Ã—
+                                      ×
                                     </span>
                                   )}
                                 </span>
@@ -4830,7 +4830,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
               </AnimatePresence>
             </div>
           )}
-          {/* â”€â”€ Team Management (Staff) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Team Management (Staff) ───────────────────────── */}
           {activeTab === "staff" && hasTabAccess("staff") && (
             <div>
               <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
@@ -4914,7 +4914,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         Permissions & tab access for this member will automatically inherit from their assigned role ({staffForm.role}) and can be customized anytime via Overrides.
                       </p>
                       {staffError && <p className="text-red-400 text-sm font-sans">{staffError}</p>}
-                      {staffSuccess && <p className="text-green-400 text-sm font-sans">âœ“ {staffSuccess}</p>}
+                      {staffSuccess && <p className="text-green-400 text-sm font-sans">✓ {staffSuccess}</p>}
 
                       <div className="flex justify-end gap-2 pt-2">
                         <button type="button" onClick={() => setShowAddStaff(false)} className="px-4 py-2 rounded-xl border border-border/50 text-muted-foreground hover:text-white text-xs font-heading uppercase">Cancel</button>
@@ -5161,7 +5161,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* â”€â”€ Settings Tab â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Settings Tab ───────────────────────────────────── */}
           {activeTab === "settings" && (
             <div className="max-w-3xl">
               <div className="mb-6">
@@ -5249,7 +5249,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                               {c.name || role}
                             </span>
                             <div className="flex items-center gap-1.5">
-                              <span className="text-[10px] font-mono text-muted-foreground/70">{c.start} â†’ {c.end}</span>
+                              <span className="text-[10px] font-mono text-muted-foreground/70">{c.start} → {c.end}</span>
                               {isCustom && (
                                 <>
                                   {deleteRoleConfirm === role ? (
@@ -5373,7 +5373,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       <Save className="w-4 h-4" /> Save Role Colors Everywhere
                     </button>
                   </div>
-                  {colorSuccess && <p className="text-green-400 text-sm font-sans mt-3">âœ“ {colorSuccess}</p>}
+                  {colorSuccess && <p className="text-green-400 text-sm font-sans mt-3">✓ {colorSuccess}</p>}
                 </div>
               )}
 
@@ -5426,7 +5426,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           />
                           <button
                             onClick={() => saveExtraSettings({ whyChooseUs: whyChooseUs.filter((_, i) => i !== idx) })}
-                            className="px-3 text-red-400 hover:text-red-300 text-xs font-bold">âœ•</button>
+                            className="px-3 text-red-400 hover:text-red-300 text-xs font-bold">✕</button>
                         </div>
                       </div>
                     ))}
@@ -5510,7 +5510,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       );
                     })}
                   </div>
-                  {colorSuccess && <p className="text-green-400 text-sm font-sans mt-3">âœ“ {colorSuccess}</p>}
+                  {colorSuccess && <p className="text-green-400 text-sm font-sans mt-3">✓ {colorSuccess}</p>}
                 </div>
               )}
 
@@ -5605,7 +5605,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         />
                         {key === "discordWebhookUrl" && (
                           <div className="flex items-start gap-2">
-                            <p className="text-muted-foreground text-[11px] mt-1 font-sans">Discord: Server Settings â†’ Integrations â†’ Webhooks â†’ New Webhook â†’ Copy URL</p>
+                            <p className="text-muted-foreground text-[11px] mt-1 font-sans">Discord: Server Settings → Integrations → Webhooks → New Webhook → Copy URL</p>
                             <button
                               type="button"
                               disabled={webhookTestLoading || !(siteForm as any).discordWebhookUrl}
@@ -5617,19 +5617,19 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                                   const d = await r.json();
                                   setWebhookTestResult({ ok: r.ok, msg: d.message || d.error || "Unknown response" });
                                 } catch {
-                                  setWebhookTestResult({ ok: false, msg: "Network error â€” could not reach the server" });
+                                  setWebhookTestResult({ ok: false, msg: "Network error — could not reach the server" });
                                 } finally {
                                   setWebhookTestLoading(false);
                                 }
                               }}
                               className="mt-2 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider bg-violet-500/15 border border-violet-500/40 text-violet-400 hover:bg-violet-500/25 transition-all disabled:opacity-50"
                             >
-                              {webhookTestLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <span>ðŸ“¡</span>}
+                              {webhookTestLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <span>📡</span>}
                               {webhookTestLoading ? "Sending..." : "Test Webhook"}
                             </button>
                             {webhookTestResult && (
                               <p className={`text-[11px] mt-1 font-sans ${webhookTestResult.ok ? "text-green-400" : "text-red-400"}`}>
-                                {webhookTestResult.ok ? "âœ“" : "âœ—"} {webhookTestResult.msg}
+                                {webhookTestResult.ok ? "✓" : "✕"} {webhookTestResult.msg}
                               </p>
                             )}
                           </div>
@@ -5637,7 +5637,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       </div>
                     ))}
                     {siteError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {siteError}</p>}
-                    {siteSuccess && <p className="text-green-400 text-sm font-sans">âœ“ {siteSuccess}</p>}
+                    {siteSuccess && <p className="text-green-400 text-sm font-sans">✓ {siteSuccess}</p>}
                     <button type="submit" disabled={siteLoading}
                       className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all disabled:opacity-60">
                       {siteLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
@@ -5667,7 +5667,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     <div>
                       <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Banner Text</label>
                       <input value={siteForm.bannerText} onChange={e => setSiteForm(f => ({ ...f, bannerText: e.target.value }))}
-                        placeholder="ðŸŽ‰ Summer sale! 20% off all ranks this weekend."
+                        placeholder="🎉 Summer sale! 20% off all ranks this weekend."
                         className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
                     </div>
                     <div className="grid grid-cols-2 gap-3">
@@ -5693,7 +5693,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       Save Banner Settings
                     </button>
                     {siteError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {siteError}</p>}
-                    {siteSuccess && <p className="text-green-400 text-sm font-sans">âœ“ {siteSuccess}</p>}
+                    {siteSuccess && <p className="text-green-400 text-sm font-sans">✓ {siteSuccess}</p>}
                   </div>
                 </div>
               )}
@@ -5731,7 +5731,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       Save Maintenance Settings
                     </button>
                     {siteError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {siteError}</p>}
-                    {siteSuccess && <p className="text-green-400 text-sm font-sans">âœ“ {siteSuccess}</p>}
+                    {siteSuccess && <p className="text-green-400 text-sm font-sans">✓ {siteSuccess}</p>}
                   </div>
                 </div>
               )}
@@ -5867,7 +5867,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       Save Logo & Discord Embed Settings
                     </button>
                     {siteError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {siteError}</p>}
-                    {siteSuccess && <p className="text-green-400 text-sm font-sans">âœ“ {siteSuccess}</p>}
+                    {siteSuccess && <p className="text-green-400 text-sm font-sans">✓ {siteSuccess}</p>}
                   </div>
                 </div>
               )}
@@ -5882,7 +5882,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     The scrolling ticker on the home page hero. Separate items with a <code className="bg-white/10 px-1 rounded text-white">|</code> character. Leave blank to use defaults.
                   </p>
                   <textarea value={siteForm.tickerText} onChange={e => setSiteForm(f => ({ ...f, tickerText: e.target.value }))}
-                    rows={3} placeholder="âš”  LifeSteal Season 1 is LIVE | ðŸ›  BedWars is LIVE | ðŸŽ‰ Join now | ðŸ’Ž Prizes Available"
+                    rows={3} placeholder="⚔️ LifeSteal Season 1 is LIVE | 🛏️ BedWars is LIVE | 🎉 Join now | 💎 Prizes Available"
                     className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none mb-3" />
                   <button type="button" disabled={siteLoading} onClick={saveSiteSettings as unknown as React.MouseEventHandler}
                     className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all disabled:opacity-60">
@@ -5890,7 +5890,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     Save Ticker
                   </button>
                   {siteError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {siteError}</p>}
-                  {siteSuccess && <p className="text-green-400 text-sm font-sans">âœ“ {siteSuccess}</p>}
+                  {siteSuccess && <p className="text-green-400 text-sm font-sans">✓ {siteSuccess}</p>}
                 </div>
               )}
 
@@ -5923,7 +5923,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     helpText="Upload any image file from your device or paste an image URL. Leave empty to use your Minecraft skin."
                   />
                   {avatarError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {avatarError}</p>}
-                  {avatarSuccess && <p className="text-green-400 text-sm font-sans">âœ“ {avatarSuccess}</p>}
+                  {avatarSuccess && <p className="text-green-400 text-sm font-sans">✓ {avatarSuccess}</p>}
                   <button type="submit" disabled={avatarLoading}
                     className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all disabled:opacity-60">
                     {avatarLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}
@@ -5948,7 +5948,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           type={showPws[field] ? "text" : "password"} required
                           value={pwForm[field]}
                           onChange={e => setPwForm(f => ({ ...f, [field]: e.target.value }))}
-                          placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
+                          placeholder="••••••••"
                           className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 pr-10 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
                         />
                         <button type="button" onClick={() => setShowPws(p => ({ ...p, [field]: !p[field] }))}
@@ -5959,7 +5959,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     </div>
                   ))}
                   {pwError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {pwError}</p>}
-                  {pwSuccess && <p className="text-green-400 text-sm font-sans">âœ“ {pwSuccess}</p>}
+                  {pwSuccess && <p className="text-green-400 text-sm font-sans">✓ {pwSuccess}</p>}
                   <button type="submit" disabled={pwLoading}
                     className="w-full flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60 mt-1">
                     {pwLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
@@ -5970,7 +5970,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* â”€â”€ Store â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Store ─────────────────────────────────────── */}
           {activeTab === "store" && hasTabAccess("store") && (
             <div>
               <div className="flex items-center justify-between mb-6">
@@ -6002,7 +6002,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </h2>
                         <div className="bg-card border border-border/40 rounded-2xl overflow-hidden">
                           {catItems.length === 0 ? (
-                            <div className="p-6 text-center text-muted-foreground text-sm">No items â€” click Add Item to get started</div>
+                            <div className="p-6 text-center text-muted-foreground text-sm">No items — click Add Item to get started</div>
                           ) : (
                             <table className="w-full text-sm">
                               <thead>
@@ -6030,7 +6030,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                                     <td className="p-3 hidden md:table-cell">
                                       {item.badge ? (
                                         <span className="px-2 py-0.5 rounded-full text-xs font-heading font-bold bg-primary/10 text-primary border border-primary/30">{item.badge}</span>
-                                      ) : <span className="text-muted-foreground text-xs">â€”</span>}
+                                      ) : <span className="text-muted-foreground text-xs">-</span>}
                                     </td>
                                     <td className="p-3 hidden lg:table-cell">
                                       <span className="text-xs text-muted-foreground font-heading capitalize">{item.colorTheme}</span>
@@ -6065,7 +6065,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* â”€â”€ Gamemodes â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Gamemodes ──────────────────────────────────── */}
           {activeTab === "gamemodes" && hasTabAccess("gamemodes") && (
             <div>
               <div className="flex items-center justify-between mb-6">
@@ -6081,7 +6081,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
               {gmsLoading ? (
                 <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
               ) : gamemodesList.length === 0 ? (
-                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center text-muted-foreground">No gamemodes â€” click Add Gamemode to get started</div>
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center text-muted-foreground">No gamemodes — click Add Gamemode to get started</div>
               ) : (
                 <div className="space-y-4">
                   {gamemodesList.sort((a, b) => a.displayOrder - b.displayOrder).map(gm => (
@@ -6126,13 +6126,13 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* â”€â”€ Vote Sites â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Vote Sites ─────────────────────────────────── */}
           {activeTab === "vote-sites" && hasTabAccess("vote-sites") && (
             <div>
               <div className="flex items-center justify-between mb-6">
                 <div>
                   <h1 className="font-display font-black text-white text-2xl uppercase">Vote Sites</h1>
-                  <p className="text-muted-foreground text-sm font-sans">Manage vote sites shown on the Vote page â€” add custom URLs and names</p>
+                  <p className="text-muted-foreground text-sm font-sans">Manage vote sites shown on the Vote page — add custom URLs and names</p>
                 </div>
                 <button onClick={() => openVsForm(null)}
                   className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all">
@@ -6142,7 +6142,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
               {vsLoading ? (
                 <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
               ) : voteSitesList.length === 0 ? (
-                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center text-muted-foreground">No vote sites â€” click Add Vote Site to get started</div>
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center text-muted-foreground">No vote sites — click Add Vote Site to get started</div>
               ) : (
                 <div className="space-y-4">
                   {voteSitesList.sort((a, b) => a.displayOrder - b.displayOrder).map(vs => (
@@ -6159,7 +6159,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                               className="text-xs text-primary/70 hover:text-primary font-sans flex items-center gap-1 truncate">
                               <ExternalLink className="w-3 h-3 shrink-0" /> {vs.url}
                             </a>
-                            {vs.reward && <p className="text-muted-foreground text-xs mt-1 font-heading">ðŸŽ {vs.reward} · â° {vs.cooldown}</p>}
+                            {vs.reward && <p className="text-muted-foreground text-xs mt-1 font-heading">🎁 {vs.reward} · ⏱️ {vs.cooldown}</p>}
                           </div>
                         </div>
                         <div className="flex gap-1.5 shrink-0">
@@ -6181,7 +6181,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* â”€â”€ Staff Applications â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Staff Applications ──────────────────────── */}
           {activeTab === "staff-apps" && hasTabAccess("staff-apps") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
@@ -6261,7 +6261,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* â”€â”€ Builder Applications â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Builder Applications ───────────────────────────── */}
           {activeTab === "builder-apps" && hasTabAccess("builder-apps") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
@@ -6341,7 +6341,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* â”€â”€ Developer Applications â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Developer Applications ─────────────────────────── */}
           {activeTab === "developer-apps" && hasTabAccess("developer-apps") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
@@ -6421,7 +6421,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* â”€â”€ Ban Appeals â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Ban Appeals ─────────────────────────────────── */}
           {activeTab === "ban-appeals" && hasTabAccess("ban-appeals") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
@@ -6511,7 +6511,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 </div>
               )}
 
-              {/* Ban Appeal Review Modal â€” inline within tab for reliable z-index */}
+              {/* Ban Appeal Review Modal — inline within tab for reliable z-index */}
               <AnimatePresence>
                 {selectedAppeal && (
                   <motion.div
@@ -6662,7 +6662,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
           )}
 
 
-          {/* â”€â”€ Mute Appeals â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Mute Appeals ─────────────────────────────────── */}
           {activeTab === "link" && hasTabAccess("link") && (
             <div className="space-y-6">
               <div>
@@ -6712,7 +6712,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   <div>
                     <p className="text-xs text-muted-foreground font-sans mb-3">
                       Days a player must wait after a punishment before applying. Counted from their last
-                      one â€” set a value to 0 to ignore it entirely.
+                      one — set a value to 0 to ignore it entirely.
                     </p>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                       {[
@@ -6742,7 +6742,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       disabled={linkSaving}
                       className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-white text-xs font-heading font-bold uppercase tracking-wider hover:bg-primary/90 transition-colors disabled:opacity-60"
                     >
-                      <Save className="w-3.5 h-3.5" /> {linkSaving ? "Savingâ€¦" : "Save rules"}
+                      <Save className="w-3.5 h-3.5" /> {linkSaving ? "Saving..." : "Save rules"}
                     </button>
                     {linkSaved && <span className="text-xs text-green-400 font-sans">Saved.</span>}
                   </div>
@@ -6753,7 +6753,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 <input
                   value={linkQuery}
                   onChange={(e) => setLinkQuery(e.target.value)}
-                  placeholder="Search by Minecraft name, account, email or Discordâ€¦"
+                  placeholder="Search by Minecraft name, account, email or Discord..."
                   className="flex-1 bg-card border border-border/40 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
                 />
                 <button
@@ -6801,7 +6801,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                               )}
                             </div>
                             <p className="text-muted-foreground text-xs font-sans">
-                              Account: {l.username || "â€”"}{l.discordName ? ` · Discord: ${l.discordName}` : ""}
+                              Account: {l.username || "—"}{l.discordName ? ` · Discord: ${l.discordName}` : ""}
                             </p>
                             <p className="text-muted-foreground/60 text-xs font-sans mt-0.5 break-all">{l.uuid}</p>
                             {l.updatedAt && (
@@ -6912,7 +6912,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           ))}
                         </div>
 
-                        {/* Appeal Q&A â€” numbered, matching form order */}
+                        {/* Appeal Q&A — numbered, matching form order */}
                         {(() => {
                           const rawA = typeof selectedMuteAppeal.customAnswers === "string" ? JSON.parse(selectedMuteAppeal.customAnswers || "{}") : (selectedMuteAppeal.customAnswers ?? {});
                           const answers = rawA as Record<string, string>;
@@ -6984,7 +6984,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* â”€â”€ Reports â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Reports ──────────────────────────────────────── */}
           {activeTab === "reports" && hasTabAccess("reports") && (
             <div className="space-y-6">
               <div>
@@ -7015,7 +7015,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap mb-0.5">
                               <span className="text-white font-heading font-bold">{report.minecraftUsername}</span>
-                              <span className="text-muted-foreground text-xs font-sans">â†’ reported</span>
+                              <span className="text-muted-foreground text-xs font-sans">→ reported</span>
                               <span className="text-white font-heading font-bold">{report.reportedPlayer}</span>
                               <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${statusCfg.color}`}>{statusCfg.label}</span>
                             </div>
@@ -7086,7 +7086,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* â”€â”€ Suggestions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Suggestions ──────────────────────────────────── */}
           {activeTab === "suggestions" && hasTabAccess("suggestions") && (
             <div className="space-y-6">
               <div>
@@ -7158,7 +7158,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </div>
                         <ApplicantProfileCard ign={selectedSuggestion.minecraftUsername} discord={selectedSuggestion.discordUsername} getRoleGradient={getRoleGradient} token={token} />
                         <div className="grid grid-cols-2 gap-3">
-                          {[["From", selectedSuggestion.minecraftUsername], ["Category", selectedSuggestion.category || "â€”"], ["Title", selectedSuggestion.title || "â€”"], ["Submitted", new Date(selectedSuggestion.submittedAt).toLocaleDateString()]].map(([k, v]) => (
+                          {[["From", selectedSuggestion.minecraftUsername], ["Category", selectedSuggestion.category || "—"], ["Title", selectedSuggestion.title || "—"], ["Submitted", new Date(selectedSuggestion.submittedAt).toLocaleDateString()]].map(([k, v]) => (
                             <div key={k} className="bg-background/60 rounded-xl p-3"><p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p><p className="text-white font-sans text-sm font-semibold">{v}</p></div>
                           ))}
                         </div>
@@ -7186,7 +7186,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* â”€â”€ Feedback â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Feedback ──────────────────────────────────────── */}
           {activeTab === "feedback" && hasTabAccess("feedback") && (
             <div className="space-y-6">
               <div>
@@ -7217,7 +7217,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap mb-0.5">
                               <span className="text-white font-heading font-bold">{fb.minecraftUsername}</span>
-                              {fb.rating && <span className="text-xs font-heading text-amber-400">â˜… {fb.rating}</span>}
+                              {fb.rating && <span className="text-xs font-heading text-amber-400">★ {fb.rating}</span>}
                               {fb.category && <span className="text-xs font-heading text-muted-foreground bg-muted/30 border border-border/30 rounded px-2 py-0.5">{fb.category}</span>}
                               <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${statusCfg.color}`}>{statusCfg.label}</span>
                             </div>
@@ -7259,7 +7259,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </div>
                         <ApplicantProfileCard ign={selectedFeedback.minecraftUsername} discord={selectedFeedback.discordUsername} getRoleGradient={getRoleGradient} token={token} />
                         <div className="grid grid-cols-2 gap-3">
-                          {[["From", selectedFeedback.minecraftUsername], ["Rating", selectedFeedback.rating || "â€”"], ["Category", selectedFeedback.category || "â€”"], ["Submitted", new Date(selectedFeedback.submittedAt).toLocaleDateString()]].map(([k, v]) => (
+                          {[["From", selectedFeedback.minecraftUsername], ["Rating", selectedFeedback.rating || "—"], ["Category", selectedFeedback.category || "—"], ["Submitted", new Date(selectedFeedback.submittedAt).toLocaleDateString()]].map(([k, v]) => (
                             <div key={k} className="bg-background/60 rounded-xl p-3"><p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p><p className="text-white font-sans text-sm font-semibold">{v}</p></div>
                           ))}
                         </div>
@@ -7289,7 +7289,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
 
 
 
-          {/* â”€â”€ Partners â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Partners ─────────────────────────────────────── */}
           {activeTab === "partners" && hasTabAccess("partners") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
@@ -7417,7 +7417,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* â”€â”€ Partner Apps â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Partner Apps ──────────────────────────────────── */}
           {activeTab === "partner-apps" && hasTabAccess("partner-apps") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
@@ -7494,7 +7494,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       <div className="flex items-start justify-between mb-4">
                         <div>
                           <h3 className="font-display font-bold text-white text-lg">{selectedPartnerApp.name}</h3>
-                          <p className="text-muted-foreground text-sm">{selectedPartnerApp.platform} â€¢ {selectedPartnerApp.subscriberCount}</p>
+                          <p className="text-muted-foreground text-sm">{selectedPartnerApp.platform} • {selectedPartnerApp.subscriberCount}</p>
                         </div>
                         <button onClick={() => setSelectedPartnerApp(null)} className="p-2 rounded-xl text-muted-foreground hover:text-white hover:bg-white/5 transition-colors"><X className="w-4 h-4" /></button>
                       </div>
@@ -7571,7 +7571,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* â”€â”€ Rules & Information Management â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Rules & Information Management ───────────────── */}
           {activeTab === "rules" && hasTabAccess("rules") && (
             <div className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -7644,7 +7644,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 </button>
               </div>
 
-              {/* â”€â”€ Sub-tab 1: SERVER RULES â”€â”€ */}
+              {/* ── Sub-tab 1: SERVER RULES ── */}
               {rulesActiveSubTab === "rules" && (
                 <div className="space-y-6">
                   {/* Notice Boxes on Rules Page */}
@@ -7716,7 +7716,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     {rulesLoading ? (
                       <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
                     ) : rulesList.length === 0 ? (
-                      <div className="bg-card border border-border/40 rounded-2xl p-12 text-center text-muted-foreground">No rules yet â€” click Add Rule</div>
+                      <div className="bg-card border border-border/40 rounded-2xl p-12 text-center text-muted-foreground">No rules yet — click Add Rule</div>
                     ) : (
                       <div className="space-y-2">
                         {rulesList.map(rule => (
@@ -7757,7 +7757,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 </div>
               )}
 
-              {/* â”€â”€ Sub-tab 2: STAFF INFORMATION â”€â”€ */}
+              {/* ── Sub-tab 2: STAFF INFORMATION ── */}
               {rulesActiveSubTab === "staff-info" && (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
@@ -7847,7 +7847,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 </div>
               )}
 
-              {/* â”€â”€ Sub-tab 3: GENERAL INFO â”€â”€ */}
+              {/* ── Sub-tab 3: GENERAL INFO ── */}
               {rulesActiveSubTab === "general" && (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
@@ -7933,7 +7933,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 </div>
               )}
 
-              {/* â”€â”€ Sub-tab: CUSTOM TARGET SECTIONS â”€â”€ */}
+              {/* ── Sub-tab: CUSTOM TARGET SECTIONS ── */}
               {rulesActiveSubTab !== "rules" && rulesActiveSubTab !== "staff-info" && rulesActiveSubTab !== "general" && (() => {
                 const currentSec = targetSections.find(s => s.id === rulesActiveSubTab) || {
                   id: rulesActiveSubTab,
@@ -8078,7 +8078,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* â”€â”€ Global Permissions Matrix Tab â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Global Permissions Matrix Tab ──────────────── */}
           {activeTab === "permissions" && hasTabAccess("permissions") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between flex-wrap gap-3">
@@ -8220,13 +8220,13 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             <TierTestsSection token={token} />
           )}
 
-          {/* â”€â”€ Audit Logs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Audit Logs ──────────────────────────────────── */}
           {activeTab === "logs" && isExecutive && (
             <div className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
                   <h1 className="font-display font-black text-white text-2xl uppercase">Audit Logs</h1>
-                  <p className="text-muted-foreground text-sm font-sans">Administrative action history â€” visible to executive roles only</p>
+                  <p className="text-muted-foreground text-sm font-sans">Administrative action history — visible to executive roles only</p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <select value={auditFilter} onChange={e => { setAuditFilter(e.target.value); fetchAuditLogs(1, e.target.value); }}
@@ -8307,7 +8307,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                                   {log.action.replace(/_/g, " ")}
                                 </span>
                                 {log.target && (
-                                  <span className="text-xs font-sans text-muted-foreground/80 truncate max-w-[200px]">â†’ {log.target}</span>
+                                  <span className="text-xs font-sans text-muted-foreground/80 truncate max-w-[200px]">→ {log.target}</span>
                                 )}
                               </div>
                               <span className="text-[11px] text-muted-foreground/50 font-sans shrink-0">
@@ -8398,7 +8398,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   ))}
                 </div>
 
-                {/* Application Responses â€” numbered Q&A matching form order */}
+                {/* Application Responses — numbered Q&A matching form order */}
                 {(() => {
                   const rawA = typeof selectedApp.customAnswers === "string" ? JSON.parse(selectedApp.customAnswers || "{}") : (selectedApp.customAnswers ?? {});
                   const answers = rawA as Record<string, string>;
@@ -8591,9 +8591,9 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           className="px-2 py-0.5 rounded text-[11px] font-mono bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-border/40 transition-colors">
                           `Code`
                         </button>
-                        <button type="button" onClick={() => setRuleForm(f => ({ ...f, rule: f.rule + (f.rule.endsWith("\n") ? "" : "\n") + "â€¢ " }))}
+                        <button type="button" onClick={() => setRuleForm(f => ({ ...f, rule: f.rule + (f.rule.endsWith("\n") ? "" : "\n") + "• " }))}
                           className="px-2 py-0.5 rounded text-[11px] font-mono bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-border/40 transition-colors">
-                          â€¢ Bullet
+                          • Bullet
                         </button>
                       </div>
                     </div>
@@ -8886,9 +8886,9 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           className="px-2 py-0.5 rounded text-[11px] font-mono bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-border/40 transition-colors">
                           `Code`
                         </button>
-                        <button type="button" onClick={() => setInfoCardForm(f => ({ ...f, content: f.content + (f.content.endsWith("\n") ? "" : "\n") + "â€¢ " }))}
+                        <button type="button" onClick={() => setInfoCardForm(f => ({ ...f, content: f.content + (f.content.endsWith("\n") ? "" : "\n") + "• " }))}
                           className="px-2 py-0.5 rounded text-[11px] font-mono bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-border/40 transition-colors">
-                          â€¢ Bullet
+                          • Bullet
                         </button>
                       </div>
                     </div>
@@ -9658,7 +9658,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
         )}
       </AnimatePresence>
 
-      {/* â”€â”€ Discord-style Permission Overrides Modal â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      {/* ── Discord-style Permission Overrides Modal ──────── */}
       <AnimatePresence>
         {overrideModalMember && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -9682,9 +9682,9 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
 
               <div className="p-5 flex-1 overflow-y-auto space-y-5">
                 <div className="bg-background/60 border border-border/30 rounded-xl p-3.5 text-xs text-muted-foreground font-sans space-y-1.5">
-                  <p>ðŸŸ¢ <strong className="text-green-400">ALLOW:</strong> Explicitly grants permission to this member, overriding role settings.</p>
-                  <p>Note:´ <strong className="text-red-400">DENY:</strong> Explicitly revokes permission from this member, overriding role settings.</p>
-                  <p>âšª <strong className="text-white">INHERIT:</strong> Uses the member's default base role permissions.</p>
+                  <p>🟢 <strong className="text-green-400">ALLOW:</strong> Explicitly grants permission to this member, overriding role settings.</p>
+                  <p>🔴 <strong className="text-red-400">DENY:</strong> Explicitly revokes permission from this member, overriding role settings.</p>
+                  <p>⚪ <strong className="text-white">INHERIT:</strong> Uses the member's default base role permissions.</p>
                 </div>
 
                 {(["Applications & Appeals", "Community & Content", "Administration & Management"] as const).map(catName => (
