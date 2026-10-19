@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, Component } from "react";
+﻿import { useState, useEffect, useCallback, useMemo, Component } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAnnouncements, type Announcement, type AnnouncementType } from "@/hooks/useAnnouncements";
 import { useServerSettings } from "@/contexts/ServerSettingsContext";
@@ -31,6 +31,16 @@ import {
   Download, FileSpreadsheet, FileCode, BarChart2, Link2, Unlink, ShieldCheck,
   ChevronUp, ArrowUp, ArrowDown, Info, Zap, CheckCircle2, Heart, Award, Flame,
 } from "lucide-react";
+import {
+  TargetSection,
+  DEFAULT_TARGET_SECTIONS,
+  AVAILABLE_SECTION_ICONS,
+  fetchTargetSections,
+  saveTargetSections,
+  slugifySectionId,
+  formatSectionTitle,
+  mergeWithCards,
+} from "@/lib/targetSections";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -125,7 +135,7 @@ interface RuleAdmin {
 }
 export interface InfoCard {
   id: number;
-  section: "rules" | "staff-info" | "general";
+  section: string;
   category?: string;
   title: string;
   subtitle?: string;
@@ -210,14 +220,14 @@ const COLOR_THEME_OPTIONS = [
 ];
 
 const BLANK_STORE_FORM: StoreForm = {
-  category: "lifesteal", name: "", price: "", salePrice: "", icon: "⭐", badge: "",
+  category: "lifesteal", name: "", price: "", salePrice: "", icon: "â­", badge: "",
   featured: false, featuredLabel: "Featured",
   features: [], colorTheme: "red", meta: {}, displayOrder: 0,
   amount: "", unit: "Coins", bonus: "", perUnit: "",
 };
 
 const BLANK_GM_FORM: GmForm = {
-  title: "", icon: "⚔️", status: "active", players: "Open",
+  title: "", icon: "âš”ï¸", status: "active", players: "Open",
   description: "", features: [], colorTheme: "red", displayOrder: 0,
 };
 
@@ -226,7 +236,7 @@ interface VoteSiteAdmin {
   reward: string; cooldown: string; colorGradient: string; displayOrder: number; active: boolean;
 }
 type VsForm = { name: string; url: string; icon: string; description: string; reward: string; cooldown: string; colorGradient: string; displayOrder: number; };
-const BLANK_VS_FORM: VsForm = { name: "", url: "", icon: "🗳️", description: "", reward: "", cooldown: "Every 24 hours", colorGradient: "from-primary to-accent", displayOrder: 0 };
+const BLANK_VS_FORM: VsForm = { name: "", url: "", icon: "ðŸ—³ï¸", description: "", reward: "", cooldown: "Every 24 hours", colorGradient: "from-primary to-accent", displayOrder: 0 };
 
 const COLOR_PRESETS = [
   { name: "Red / Orange",    primary: "0 84% 60%",    secondary: "25 95% 53%",  preview: ["#f43f5e", "#f97316"] },
@@ -623,11 +633,11 @@ function GradientPicker({ start, end, onStart, onEnd }: {
         <ColorWheel label="End color" value={end} onChange={onEnd} />
       </div>
       <p className="text-[10px] font-sans text-muted-foreground/70 leading-snug">
-        Paste any Discord role color here — hex like <span className="font-mono text-muted-foreground">#5865f2</span> or Discord decimal number (e.g. <span className="font-mono text-muted-foreground">5793266</span>).
+        Paste any Discord role color here â€” hex like <span className="font-mono text-muted-foreground">#5865f2</span> or Discord decimal number (e.g. <span className="font-mono text-muted-foreground">5793266</span>).
       </p>
       <div className="flex flex-wrap gap-1.5">
         {GRADIENT_PRESETS.map((p, i) => (
-          <button key={i} type="button" title={`${p.start} → ${p.end}`}
+          <button key={i} type="button" title={`${p.start} â†’ ${p.end}`}
             onClick={() => { onStart(p.start); onEnd(p.end); }}
             className={`w-8 h-8 rounded-lg border border-border/50 hover:scale-110 transition-transform ${start === p.start && end === p.end ? "ring-2 ring-white/70" : ""}`}
             style={{ background: `linear-gradient(135deg, ${p.start}, ${p.end})` }} />
@@ -827,7 +837,7 @@ function ApplicantProfileCard({
               )}
               {player?.email && (
                 <span className="text-muted-foreground/75 truncate max-w-[180px]">
-                  ✉️ {player.email}
+                  âœ‰ï¸ {player.email}
                 </span>
               )}
             </div>
@@ -939,7 +949,7 @@ function TeamAppReviewModal({ app, status, notes, saving, teamLabel, onStatus, o
             ))}
           </div>
 
-          {/* Ordered Q&A — same layout as the applicant sees */}
+          {/* Ordered Q&A â€” same layout as the applicant sees */}
           {orderedQAs.length > 0 && (
             <div>
               <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-2">Application Responses</p>
@@ -1065,7 +1075,7 @@ function TierTestsSection({ token }: { token: string }) {
     if (!f) return;
     const ext = (f.name.split(".").pop() || "").toLowerCase();
     if (ext !== "png" && ext !== "jpg" && ext !== "jpeg") { setErr("Photo must be a .png or .jpg image"); return; }
-    if (f.size > 800 * 1024) { setErr("Photo too large — keep it under ~800 KB"); return; }
+    if (f.size > 800 * 1024) { setErr("Photo too large â€” keep it under ~800 KB"); return; }
     const reader = new FileReader();
     reader.onload = () => { setPhoto(String(reader.result)); setPhotoName(f.name); setErr(""); };
     reader.readAsDataURL(f);
@@ -1112,7 +1122,7 @@ function TierTestsSection({ token }: { token: string }) {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="font-display font-black text-white text-2xl uppercase">Tier Tests</h1>
-          <p className="text-muted-foreground text-sm font-sans">Ranks shown on the Tier Tests leaderboard — auto-sorted by tier</p>
+          <p className="text-muted-foreground text-sm font-sans">Ranks shown on the Tier Tests leaderboard â€” auto-sorted by tier</p>
         </div>
       </div>
 
@@ -1188,7 +1198,7 @@ function TierTestsSection({ token }: { token: string }) {
                           <span className="font-sans font-semibold text-white">{p.ign}</span>
                         </div>
                       </td>
-                      <td className="p-4 text-sm text-muted-foreground font-sans">{p.tester || "—"}</td>
+                      <td className="p-4 text-sm text-muted-foreground font-sans">{p.tester || "â€”"}</td>
                       <td className="p-4">
                         <span className="px-2.5 py-1 rounded-lg text-xs font-heading font-bold uppercase tracking-wider text-white" style={{ background: "linear-gradient(135deg, hsl(var(--primary) / .7), hsl(var(--secondary) / .7))" }}>
                           TIER {p.tier}
@@ -1267,7 +1277,7 @@ function AdminPage() {
   const [resetPwForm, setResetPwForm] = useState({ newPassword: "", confirm: "" });
   const [playerRolesDraft, setPlayerRolesDraft] = useState<string[]>(["player"]);
 
-  // ── Team / Staff state ──────────────────────────────────────────────
+  // â”€â”€ Team / Staff state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const [staffList, setStaffList] = useState<AdminUser[]>([]);
   const [staffLoading, setStaffLoading] = useState(false);
   const [showAddStaff, setShowAddStaff] = useState(false);
@@ -1443,13 +1453,31 @@ function AdminPage() {
   const [ruleError, setRuleError] = useState("");
   const [ruleDeleteConfirm, setRuleDeleteConfirm] = useState<number | null>(null);
 
-  const [rulesActiveSubTab, setRulesActiveSubTab] = useState<"rules" | "staff-info" | "general">("rules");
+  const [rulesActiveSubTab, setRulesActiveSubTab] = useState<string>("rules");
+  const [targetSections, setTargetSections] = useState<TargetSection[]>(DEFAULT_TARGET_SECTIONS);
+  const [isCreatingNewSectionInline, setIsCreatingNewSectionInline] = useState(false);
+  const [inlineSectionForm, setInlineSectionForm] = useState<{ title: string; id: string; icon: string; subtitle: string }>({
+    title: "",
+    id: "",
+    icon: "Shield",
+    subtitle: "",
+  });
+  const [sectionModalOpen, setSectionModalOpen] = useState(false);
+  const [sectionModalMode, setSectionModalMode] = useState<"create" | "edit">("create");
+  const [sectionForm, setSectionForm] = useState<{ id: string; title: string; icon: string; subtitle: string; originalId?: string }>({
+    id: "",
+    title: "",
+    icon: "Shield",
+    subtitle: "",
+  });
+  const [sectionDeleteConfirm, setSectionDeleteConfirm] = useState<string | null>(null);
+
   const [infoCards, setInfoCards] = useState<InfoCard[]>([]);
   const [infoCardsLoading, setInfoCardsLoading] = useState(false);
   const [infoCardModalOpen, setInfoCardModalOpen] = useState(false);
   const [infoCardEditingId, setInfoCardEditingId] = useState<number | null>(null);
   const [infoCardForm, setInfoCardForm] = useState<{
-    section: "rules" | "staff-info" | "general";
+    section: string;
     category: string;
     title: string;
     subtitle: string;
@@ -1485,7 +1513,7 @@ function AdminPage() {
   const [deleteBuilderAppConfirm, setDeleteBuilderAppConfirm] = useState<number | null>(null);
   const [deleteDeveloperAppConfirm, setDeleteDeveloperAppConfirm] = useState<number | null>(null);
 
-  // ── Mute Appeals state
+  // â”€â”€ Mute Appeals state
   const [muteAppeals, setMuteAppeals] = useState<MuteAppeal[]>([]);
   const [muteAppealsLoading, setMuteAppealsLoading] = useState(false);
   const [selectedMuteAppeal, setSelectedMuteAppeal] = useState<MuteAppeal | null>(null);
@@ -1494,7 +1522,7 @@ function AdminPage() {
   const [muteAppealSaving, setMuteAppealSaving] = useState(false);
   const [deleteMuteAppealConfirm, setDeleteMuteAppealConfirm] = useState<number | null>(null);
 
-  // ── Reports state
+  // â”€â”€ Reports state
   const [reports, setReports] = useState<PlayerReport[]>([]);
   const [reportsLoading, setReportsLoading] = useState(false);
   const [selectedReport, setSelectedReport] = useState<PlayerReport | null>(null);
@@ -1503,7 +1531,7 @@ function AdminPage() {
   const [reportSaving, setReportSaving] = useState(false);
   const [deleteReportConfirm, setDeleteReportConfirm] = useState<number | null>(null);
 
-  // ── Suggestions state
+  // â”€â”€ Suggestions state
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [selectedSuggestion, setSelectedSuggestion] = useState<Suggestion | null>(null);
@@ -1512,7 +1540,7 @@ function AdminPage() {
   const [suggestionSaving, setSuggestionSaving] = useState(false);
   const [deleteSuggestionConfirm, setDeleteSuggestionConfirm] = useState<number | null>(null);
 
-  // ── Feedback state
+  // â”€â”€ Feedback state
   const [feedbackList, setFeedbackList] = useState<Feedback[]>([]);
   const [feedbackLoading, setFeedbackLoading] = useState(false);
   const [selectedFeedback, setSelectedFeedback] = useState<Feedback | null>(null);
@@ -1534,7 +1562,7 @@ function AdminPage() {
   const [formSaveError, setFormSaveError] = useState("");
   const [builderTarget, setBuilderTarget] = useState<"staff" | "ban" | "partner" | "builder" | "developer">("staff");
 
-  // ── Audit log state
+  // â”€â”€ Audit log state
   const [auditLogs, setAuditLogs] = useState<{ id: number; action: string; actor: string; actorRole: string; target?: string; details?: string; createdAt: string }[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditPage, setAuditPage] = useState(1);
@@ -1543,7 +1571,7 @@ function AdminPage() {
   const [auditExpandedId, setAuditExpandedId] = useState<number | null>(null);
   const AUDIT_PAGE_SIZE = 25;
 
-  // ── Permissions Tab & Overrides state
+  // â”€â”€ Permissions Tab & Overrides state
   const [selectedRoleForPerms, setSelectedRoleForPerms] = useState<string>("Apprentice");
   const [roleBasePermsDraft, setRoleBasePermsDraft] = useState<string[]>(DEFAULT_ROLE_BASE_PERMISSIONS.Apprentice || []);
   const [overrideModalMember, setOverrideModalMember] = useState<PlayerAccount | AdminUser | null>(null);
@@ -1663,7 +1691,7 @@ function AdminPage() {
   const [rulesManagerOpen, setRulesManagerOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<any>(null);
 
-  // ── 1-Click Export Helpers ──────────────────────────────────────────
+  // â”€â”€ 1-Click Export Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const exportDataToCSV = (filename: string, rows: Record<string, any>[]) => {
     if (!rows || rows.length === 0) {
       alert("No data available to export.");
@@ -1706,7 +1734,7 @@ function AdminPage() {
     downloadAnchor.remove();
   };
 
-  // ── Visual Analytics Data ───────────────────────────────────────────
+  // â”€â”€ Visual Analytics Data â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const revenueTrendData = useMemo(() => {
     const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     return days.map((day, idx) => {
@@ -1981,7 +2009,7 @@ function AdminPage() {
     fetchGamemodes();
   };
 
-  // ── Initial load & tab-switch triggers ──────────────────────────────
+  // â”€â”€ Initial load & tab-switch triggers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   useEffect(() => {
     fetchRoleColors();
     if (!token) {
@@ -2046,7 +2074,7 @@ function AdminPage() {
     if (activeTab === "logs" && isExecutive) { fetchAuditLogs(1, auditFilter); }
   }, [activeTab, token, admin]);
 
-  // ── Auth ─────────────────────────────────────────────────────────────
+  // â”€â”€ Auth â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const login = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginLoading(true);
@@ -2094,7 +2122,7 @@ function AdminPage() {
 
 
 
-  // Authenticated fetch — auto-logout on 401
+  // Authenticated fetch â€” auto-logout on 401
   const apiFetch = async (url: string, options: RequestInit = {}): Promise<Response> => {
     const headers: Record<string, string> = { ...(options.headers as Record<string, string> || {}) };
     if (token) headers["Authorization"] = `Bearer ${token}`;
@@ -2266,7 +2294,7 @@ function AdminPage() {
     setPlayerAction(null);
   };
 
-  // ── Permission Overrides & Member functions ─────────────────────────
+  // â”€â”€ Permission Overrides & Member functions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const openMemberOverrides = (member: PlayerAccount | AdminUser, memberType: "player" | "staff" = "player") => {
     setOverrideModalMember(member);
     setOverrideMemberType(memberType);
@@ -2326,7 +2354,7 @@ function AdminPage() {
     });
   };
 
-  // ── Staff management functions ──────────────────────────────────────
+  // â”€â”€ Staff management functions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const addStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     setStaffError(""); setStaffSuccess("");
@@ -2929,7 +2957,7 @@ function AdminPage() {
     fetchDeveloperApps();
   };
 
-  // ── Mute Appeals handlers ─────────────────────────────────────
+  // â”€â”€ Mute Appeals handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   // ---- Account linking -------------------------------------------------
   // The website cannot see the game database, so everything here was pushed
   // across by the Discord bot. Unlinking from this screen queues the removal
@@ -3009,7 +3037,7 @@ function AdminPage() {
     fetchMuteAppeals();
   };
 
-  // ── Reports handlers ──────────────────────────────────────────
+  // â”€â”€ Reports handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const fetchReports = useCallback(async () => {
     if (!token) return;
     setReportsLoading(true);
@@ -3039,7 +3067,7 @@ function AdminPage() {
     fetchReports();
   };
 
-  // ── Suggestions handlers ──────────────────────────────────────
+  // â”€â”€ Suggestions handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const fetchSuggestions = useCallback(async () => {
     if (!token) return;
     setSuggestionsLoading(true);
@@ -3069,7 +3097,7 @@ function AdminPage() {
     fetchSuggestions();
   };
 
-  // ── Feedback handlers ─────────────────────────────────────────
+  // â”€â”€ Feedback handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const fetchFeedback = useCallback(async () => {
     if (!token) return;
     setFeedbackLoading(true);
@@ -3273,7 +3301,7 @@ function AdminPage() {
         setFormSaveError(d.error || `Save failed (${r.status})`);
       }
     } catch {
-      setFormSaveError("Network error — could not save.");
+      setFormSaveError("Network error â€” could not save.");
     } finally { setFormSaving(false); }
   };
 
@@ -3335,15 +3363,63 @@ function AdminPage() {
     if (!token) return;
     setInfoCardsLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/info-cards/all`, { headers: { Authorization: `Bearer ${token}` } });
+      const [r, loadedSecs] = await Promise.all([
+        fetch(`${BASE}/api/info-cards/all`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetchTargetSections(token),
+      ]);
+      let cards: InfoCard[] = [];
       if (r.ok) {
         const d = await r.json();
-        setInfoCards(Array.isArray(d) ? d : []);
+        cards = Array.isArray(d) ? d : [];
+        setInfoCards(cards);
       }
+      const merged = mergeWithCards(loadedSecs, cards);
+      setTargetSections(merged);
     } finally { setInfoCardsLoading(false); }
   }, [token]);
 
-  const openInfoCardForm = (card?: InfoCard, defaultSection?: "rules" | "staff-info" | "general") => {
+  const handleSaveSection = async (sec: TargetSection) => {
+    const updated = [...targetSections.filter(s => s.id !== sec.id), sec].sort(
+      (a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99)
+    );
+    setTargetSections(updated);
+    await saveTargetSections(updated, token);
+  };
+
+  const handleDeleteSection = async (secId: string) => {
+    if (["rules", "staff-info", "general"].includes(secId)) return;
+    const updated = targetSections.filter(s => s.id !== secId);
+    setTargetSections(updated);
+    setSectionDeleteConfirm(null);
+    if (rulesActiveSubTab === secId) {
+      setRulesActiveSubTab("rules");
+    }
+    await saveTargetSections(updated, token);
+  };
+
+  const openSectionModal = (mode: "create" | "edit", section?: TargetSection) => {
+    setSectionModalMode(mode);
+    if (mode === "edit" && section) {
+      setSectionForm({
+        id: section.id,
+        title: section.title,
+        icon: section.icon || "Info",
+        subtitle: section.subtitle || "",
+        originalId: section.id,
+      });
+    } else {
+      setSectionForm({
+        id: "",
+        title: "",
+        icon: "Shield",
+        subtitle: "",
+      });
+    }
+    setSectionModalOpen(true);
+  };
+
+  const openInfoCardForm = (card?: InfoCard, defaultSection?: string) => {
+    setIsCreatingNewSectionInline(false);
     if (card) {
       setInfoCardEditingId(card.id);
       setInfoCardForm({
@@ -3527,7 +3603,7 @@ function AdminPage() {
                 <input
                   type={showLoginPw ? "text" : "password"} required value={loginForm.password}
                   onChange={e => setLoginForm(f => ({ ...f, password: e.target.value }))}
-                  placeholder="••••••••"
+                  placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                   className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 pr-10 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
                 />
                 <button type="button" onClick={() => setShowLoginPw(v => !v)}
@@ -3544,7 +3620,7 @@ function AdminPage() {
             </button>
           </form>
           <p className="text-center mt-4 text-xs text-muted-foreground font-sans">
-            <a href="/" className="hover:text-white transition-colors">← Back to site</a>
+            <a href="/" className="hover:text-white transition-colors">â† Back to site</a>
           </p>
         </motion.div>
       </div>
@@ -3606,7 +3682,7 @@ function AdminPage() {
             </div>
           </div>
           <div className="flex gap-2">
-            <a href="/" className="flex-1 text-center px-3 py-2 rounded-lg text-xs font-heading text-muted-foreground hover:text-white hover:bg-white/5 transition-colors">← Site</a>
+            <a href="/" className="flex-1 text-center px-3 py-2 rounded-lg text-xs font-heading text-muted-foreground hover:text-white hover:bg-white/5 transition-colors">â† Site</a>
             <button onClick={logout} className="flex-1 flex items-center justify-center gap-1 px-3 py-2 rounded-lg text-xs font-heading text-red-400 hover:bg-red-500/10 transition-colors">
               <LogOut className="w-3 h-3" /> Out
             </button>
@@ -3702,7 +3778,7 @@ function AdminPage() {
                     )}
                   </div>
 
-                  {/* ── Interactive Visual Analytics & Charts ── */}
+                  {/* â”€â”€ Interactive Visual Analytics & Charts â”€â”€ */}
                   {hasPermission("manage_store") && (
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
                       {/* Weekly Revenue Trend Area Chart */}
@@ -3860,7 +3936,7 @@ function AdminPage() {
                               <div key={p.id} className="flex items-center justify-between py-1.5 border-b border-border/20 last:border-0">
                                 <div>
                                   <div className="text-white text-sm font-heading font-bold">{p.username}</div>
-                                  <div className="text-muted-foreground text-xs font-sans">⛏️ {p.minecraftUsername}</div>
+                                  <div className="text-muted-foreground text-xs font-sans">â›ï¸ {p.minecraftUsername}</div>
                                 </div>
                                 <div className="text-xs text-muted-foreground font-sans">
                                   {new Date(p.createdAt).toLocaleDateString()}
@@ -3885,7 +3961,7 @@ function AdminPage() {
                             <div key={o.id} className="flex items-center justify-between py-2 border-b border-border/20 last:border-0">
                               <div>
                                 <div className="text-white text-sm font-heading font-bold">{o.itemName}</div>
-                                <div className="text-muted-foreground text-xs font-sans">⛏️ {o.minecraftUsername} · {o.gamemode}</div>
+                                <div className="text-muted-foreground text-xs font-sans">â›ï¸ {o.minecraftUsername} Â· {o.gamemode}</div>
                               </div>
                               <div className="flex items-center gap-3">
                                 <span className="text-primary font-bold text-sm font-display">$ {o.price}</span>
@@ -3927,7 +4003,7 @@ function AdminPage() {
               <div className="flex items-center justify-between mb-6">
                 <div>
                   <h1 className="font-display font-black text-white text-2xl uppercase">Announcements</h1>
-                  <p className="text-muted-foreground text-sm font-sans">{announcements.length} total · {announcements.filter(a => a.pinned).length} pinned</p>
+                  <p className="text-muted-foreground text-sm font-sans">{announcements.length} total Â· {announcements.filter(a => a.pinned).length} pinned</p>
                 </div>
                 {isOwner && (
                   <button onClick={openCreate}
@@ -4055,16 +4131,16 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             <div className="flex items-center gap-2 flex-wrap mb-1">
                               <span className={`flex items-center gap-1 px-2 py-0.5 rounded-lg border text-xs font-heading font-bold ${s.color}`}>{s.icon} {s.label}</span>
                               <h3 className="font-heading font-bold text-white">{order.itemName}</h3>
-                              <span className="text-xs text-muted-foreground capitalize">· {order.gamemode}</span>
+                              <span className="text-xs text-muted-foreground capitalize">Â· {order.gamemode}</span>
                             </div>
                             <div className="flex items-center gap-3 text-xs text-muted-foreground font-sans flex-wrap">
-                              <span>👤 <strong className="text-white">{order.playerUsername}</strong></span>
-                              <span>⛏️ <strong className="text-white">{order.minecraftUsername}</strong></span>
+                              <span>ðŸ‘¤ <strong className="text-white">{order.playerUsername}</strong></span>
+                              <span>â›ï¸ <strong className="text-white">{order.minecraftUsername}</strong></span>
                               <span className="text-primary font-bold">$ {order.price}</span>
-                              <span>#{order.id} · {new Date(order.createdAt).toLocaleString()}</span>
+                              <span>#{order.id} Â· {new Date(order.createdAt).toLocaleString()}</span>
                             </div>
                             {order.notes && (
-                              <div className="mt-1.5 text-xs text-muted-foreground bg-white/5 rounded-lg px-2 py-1 font-sans inline-block">📝 {order.notes}</div>
+                              <div className="mt-1.5 text-xs text-muted-foreground bg-white/5 rounded-lg px-2 py-1 font-sans inline-block">ðŸ“ {order.notes}</div>
                             )}
                           </div>
                           <div className="flex items-center gap-2 flex-wrap shrink-0">
@@ -4098,7 +4174,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 <div>
                   <h1 className="font-display font-black text-white text-2xl uppercase">Players</h1>
                   <p className="text-muted-foreground text-sm font-sans">
-                    {players.length} registered · {players.filter(p => p.suspended).length} suspended
+                    {players.length} registered Â· {players.filter(p => p.suspended).length} suspended
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -4148,7 +4224,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             className={`w-full grid grid-cols-[1fr_auto] gap-2 px-4 py-3 items-center border-b border-border/20 last:border-0 transition-colors text-left ${selectedPlayer?.id === p.id ? "bg-primary/10 border-l-2 border-l-primary" : "hover:bg-white/3"}`}>
                             <div>
                               <div className="font-heading font-bold text-white text-sm">{p.username}</div>
-                              <div className="text-xs text-muted-foreground font-sans">⛏ {p.minecraftUsername}</div>
+                              <div className="text-xs text-muted-foreground font-sans">â› {p.minecraftUsername}</div>
                               <div className="flex items-center gap-1 mt-1 flex-wrap">
                                 {parseRoles(p.role).map((r) => {
                                   const g = roleGradientFor(r);
@@ -4194,7 +4270,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           </button>
                           <div>
                             <div className="font-display font-black text-white">{selectedPlayer.username}</div>
-                            <div className="text-xs text-muted-foreground font-sans">⛏ {selectedPlayer.minecraftUsername}</div>
+                            <div className="text-xs text-muted-foreground font-sans">â› {selectedPlayer.minecraftUsername}</div>
                           </div>
                         </div>
                         <div className="flex items-center gap-2 flex-wrap justify-end">
@@ -4310,7 +4386,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                                       }}
                                       className="hover:opacity-80 text-white cursor-pointer ml-0.5"
                                     >
-                                      ×
+                                      Ã—
                                     </span>
                                   )}
                                 </span>
@@ -4657,7 +4733,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           {c.expiresAt && <span className="text-xs font-heading text-amber-400">{new Date(c.expiresAt) < new Date() ? "Expired" : `Expires ${new Date(c.expiresAt).toLocaleDateString()}`}</span>}
                         </div>
                         <div className="flex items-center gap-4 mt-1.5 text-xs text-muted-foreground font-sans">
-                          <span>{c.usesCount}/{c.maxUses || "∞"} uses</span>
+                          <span>{c.usesCount}/{c.maxUses || "âˆž"} uses</span>
                           {c.minOrder > 0 && <span>Min order: $ {c.minOrder}</span>}
                         </div>
                       </div>
@@ -4754,13 +4830,13 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
               </AnimatePresence>
             </div>
           )}
-          {/* ── Team Management (Staff) ───────────────────────── */}
+          {/* â”€â”€ Team Management (Staff) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {activeTab === "staff" && hasTabAccess("staff") && (
             <div>
               <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
                 <div>
                   <h1 className="font-display font-black text-white text-2xl uppercase">Team Management</h1>
-                  <p className="text-muted-foreground text-sm font-sans">{staffList.length} staff accounts · Granular permissions enabled</p>
+                  <p className="text-muted-foreground text-sm font-sans">{staffList.length} staff accounts Â· Granular permissions enabled</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <button onClick={() => setShowAddStaff(v => !v)}
@@ -4838,7 +4914,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         Permissions & tab access for this member will automatically inherit from their assigned role ({staffForm.role}) and can be customized anytime via Overrides.
                       </p>
                       {staffError && <p className="text-red-400 text-sm font-sans">{staffError}</p>}
-                      {staffSuccess && <p className="text-green-400 text-sm font-sans">✓ {staffSuccess}</p>}
+                      {staffSuccess && <p className="text-green-400 text-sm font-sans">âœ“ {staffSuccess}</p>}
 
                       <div className="flex justify-end gap-2 pt-2">
                         <button type="button" onClick={() => setShowAddStaff(false)} className="px-4 py-2 rounded-xl border border-border/50 text-muted-foreground hover:text-white text-xs font-heading uppercase">Cancel</button>
@@ -5039,7 +5115,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             <span className="text-xs font-heading uppercase tracking-wider text-white font-bold">Custom Permissions</span>
                             <div className="flex gap-2">
                               <button type="button" onClick={() => setStaffEditPermissions(PERMISSION_DEFINITIONS.map(p => p.key))} className="text-[11px] font-heading uppercase text-primary hover:underline">Select All</button>
-                              <span className="text-muted-foreground text-xs">·</span>
+                              <span className="text-muted-foreground text-xs">Â·</span>
                               <button type="button" onClick={() => setStaffEditPermissions([])} className="text-[11px] font-heading uppercase text-muted-foreground hover:text-white">Clear All</button>
                             </div>
                           </div>
@@ -5085,7 +5161,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Settings Tab ───────────────────────────────────── */}
+          {/* â”€â”€ Settings Tab â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {activeTab === "settings" && (
             <div className="max-w-3xl">
               <div className="mb-6">
@@ -5173,7 +5249,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                               {c.name || role}
                             </span>
                             <div className="flex items-center gap-1.5">
-                              <span className="text-[10px] font-mono text-muted-foreground/70">{c.start} → {c.end}</span>
+                              <span className="text-[10px] font-mono text-muted-foreground/70">{c.start} â†’ {c.end}</span>
                               {isCustom && (
                                 <>
                                   {deleteRoleConfirm === role ? (
@@ -5297,7 +5373,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       <Save className="w-4 h-4" /> Save Role Colors Everywhere
                     </button>
                   </div>
-                  {colorSuccess && <p className="text-green-400 text-sm font-sans mt-3">✓ {colorSuccess}</p>}
+                  {colorSuccess && <p className="text-green-400 text-sm font-sans mt-3">âœ“ {colorSuccess}</p>}
                 </div>
               )}
 
@@ -5350,7 +5426,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           />
                           <button
                             onClick={() => saveExtraSettings({ whyChooseUs: whyChooseUs.filter((_, i) => i !== idx) })}
-                            className="px-3 text-red-400 hover:text-red-300 text-xs font-bold">✕</button>
+                            className="px-3 text-red-400 hover:text-red-300 text-xs font-bold">âœ•</button>
                         </div>
                       </div>
                     ))}
@@ -5434,7 +5510,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       );
                     })}
                   </div>
-                  {colorSuccess && <p className="text-green-400 text-sm font-sans mt-3">✓ {colorSuccess}</p>}
+                  {colorSuccess && <p className="text-green-400 text-sm font-sans mt-3">âœ“ {colorSuccess}</p>}
                 </div>
               )}
 
@@ -5529,7 +5605,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         />
                         {key === "discordWebhookUrl" && (
                           <div className="flex items-start gap-2">
-                            <p className="text-muted-foreground text-[11px] mt-1 font-sans">Discord: Server Settings → Integrations → Webhooks → New Webhook → Copy URL</p>
+                            <p className="text-muted-foreground text-[11px] mt-1 font-sans">Discord: Server Settings â†’ Integrations â†’ Webhooks â†’ New Webhook â†’ Copy URL</p>
                             <button
                               type="button"
                               disabled={webhookTestLoading || !(siteForm as any).discordWebhookUrl}
@@ -5541,19 +5617,19 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                                   const d = await r.json();
                                   setWebhookTestResult({ ok: r.ok, msg: d.message || d.error || "Unknown response" });
                                 } catch {
-                                  setWebhookTestResult({ ok: false, msg: "Network error — could not reach the server" });
+                                  setWebhookTestResult({ ok: false, msg: "Network error â€” could not reach the server" });
                                 } finally {
                                   setWebhookTestLoading(false);
                                 }
                               }}
                               className="mt-2 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider bg-violet-500/15 border border-violet-500/40 text-violet-400 hover:bg-violet-500/25 transition-all disabled:opacity-50"
                             >
-                              {webhookTestLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <span>📡</span>}
+                              {webhookTestLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <span>ðŸ“¡</span>}
                               {webhookTestLoading ? "Sending..." : "Test Webhook"}
                             </button>
                             {webhookTestResult && (
                               <p className={`text-[11px] mt-1 font-sans ${webhookTestResult.ok ? "text-green-400" : "text-red-400"}`}>
-                                {webhookTestResult.ok ? "✓" : "✗"} {webhookTestResult.msg}
+                                {webhookTestResult.ok ? "âœ“" : "âœ—"} {webhookTestResult.msg}
                               </p>
                             )}
                           </div>
@@ -5561,7 +5637,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       </div>
                     ))}
                     {siteError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {siteError}</p>}
-                    {siteSuccess && <p className="text-green-400 text-sm font-sans">✓ {siteSuccess}</p>}
+                    {siteSuccess && <p className="text-green-400 text-sm font-sans">âœ“ {siteSuccess}</p>}
                     <button type="submit" disabled={siteLoading}
                       className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all disabled:opacity-60">
                       {siteLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
@@ -5591,7 +5667,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     <div>
                       <label className="text-xs font-heading uppercase tracking-wider text-muted-foreground block mb-1.5">Banner Text</label>
                       <input value={siteForm.bannerText} onChange={e => setSiteForm(f => ({ ...f, bannerText: e.target.value }))}
-                        placeholder="🎉 Summer sale! 20% off all ranks this weekend."
+                        placeholder="ðŸŽ‰ Summer sale! 20% off all ranks this weekend."
                         className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60" />
                     </div>
                     <div className="grid grid-cols-2 gap-3">
@@ -5617,7 +5693,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       Save Banner Settings
                     </button>
                     {siteError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {siteError}</p>}
-                    {siteSuccess && <p className="text-green-400 text-sm font-sans">✓ {siteSuccess}</p>}
+                    {siteSuccess && <p className="text-green-400 text-sm font-sans">âœ“ {siteSuccess}</p>}
                   </div>
                 </div>
               )}
@@ -5655,7 +5731,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       Save Maintenance Settings
                     </button>
                     {siteError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {siteError}</p>}
-                    {siteSuccess && <p className="text-green-400 text-sm font-sans">✓ {siteSuccess}</p>}
+                    {siteSuccess && <p className="text-green-400 text-sm font-sans">âœ“ {siteSuccess}</p>}
                   </div>
                 </div>
               )}
@@ -5791,7 +5867,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       Save Logo & Discord Embed Settings
                     </button>
                     {siteError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {siteError}</p>}
-                    {siteSuccess && <p className="text-green-400 text-sm font-sans">✓ {siteSuccess}</p>}
+                    {siteSuccess && <p className="text-green-400 text-sm font-sans">âœ“ {siteSuccess}</p>}
                   </div>
                 </div>
               )}
@@ -5806,7 +5882,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     The scrolling ticker on the home page hero. Separate items with a <code className="bg-white/10 px-1 rounded text-white">|</code> character. Leave blank to use defaults.
                   </p>
                   <textarea value={siteForm.tickerText} onChange={e => setSiteForm(f => ({ ...f, tickerText: e.target.value }))}
-                    rows={3} placeholder="⚔️ LifeSteal Season 1 is LIVE | 🛏️ BedWars is LIVE | 🎉 Join now | 💎 Prizes Available"
+                    rows={3} placeholder="âš”ï¸ LifeSteal Season 1 is LIVE | ðŸ›ï¸ BedWars is LIVE | ðŸŽ‰ Join now | ðŸ’Ž Prizes Available"
                     className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none mb-3" />
                   <button type="button" disabled={siteLoading} onClick={saveSiteSettings as unknown as React.MouseEventHandler}
                     className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all disabled:opacity-60">
@@ -5814,7 +5890,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     Save Ticker
                   </button>
                   {siteError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {siteError}</p>}
-                  {siteSuccess && <p className="text-green-400 text-sm font-sans">✓ {siteSuccess}</p>}
+                  {siteSuccess && <p className="text-green-400 text-sm font-sans">âœ“ {siteSuccess}</p>}
                 </div>
               )}
 
@@ -5847,7 +5923,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     helpText="Upload any image file from your device or paste an image URL. Leave empty to use your Minecraft skin."
                   />
                   {avatarError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {avatarError}</p>}
-                  {avatarSuccess && <p className="text-green-400 text-sm font-sans">✓ {avatarSuccess}</p>}
+                  {avatarSuccess && <p className="text-green-400 text-sm font-sans">âœ“ {avatarSuccess}</p>}
                   <button type="submit" disabled={avatarLoading}
                     className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-primary/20 border border-primary/40 text-primary hover:bg-primary/30 transition-all disabled:opacity-60">
                     {avatarLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}
@@ -5872,7 +5948,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           type={showPws[field] ? "text" : "password"} required
                           value={pwForm[field]}
                           onChange={e => setPwForm(f => ({ ...f, [field]: e.target.value }))}
-                          placeholder="••••••••"
+                          placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                           className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 pr-10 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
                         />
                         <button type="button" onClick={() => setShowPws(p => ({ ...p, [field]: !p[field] }))}
@@ -5883,7 +5959,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     </div>
                   ))}
                   {pwError && <p className="text-red-400 text-sm font-sans flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {pwError}</p>}
-                  {pwSuccess && <p className="text-green-400 text-sm font-sans">✓ {pwSuccess}</p>}
+                  {pwSuccess && <p className="text-green-400 text-sm font-sans">âœ“ {pwSuccess}</p>}
                   <button type="submit" disabled={pwLoading}
                     className="w-full flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60 mt-1">
                     {pwLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
@@ -5894,7 +5970,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Store ─────────────────────────────────────── */}
+          {/* â”€â”€ Store â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {activeTab === "store" && hasTabAccess("store") && (
             <div>
               <div className="flex items-center justify-between mb-6">
@@ -5926,7 +6002,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </h2>
                         <div className="bg-card border border-border/40 rounded-2xl overflow-hidden">
                           {catItems.length === 0 ? (
-                            <div className="p-6 text-center text-muted-foreground text-sm">No items — click Add Item to get started</div>
+                            <div className="p-6 text-center text-muted-foreground text-sm">No items â€” click Add Item to get started</div>
                           ) : (
                             <table className="w-full text-sm">
                               <thead>
@@ -5954,7 +6030,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                                     <td className="p-3 hidden md:table-cell">
                                       {item.badge ? (
                                         <span className="px-2 py-0.5 rounded-full text-xs font-heading font-bold bg-primary/10 text-primary border border-primary/30">{item.badge}</span>
-                                      ) : <span className="text-muted-foreground text-xs">—</span>}
+                                      ) : <span className="text-muted-foreground text-xs">â€”</span>}
                                     </td>
                                     <td className="p-3 hidden lg:table-cell">
                                       <span className="text-xs text-muted-foreground font-heading capitalize">{item.colorTheme}</span>
@@ -5989,7 +6065,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Gamemodes ──────────────────────────────────── */}
+          {/* â”€â”€ Gamemodes â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {activeTab === "gamemodes" && hasTabAccess("gamemodes") && (
             <div>
               <div className="flex items-center justify-between mb-6">
@@ -6005,7 +6081,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
               {gmsLoading ? (
                 <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
               ) : gamemodesList.length === 0 ? (
-                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center text-muted-foreground">No gamemodes — click Add Gamemode to get started</div>
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center text-muted-foreground">No gamemodes â€” click Add Gamemode to get started</div>
               ) : (
                 <div className="space-y-4">
                   {gamemodesList.sort((a, b) => a.displayOrder - b.displayOrder).map(gm => (
@@ -6050,13 +6126,13 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Vote Sites ─────────────────────────────────── */}
+          {/* â”€â”€ Vote Sites â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {activeTab === "vote-sites" && hasTabAccess("vote-sites") && (
             <div>
               <div className="flex items-center justify-between mb-6">
                 <div>
                   <h1 className="font-display font-black text-white text-2xl uppercase">Vote Sites</h1>
-                  <p className="text-muted-foreground text-sm font-sans">Manage vote sites shown on the Vote page — add custom URLs and names</p>
+                  <p className="text-muted-foreground text-sm font-sans">Manage vote sites shown on the Vote page â€” add custom URLs and names</p>
                 </div>
                 <button onClick={() => openVsForm(null)}
                   className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all">
@@ -6066,7 +6142,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
               {vsLoading ? (
                 <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
               ) : voteSitesList.length === 0 ? (
-                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center text-muted-foreground">No vote sites — click Add Vote Site to get started</div>
+                <div className="bg-card border border-border/40 rounded-2xl p-12 text-center text-muted-foreground">No vote sites â€” click Add Vote Site to get started</div>
               ) : (
                 <div className="space-y-4">
                   {voteSitesList.sort((a, b) => a.displayOrder - b.displayOrder).map(vs => (
@@ -6083,7 +6159,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                               className="text-xs text-primary/70 hover:text-primary font-sans flex items-center gap-1 truncate">
                               <ExternalLink className="w-3 h-3 shrink-0" /> {vs.url}
                             </a>
-                            {vs.reward && <p className="text-muted-foreground text-xs mt-1 font-heading">🎁 {vs.reward} · ⏰ {vs.cooldown}</p>}
+                            {vs.reward && <p className="text-muted-foreground text-xs mt-1 font-heading">ðŸŽ {vs.reward} Â· â° {vs.cooldown}</p>}
                           </div>
                         </div>
                         <div className="flex gap-1.5 shrink-0">
@@ -6105,7 +6181,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Staff Applications ──────────────────────── */}
+          {/* â”€â”€ Staff Applications â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {activeTab === "staff-apps" && hasTabAccess("staff-apps") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
@@ -6157,7 +6233,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                               <span className="text-white font-heading font-bold">{app.minecraftUsername}</span>
                               <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${statusCfg.color}`}>{statusCfg.label}</span>
                             </div>
-                            <p className="text-muted-foreground text-xs font-sans">Discord: {app.discordUsername} · Age: {app.age} · {app.timezone}</p>
+                            <p className="text-muted-foreground text-xs font-sans">Discord: {app.discordUsername} Â· Age: {app.age} Â· {app.timezone}</p>
                             <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{new Date(app.submittedAt).toLocaleDateString()}</p>
                           </div>
                         </div>
@@ -6185,7 +6261,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Builder Applications ───────────────────────────── */}
+          {/* â”€â”€ Builder Applications â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {activeTab === "builder-apps" && hasTabAccess("builder-apps") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
@@ -6265,7 +6341,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Developer Applications ─────────────────────────── */}
+          {/* â”€â”€ Developer Applications â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {activeTab === "developer-apps" && hasTabAccess("developer-apps") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
@@ -6345,7 +6421,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Ban Appeals ─────────────────────────────────── */}
+          {/* â”€â”€ Ban Appeals â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {activeTab === "ban-appeals" && hasTabAccess("ban-appeals") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
@@ -6391,18 +6467,8 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       ? new Date(submittedDate).toLocaleDateString()
                       : "Recently";
 
-                    const openAppealModal = () => {
-                      setSelectedAppeal(appeal);
-                      setAppealStatus(appeal.status || "pending");
-                      setAppealNotes(appeal.adminNotes || (appeal as any).admin_notes || "");
-                    };
-
                     return (
-                      <div
-                        key={appeal.id}
-                        onClick={openAppealModal}
-                        className="bg-card hover:bg-card/90 border border-border/40 hover:border-primary/40 rounded-2xl p-5 flex items-start justify-between gap-4 cursor-pointer transition-all"
-                      >
+                      <div key={appeal.id} className="bg-card border border-border/40 rounded-2xl p-5 flex items-start justify-between gap-4 transition-all">
                         <div className="flex items-start gap-4 min-w-0">
                           <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
                             <Ban className="w-5 h-5 text-primary" />
@@ -6416,22 +6482,27 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             <p className="text-muted-foreground/60 text-xs font-sans mt-0.5">{dateFormatted}</p>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0" onClick={e => e.stopPropagation()}>
+                        <div className="flex items-center gap-2 shrink-0">
                           <button
                             type="button"
-                            onClick={openAppealModal}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setSelectedAppeal(appeal);
+                              setAppealStatus(appeal.status || "pending");
+                              setAppealNotes(appeal.adminNotes || (appeal as any).admin_notes || "");
+                            }}
                             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary/10 hover:bg-primary/20 border border-primary/30 text-xs text-primary hover:text-white font-heading font-bold uppercase tracking-wider transition-all shadow-sm"
-                            title="Open appeal details"
                           >
                             <Eye className="w-3.5 h-3.5" /> Open
                           </button>
                           {deleteAppealConfirm === appeal.id ? (
                             <div className="flex gap-1">
-                              <button onClick={() => deleteAppeal(appeal.id)} className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 transition-colors"><Check className="w-4 h-4" /></button>
-                              <button onClick={() => setDeleteAppealConfirm(null)} className="p-2 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-4 h-4" /></button>
+                              <button type="button" onClick={(e) => { e.stopPropagation(); deleteAppeal(appeal.id); }} className="p-2 rounded-lg text-red-400 hover:bg-red-500/10 transition-colors"><Check className="w-4 h-4" /></button>
+                              <button type="button" onClick={(e) => { e.stopPropagation(); setDeleteAppealConfirm(null); }} className="p-2 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-4 h-4" /></button>
                             </div>
                           ) : (
-                            <button onClick={() => setDeleteAppealConfirm(appeal.id)} className="p-2 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-4 h-4" /></button>
+                            <button type="button" onClick={(e) => { e.stopPropagation(); setDeleteAppealConfirm(appeal.id); }} className="p-2 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-4 h-4" /></button>
                           )}
                         </div>
                       </div>
@@ -6439,11 +6510,159 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   })}
                 </div>
               )}
+
+              {/* Ban Appeal Review Modal â€” inline within tab for reliable z-index */}
+              <AnimatePresence>
+                {selectedAppeal && (
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
+                    style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0 }}
+                    onMouseDown={e => { if (e.target === e.currentTarget) setSelectedAppeal(null); }}
+                  >
+                    <motion.div
+                      initial={{ scale: 0.9, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={{ scale: 0.9, opacity: 0 }}
+                      className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4"
+                      onClick={e => e.stopPropagation()}
+                    >
+                      <div className="h-1 bg-gradient-to-r from-primary to-accent" />
+                      <div className="p-6 space-y-5 max-h-[88vh] overflow-y-auto">
+                        <div className="flex items-center justify-between">
+                          <h2 className="text-lg font-display font-bold text-white uppercase">Review Ban Appeal</h2>
+                          <button type="button" onClick={() => setSelectedAppeal(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
+                        </div>
+
+                        {/* Applicant info */}
+                        <div className="grid grid-cols-2 gap-3">
+                          {[
+                            ["Minecraft IGN", selectedAppeal.minecraftUsername || (selectedAppeal as any).minecraft_username || "Unknown"],
+                            ["Discord", selectedAppeal.discordUsername || (selectedAppeal as any).discord_username || "None"],
+                            ["Submitted", (() => { const d = selectedAppeal.submittedAt || (selectedAppeal as any).submitted_at; return d && !isNaN(new Date(d).getTime()) ? new Date(d).toLocaleDateString() : "Recently"; })()],
+                            ["Status", selectedAppeal.status || "pending"],
+                          ].map(([k, v]) => (
+                            <div key={k} className="bg-background/60 rounded-xl p-3">
+                              <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p>
+                              <p className="text-white font-sans text-sm font-semibold capitalize">{v}</p>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Ban reason */}
+                        {(selectedAppeal.banReason || (selectedAppeal as any).ban_reason) && (
+                          <div className="bg-primary/5 border border-primary/20 rounded-xl p-4">
+                            <div className="flex items-center gap-2 mb-2">
+                              <Gavel className="w-4 h-4 text-primary" />
+                              <h3 className="text-sm font-heading font-bold text-white uppercase tracking-wider">Ban Reason</h3>
+                            </div>
+                            <p className="text-sm text-white font-sans bg-background/50 p-2 rounded-lg border border-border/30">
+                              {selectedAppeal.banReason || (selectedAppeal as any).ban_reason}
+                            </p>
+                          </div>
+                        )}
+
+                        {/* Appeal Q&A */}
+                        {(() => {
+                          let answers: Record<string, string> = {};
+                          try {
+                            const raw = selectedAppeal.customAnswers ?? (selectedAppeal as any).custom_answers;
+                            if (typeof raw === "string") answers = JSON.parse(raw || "{}");
+                            else if (typeof raw === "object" && raw !== null) answers = raw as Record<string, string>;
+                          } catch { answers = {}; }
+
+                          const safeTrim = (v: any): string => {
+                            if (v === undefined || v === null) return "";
+                            return typeof v === "string" ? v.trim() : String(v).trim();
+                          };
+
+                          const qas: Array<{ question: string; answer: string }> = [];
+                          const used = new Set<string>();
+
+                          const coreFields = [
+                            { key: "appealReason", altKey: "appeal_reason", label: banFormConfig?.fields?.find(f => f.id === "appealReason")?.label || "Why should you be unbanned?" },
+                            { key: "additionalInfo", altKey: "additional_info", label: banFormConfig?.fields?.find(f => f.id === "additionalInfo")?.label || "Additional information" },
+                          ];
+                          for (const { key, altKey, label } of coreFields) {
+                            const val = safeTrim((selectedAppeal as any)[key] || (selectedAppeal as any)[altKey] || answers[key] || answers[altKey]);
+                            if (val) { qas.push({ question: label, answer: val }); used.add(key); used.add(altKey); }
+                          }
+
+                          if (banFormConfig?.fields) {
+                            for (const field of banFormConfig.fields) {
+                              if (["appealType","minecraftUsername","discordUsername","banReason","appealReason","additionalInfo"].includes(field.id)) continue;
+                              const val = safeTrim(answers[field.id] ?? answers[field.label]);
+                              if (val && !used.has(field.id)) { qas.push({ question: field.label, answer: val }); used.add(field.id); }
+                            }
+                          }
+
+                          for (const [k, v] of Object.entries(answers)) {
+                            const val = safeTrim(v);
+                            if (!used.has(k) && val) { qas.push({ question: resolveQuestionLabel(k, banFormConfig), answer: val }); }
+                          }
+
+                          if (qas.length === 0) return null;
+                          return (
+                            <div>
+                              <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-2">Appeal Responses</p>
+                              <div className="space-y-3">
+                                {qas.map(({ question, answer }, idx) => (
+                                  <div key={idx} className="bg-background/60 border border-border/40 rounded-xl overflow-hidden">
+                                    <div className="px-4 py-2.5 bg-primary/10 border-b border-border/30 flex items-center gap-2">
+                                      <span className="w-5 h-5 rounded-full bg-primary/20 border border-primary/40 text-primary text-[10px] font-bold flex items-center justify-center shrink-0">{idx + 1}</span>
+                                      <p className="text-xs font-heading font-bold text-white tracking-wide">{question}</p>
+                                    </div>
+                                    <div className="px-4 py-3">
+                                      <p className="text-white/90 font-sans text-sm whitespace-pre-wrap leading-relaxed">{answer}</p>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        {/* Decision */}
+                        <div className="space-y-3">
+                          <div>
+                            <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Decision</label>
+                            <select value={appealStatus} onChange={e => setAppealStatus(e.target.value)}
+                              className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
+                              <option value="pending">Pending</option>
+                              <option value="accepted">Accepted</option>
+                              <option value="rejected">Rejected</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1">Review Note</label>
+                            <p className="text-[11px] text-muted-foreground/60 font-sans mb-1.5">This note will be shown to the applicant when they check their status</p>
+                            <textarea value={appealNotes} onChange={e => setAppealNotes(e.target.value)} rows={3}
+                              placeholder="Optional note visible to the applicant..."
+                              className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
+                          </div>
+                        </div>
+
+                        <div className="flex gap-3">
+                          <button type="button" onClick={() => setSelectedAppeal(null)}
+                            className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-colors">Close</button>
+                          <button type="button" onClick={() => updateAppeal(selectedAppeal.id, appealStatus, appealNotes)} disabled={appealSaving}
+                            className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
+                            {appealSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                            Save Decision
+                          </button>
+                        </div>
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           )}
 
 
-          {/* ── Mute Appeals ─────────────────────────────────── */}
+          {/* â”€â”€ Mute Appeals â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {activeTab === "link" && hasTabAccess("link") && (
             <div className="space-y-6">
               <div>
@@ -6493,14 +6712,14 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   <div>
                     <p className="text-xs text-muted-foreground font-sans mb-3">
                       Days a player must wait after a punishment before applying. Counted from their last
-                      one — set a value to 0 to ignore it entirely.
+                      one â€” set a value to 0 to ignore it entirely.
                     </p>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                       {[
-                        { key: "staffMuteDays", label: "Staff · after a mute" },
-                        { key: "staffBanDays", label: "Staff · after a ban" },
-                        { key: "mediaMuteDays", label: "Media · after a mute" },
-                        { key: "mediaBanDays", label: "Media · after a ban" },
+                        { key: "staffMuteDays", label: "Staff Â· after a mute" },
+                        { key: "staffBanDays", label: "Staff Â· after a ban" },
+                        { key: "mediaMuteDays", label: "Media Â· after a mute" },
+                        { key: "mediaBanDays", label: "Media Â· after a ban" },
                       ].map(row => (
                         <label key={row.key} className="grid gap-1.5">
                           <span className="text-xs font-heading uppercase tracking-wider text-muted-foreground">{row.label}</span>
@@ -6523,7 +6742,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       disabled={linkSaving}
                       className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-white text-xs font-heading font-bold uppercase tracking-wider hover:bg-primary/90 transition-colors disabled:opacity-60"
                     >
-                      <Save className="w-3.5 h-3.5" /> {linkSaving ? "Saving…" : "Save rules"}
+                      <Save className="w-3.5 h-3.5" /> {linkSaving ? "Savingâ€¦" : "Save rules"}
                     </button>
                     {linkSaved && <span className="text-xs text-green-400 font-sans">Saved.</span>}
                   </div>
@@ -6534,7 +6753,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 <input
                   value={linkQuery}
                   onChange={(e) => setLinkQuery(e.target.value)}
-                  placeholder="Search by Minecraft name, account, email or Discord…"
+                  placeholder="Search by Minecraft name, account, email or Discordâ€¦"
                   className="flex-1 bg-card border border-border/40 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
                 />
                 <button
@@ -6582,7 +6801,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                               )}
                             </div>
                             <p className="text-muted-foreground text-xs font-sans">
-                              Account: {l.username || "—"}{l.discordName ? ` · Discord: ${l.discordName}` : ""}
+                              Account: {l.username || "â€”"}{l.discordName ? ` Â· Discord: ${l.discordName}` : ""}
                             </p>
                             <p className="text-muted-foreground/60 text-xs font-sans mt-0.5 break-all">{l.uuid}</p>
                             {l.updatedAt && (
@@ -6693,7 +6912,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           ))}
                         </div>
 
-                        {/* Appeal Q&A — numbered, matching form order */}
+                        {/* Appeal Q&A â€” numbered, matching form order */}
                         {(() => {
                           const rawA = typeof selectedMuteAppeal.customAnswers === "string" ? JSON.parse(selectedMuteAppeal.customAnswers || "{}") : (selectedMuteAppeal.customAnswers ?? {});
                           const answers = rawA as Record<string, string>;
@@ -6765,7 +6984,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Reports ──────────────────────────────────────── */}
+          {/* â”€â”€ Reports â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {activeTab === "reports" && hasTabAccess("reports") && (
             <div className="space-y-6">
               <div>
@@ -6796,7 +7015,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap mb-0.5">
                               <span className="text-white font-heading font-bold">{report.minecraftUsername}</span>
-                              <span className="text-muted-foreground text-xs font-sans">→ reported</span>
+                              <span className="text-muted-foreground text-xs font-sans">â†’ reported</span>
                               <span className="text-white font-heading font-bold">{report.reportedPlayer}</span>
                               <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${statusCfg.color}`}>{statusCfg.label}</span>
                             </div>
@@ -6867,7 +7086,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Suggestions ──────────────────────────────────── */}
+          {/* â”€â”€ Suggestions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {activeTab === "suggestions" && hasTabAccess("suggestions") && (
             <div className="space-y-6">
               <div>
@@ -6939,7 +7158,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </div>
                         <ApplicantProfileCard ign={selectedSuggestion.minecraftUsername} discord={selectedSuggestion.discordUsername} getRoleGradient={getRoleGradient} token={token} />
                         <div className="grid grid-cols-2 gap-3">
-                          {[["From", selectedSuggestion.minecraftUsername], ["Category", selectedSuggestion.category || "—"], ["Title", selectedSuggestion.title || "—"], ["Submitted", new Date(selectedSuggestion.submittedAt).toLocaleDateString()]].map(([k, v]) => (
+                          {[["From", selectedSuggestion.minecraftUsername], ["Category", selectedSuggestion.category || "â€”"], ["Title", selectedSuggestion.title || "â€”"], ["Submitted", new Date(selectedSuggestion.submittedAt).toLocaleDateString()]].map(([k, v]) => (
                             <div key={k} className="bg-background/60 rounded-xl p-3"><p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p><p className="text-white font-sans text-sm font-semibold">{v}</p></div>
                           ))}
                         </div>
@@ -6967,7 +7186,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Feedback ──────────────────────────────────────── */}
+          {/* â”€â”€ Feedback â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {activeTab === "feedback" && hasTabAccess("feedback") && (
             <div className="space-y-6">
               <div>
@@ -6998,7 +7217,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap mb-0.5">
                               <span className="text-white font-heading font-bold">{fb.minecraftUsername}</span>
-                              {fb.rating && <span className="text-xs font-heading text-amber-400">★ {fb.rating}</span>}
+                              {fb.rating && <span className="text-xs font-heading text-amber-400">â˜… {fb.rating}</span>}
                               {fb.category && <span className="text-xs font-heading text-muted-foreground bg-muted/30 border border-border/30 rounded px-2 py-0.5">{fb.category}</span>}
                               <span className={`text-xs font-heading font-bold px-2 py-0.5 rounded-full border ${statusCfg.color}`}>{statusCfg.label}</span>
                             </div>
@@ -7040,7 +7259,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                         </div>
                         <ApplicantProfileCard ign={selectedFeedback.minecraftUsername} discord={selectedFeedback.discordUsername} getRoleGradient={getRoleGradient} token={token} />
                         <div className="grid grid-cols-2 gap-3">
-                          {[["From", selectedFeedback.minecraftUsername], ["Rating", selectedFeedback.rating || "—"], ["Category", selectedFeedback.category || "—"], ["Submitted", new Date(selectedFeedback.submittedAt).toLocaleDateString()]].map(([k, v]) => (
+                          {[["From", selectedFeedback.minecraftUsername], ["Rating", selectedFeedback.rating || "â€”"], ["Category", selectedFeedback.category || "â€”"], ["Submitted", new Date(selectedFeedback.submittedAt).toLocaleDateString()]].map(([k, v]) => (
                             <div key={k} className="bg-background/60 rounded-xl p-3"><p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p><p className="text-white font-sans text-sm font-semibold">{v}</p></div>
                           ))}
                         </div>
@@ -7070,7 +7289,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
 
 
 
-          {/* ── Partners ─────────────────────────────────────── */}
+          {/* â”€â”€ Partners â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {activeTab === "partners" && hasTabAccess("partners") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
@@ -7198,7 +7417,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Partner Apps ──────────────────────────────────── */}
+          {/* â”€â”€ Partner Apps â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {activeTab === "partner-apps" && hasTabAccess("partner-apps") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
@@ -7275,7 +7494,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       <div className="flex items-start justify-between mb-4">
                         <div>
                           <h3 className="font-display font-bold text-white text-lg">{selectedPartnerApp.name}</h3>
-                          <p className="text-muted-foreground text-sm">{selectedPartnerApp.platform} • {selectedPartnerApp.subscriberCount}</p>
+                          <p className="text-muted-foreground text-sm">{selectedPartnerApp.platform} â€¢ {selectedPartnerApp.subscriberCount}</p>
                         </div>
                         <button onClick={() => setSelectedPartnerApp(null)} className="p-2 rounded-xl text-muted-foreground hover:text-white hover:bg-white/5 transition-colors"><X className="w-4 h-4" /></button>
                       </div>
@@ -7352,7 +7571,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             </div>
           )}
 
-          {/* ── Rules & Information Management ───────────────── */}
+          {/* â”€â”€ Rules & Information Management â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {activeTab === "rules" && hasTabAccess("rules") && (
             <div className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -7361,6 +7580,10 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   <p className="text-muted-foreground text-sm font-sans">Manage server rules, staff information boxes, requirements, and general server info cards</p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
+                  <button onClick={() => openSectionModal("create")}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-xs border border-primary/40 text-primary hover:bg-primary/10 transition-all">
+                    <Plus className="w-3.5 h-3.5" /> Target Section
+                  </button>
                   {rulesActiveSubTab === "rules" ? (
                     <>
                       <button onClick={() => openInfoCardForm(undefined, "rules")}
@@ -7377,53 +7600,51 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]">
                       <Plus className="w-4 h-4" /> Add Staff Info Box
                     </button>
-                  ) : (
+                  ) : rulesActiveSubTab === "general" ? (
                     <button onClick={() => openInfoCardForm(undefined, "general")}
                       className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]">
                       <Plus className="w-4 h-4" /> Add General Info Box
+                    </button>
+                  ) : (
+                    <button onClick={() => openInfoCardForm(undefined, rulesActiveSubTab)}
+                      className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]">
+                      <Plus className="w-4 h-4" /> Add Content Box
                     </button>
                   )}
                 </div>
               </div>
 
-              {/* Sub-tab Pills */}
+              {/* Sub-tab Pills (Dynamic Target Sections) */}
               <div className="flex items-center gap-2 border-b border-border/40 pb-4 flex-wrap">
+                {targetSections.map((sec) => {
+                  const isActive = rulesActiveSubTab === sec.id;
+                  const count = sec.id === "rules"
+                    ? rulesList.length + infoCards.filter(c => c.section === "rules").length
+                    : infoCards.filter(c => c.section === sec.id).length;
+                  return (
+                    <button
+                      key={sec.id}
+                      onClick={() => setRulesActiveSubTab(sec.id)}
+                      className={`flex items-center gap-2 px-4 py-2 rounded-xl font-heading font-bold text-xs uppercase tracking-wider transition-all ${
+                        isActive
+                          ? "bg-primary text-white shadow-lg shadow-primary/25 border border-primary scale-[1.01]"
+                          : "bg-card border border-border/40 text-muted-foreground hover:text-white hover:bg-white/5"
+                      }`}
+                    >
+                      {getCardIcon(sec.icon, "w-3.5 h-3.5")}
+                      {sec.title} ({count})
+                    </button>
+                  );
+                })}
                 <button
-                  onClick={() => setRulesActiveSubTab("rules")}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-xl font-heading font-bold text-xs uppercase tracking-wider transition-all ${
-                    rulesActiveSubTab === "rules"
-                      ? "bg-primary text-white shadow-lg shadow-primary/25 border border-primary"
-                      : "bg-card border border-border/40 text-muted-foreground hover:text-white hover:bg-white/5"
-                  }`}
+                  onClick={() => openSectionModal("create")}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-heading font-bold text-xs uppercase tracking-wider border border-dashed border-primary/40 text-primary hover:bg-primary/10 hover:border-primary transition-all"
                 >
-                  <Shield className="w-3.5 h-3.5" />
-                  Server Rules ({rulesList.length})
-                </button>
-                <button
-                  onClick={() => setRulesActiveSubTab("staff-info")}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-xl font-heading font-bold text-xs uppercase tracking-wider transition-all ${
-                    rulesActiveSubTab === "staff-info"
-                      ? "bg-primary text-white shadow-lg shadow-primary/25 border border-primary"
-                      : "bg-card border border-border/40 text-muted-foreground hover:text-white hover:bg-white/5"
-                  }`}
-                >
-                  <UserCheck className="w-3.5 h-3.5" />
-                  Staff Information ({infoCards.filter(c => c.section === "staff-info").length})
-                </button>
-                <button
-                  onClick={() => setRulesActiveSubTab("general")}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-xl font-heading font-bold text-xs uppercase tracking-wider transition-all ${
-                    rulesActiveSubTab === "general"
-                      ? "bg-primary text-white shadow-lg shadow-primary/25 border border-primary"
-                      : "bg-card border border-border/40 text-muted-foreground hover:text-white hover:bg-white/5"
-                  }`}
-                >
-                  <Info className="w-3.5 h-3.5" />
-                  General Info ({infoCards.filter(c => c.section === "general").length})
+                  <Plus className="w-3.5 h-3.5" /> Add Section
                 </button>
               </div>
 
-              {/* ── Sub-tab 1: SERVER RULES ── */}
+              {/* â”€â”€ Sub-tab 1: SERVER RULES â”€â”€ */}
               {rulesActiveSubTab === "rules" && (
                 <div className="space-y-6">
                   {/* Notice Boxes on Rules Page */}
@@ -7495,7 +7716,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     {rulesLoading ? (
                       <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
                     ) : rulesList.length === 0 ? (
-                      <div className="bg-card border border-border/40 rounded-2xl p-12 text-center text-muted-foreground">No rules yet — click Add Rule</div>
+                      <div className="bg-card border border-border/40 rounded-2xl p-12 text-center text-muted-foreground">No rules yet â€” click Add Rule</div>
                     ) : (
                       <div className="space-y-2">
                         {rulesList.map(rule => (
@@ -7536,7 +7757,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 </div>
               )}
 
-              {/* ── Sub-tab 2: STAFF INFORMATION ── */}
+              {/* â”€â”€ Sub-tab 2: STAFF INFORMATION â”€â”€ */}
               {rulesActiveSubTab === "staff-info" && (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
@@ -7626,7 +7847,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 </div>
               )}
 
-              {/* ── Sub-tab 3: GENERAL INFO ── */}
+              {/* â”€â”€ Sub-tab 3: GENERAL INFO â”€â”€ */}
               {rulesActiveSubTab === "general" && (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
@@ -7711,10 +7932,153 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   )}
                 </div>
               )}
+
+              {/* â”€â”€ Sub-tab: CUSTOM TARGET SECTIONS â”€â”€ */}
+              {rulesActiveSubTab !== "rules" && rulesActiveSubTab !== "staff-info" && rulesActiveSubTab !== "general" && (() => {
+                const currentSec = targetSections.find(s => s.id === rulesActiveSubTab) || {
+                  id: rulesActiveSubTab,
+                  title: formatSectionTitle(rulesActiveSubTab),
+                  icon: "Info",
+                  subtitle: "",
+                  isDefault: false
+                };
+                const secCards = infoCards.filter(c => c.section === rulesActiveSubTab).sort((a,b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
+                return (
+                  <div className="space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-card border border-border/40 rounded-xl p-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
+                          {getCardIcon(currentSec.icon, "w-5 h-5")}
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h2 className="text-base font-display font-bold text-white uppercase">{currentSec.title}</h2>
+                            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/5 text-muted-foreground border border-border/30">
+                              section: {currentSec.id}
+                            </span>
+                          </div>
+                          {currentSec.subtitle && <p className="text-xs text-muted-foreground font-sans mt-0.5">{currentSec.subtitle}</p>}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          onClick={() => openInfoCardForm(undefined, currentSec.id)}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold text-white bg-primary hover:bg-primary/90 transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Add Box
+                        </button>
+                        <button
+                          onClick={() => openSectionModal("edit", currentSec)}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold text-muted-foreground hover:text-white bg-white/5 hover:bg-white/10 border border-border/40 transition-colors"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" /> Edit Section
+                        </button>
+                        {sectionDeleteConfirm === currentSec.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              onClick={() => handleDeleteSection(currentSec.id)}
+                              className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-heading font-bold text-white bg-red-600 hover:bg-red-700 transition-colors"
+                            >
+                              <Check className="w-3.5 h-3.5" /> Confirm Delete
+                            </button>
+                            <button
+                              onClick={() => setSectionDeleteConfirm(null)}
+                              className="p-1.5 rounded-lg text-muted-foreground hover:text-white bg-white/5 transition-colors"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => setSectionDeleteConfirm(currentSec.id)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Delete
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {infoCardsLoading ? (
+                      <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+                    ) : secCards.length === 0 ? (
+                      <div className="bg-card border border-border/40 rounded-2xl p-12 text-center space-y-3">
+                        <div className="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-muted-foreground mx-auto">
+                          {getCardIcon(currentSec.icon, "w-6 h-6")}
+                        </div>
+                        <p className="text-muted-foreground font-heading text-sm">No content boxes found in this section.</p>
+                        <button onClick={() => openInfoCardForm(undefined, currentSec.id)}
+                          className="px-4 py-2 rounded-xl text-xs font-display font-bold uppercase tracking-wider bg-primary text-white hover:bg-primary/90 transition-colors">
+                          Create First Box in {currentSec.title}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {secCards.map((card, idx, arr) => (
+                          <div key={card.id} className={`bg-card border rounded-xl p-5 flex flex-col justify-between ${card.active ? "border-border/40" : "border-border/20 opacity-50"}`}>
+                            <div>
+                              <div className="flex items-start justify-between gap-3 mb-3">
+                                <div className="flex items-center gap-2.5">
+                                  <div className="w-8 h-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
+                                    {getCardIcon(card.icon, "w-4 h-4")}
+                                  </div>
+                                  <div>
+                                    {card.category && (
+                                      <span className="text-[10px] font-heading font-bold uppercase tracking-wider text-primary">
+                                        {card.category}
+                                      </span>
+                                    )}
+                                    <h3 className="font-display font-bold text-white text-base leading-tight">{card.title}</h3>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button onClick={() => moveInfoCardOrder(card, "up")} disabled={idx === 0}
+                                    className="p-1 rounded text-muted-foreground hover:text-white disabled:opacity-20" title="Move Up">
+                                    <ArrowUp className="w-3 h-3" />
+                                  </button>
+                                  <button onClick={() => moveInfoCardOrder(card, "down")} disabled={idx === arr.length - 1}
+                                    className="p-1 rounded text-muted-foreground hover:text-white disabled:opacity-20" title="Move Down">
+                                    <ArrowDown className="w-3 h-3" />
+                                  </button>
+                                  <button onClick={() => toggleInfoCardActive(card)} className="p-1 rounded text-muted-foreground hover:text-amber-400" title={card.active ? "Hide" : "Show"}>
+                                    {card.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                                  </button>
+                                  <button onClick={() => openInfoCardForm(card, currentSec.id)} className="p-1 rounded text-muted-foreground hover:text-primary" title="Edit">
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                  {infoCardDeleteConfirm === card.id ? (
+                                    <div className="flex items-center gap-1">
+                                      <button onClick={() => deleteInfoCard(card.id)} className="p-1 rounded text-red-400 bg-red-500/10 hover:bg-red-500/20"><Check className="w-3 h-3" /></button>
+                                      <button onClick={() => setInfoCardDeleteConfirm(null)} className="p-1 rounded text-muted-foreground hover:bg-white/5"><X className="w-3 h-3" /></button>
+                                    </div>
+                                  ) : (
+                                    <button onClick={() => setInfoCardDeleteConfirm(card.id)} className="p-1 rounded text-muted-foreground hover:text-red-400" title="Delete">
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                              {card.subtitle && <p className="text-xs text-muted-foreground font-sans mb-2.5">{card.subtitle}</p>}
+                              <div className="p-3 rounded-lg bg-background/50 border border-border/30 text-xs">
+                                <FormattedRuleText text={card.content} />
+                              </div>
+                            </div>
+                            {!card.active && (
+                              <div className="mt-3 text-[10px] text-muted-foreground font-sans italic">
+                                * Currently hidden from public website
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
 
-          {/* ── Global Permissions Matrix Tab ──────────────── */}
+          {/* â”€â”€ Global Permissions Matrix Tab â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {activeTab === "permissions" && hasTabAccess("permissions") && (
             <div className="space-y-6">
               <div className="flex items-center justify-between flex-wrap gap-3">
@@ -7856,13 +8220,13 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
             <TierTestsSection token={token} />
           )}
 
-          {/* ── Audit Logs ──────────────────────────────────── */}
+          {/* â”€â”€ Audit Logs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {activeTab === "logs" && isExecutive && (
             <div className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
                   <h1 className="font-display font-black text-white text-2xl uppercase">Audit Logs</h1>
-                  <p className="text-muted-foreground text-sm font-sans">Administrative action history — visible to executive roles only</p>
+                  <p className="text-muted-foreground text-sm font-sans">Administrative action history â€” visible to executive roles only</p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <select value={auditFilter} onChange={e => { setAuditFilter(e.target.value); fetchAuditLogs(1, e.target.value); }}
@@ -7943,7 +8307,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                                   {log.action.replace(/_/g, " ")}
                                 </span>
                                 {log.target && (
-                                  <span className="text-xs font-sans text-muted-foreground/80 truncate max-w-[200px]">→ {log.target}</span>
+                                  <span className="text-xs font-sans text-muted-foreground/80 truncate max-w-[200px]">â†’ {log.target}</span>
                                 )}
                               </div>
                               <span className="text-[11px] text-muted-foreground/50 font-sans shrink-0">
@@ -8034,7 +8398,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   ))}
                 </div>
 
-                {/* Application Responses — numbered Q&A matching form order */}
+                {/* Application Responses â€” numbered Q&A matching form order */}
                 {(() => {
                   const rawA = typeof selectedApp.customAnswers === "string" ? JSON.parse(selectedApp.customAnswers || "{}") : (selectedApp.customAnswers ?? {});
                   const answers = rawA as Record<string, string>;
@@ -8172,199 +8536,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
         )}
       </AnimatePresence>
 
-      {/* Ban Appeal Review Modal */}
-      <AnimatePresence>
-        {selectedAppeal && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
-            onClick={e => e.target === e.currentTarget && setSelectedAppeal(null)}>
-            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
-              className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
-              <div className="h-1 bg-gradient-to-r from-primary to-accent" />
-              <div className="p-6 space-y-5 max-h-[88vh] overflow-y-auto">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-display font-bold text-white uppercase">Review Appeal</h2>
-                  <button onClick={() => setSelectedAppeal(null)} className="text-muted-foreground hover:text-white"><X className="w-5 h-5" /></button>
-                </div>
-
-                {(() => {
-                  const ign = selectedAppeal.minecraftUsername || (selectedAppeal as any).minecraft_username || "Unknown";
-                  const discord = selectedAppeal.discordUsername || (selectedAppeal as any).discord_username || "None";
-                  const submittedDate = selectedAppeal.submittedAt || (selectedAppeal as any).submitted_at;
-                  const dateFormatted = submittedDate && !isNaN(new Date(submittedDate).getTime())
-                    ? new Date(submittedDate).toLocaleDateString()
-                    : "Recently";
-
-                  return (
-                    <>
-                      <ApplicantProfileCard ign={ign} discord={discord} getRoleGradient={getRoleGradient} token={token} />
-
-                      <div className="grid grid-cols-2 gap-3">
-                        {[
-                          ["Minecraft IGN", ign],
-                          ["Discord", discord],
-                          ["Submitted", dateFormatted],
-                          ["Status", selectedAppeal.status || "pending"],
-                        ].map(([k, v]) => (
-                          <div key={k} className="bg-background/60 rounded-xl p-3">
-                            <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-0.5">{k}</p>
-                            <p className="text-white font-sans text-sm font-semibold capitalize">{v}</p>
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  );
-                })()}
-
-                {/* Punishment Details (Mocked/Placeholder for LiteBans Integration) */}
-                <div className="bg-primary/5 border border-primary/20 rounded-xl p-4">
-                  <div className="flex items-center gap-2 mb-3">
-                    <Gavel className="w-4 h-4 text-primary" />
-                    <h3 className="text-sm font-heading font-bold text-white uppercase tracking-wider">Punishment Details</h3>
-                    <span className="ml-auto text-[10px] font-mono text-muted-foreground/50 border border-border/40 px-1.5 py-0.5 rounded">FETCHED</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Type</p>
-                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-bold uppercase">
-                        <Ban className="w-3 h-3" /> Ban
-                      </span>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">History</p>
-                      <p className="text-xs text-white font-sans"><span className="text-red-400 font-bold">1</span> Ban, <span className="text-amber-400 font-bold">2</span> Mutes</p>
-                    </div>
-                    <div className="col-span-2">
-                      <p className="text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Reason</p>
-                      <p className="text-sm text-white font-sans bg-background/50 p-2 rounded-lg border border-border/30">
-                        {selectedAppeal.banReason || (selectedAppeal as any).ban_reason || "Cheating (KillAura) - [Auto-Ban]"}
-                      </p>
-                    </div>
-                    <div className="col-span-2">
-                      <p className="text-[10px] font-heading text-muted-foreground uppercase tracking-wider mb-1">Duration & Staff</p>
-                      <p className="text-xs text-muted-foreground font-sans">
-                        Permanent ban by <span className="text-white">AntiCheat</span>
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Appeal Q&A — numbered, matching form order */}
-                {(() => {
-                  let answers: Record<string, string> = {};
-                  try {
-                    const raw = selectedAppeal.customAnswers ?? (selectedAppeal as any).custom_answers;
-                    if (typeof raw === "string") {
-                      answers = JSON.parse(raw || "{}");
-                    } else if (typeof raw === "object" && raw !== null) {
-                      answers = raw as Record<string, string>;
-                    }
-                  } catch {
-                    answers = {};
-                  }
-
-                  const safeTrim = (v: any): string => {
-                    if (v === undefined || v === null) return "";
-                    return typeof v === "string" ? v.trim() : String(v).trim();
-                  };
-
-                  const orderedQAs: Array<{ question: string; answer: string }> = [];
-                  const usedKeys = new Set<string>();
-
-                  // Core appeal fields in order
-                  const coreFields: Array<{ key: string; altKey: string; label: string }> = [
-                    { key: "banReason", altKey: "ban_reason", label: banFormConfig?.fields?.find(f => f.id === "banReason")?.label || "What were you banned for?" },
-                    { key: "appealReason", altKey: "appeal_reason", label: banFormConfig?.fields?.find(f => f.id === "appealReason")?.label || "Why should you be unbanned?" },
-                    { key: "additionalInfo", altKey: "additional_info", label: banFormConfig?.fields?.find(f => f.id === "additionalInfo")?.label || "Additional information" },
-                  ];
-                  for (const { key, altKey, label } of coreFields) {
-                    const val = safeTrim((selectedAppeal as any)[key] || (selectedAppeal as any)[altKey] || answers[key] || answers[label] || answers[altKey]);
-                    if (val) {
-                      orderedQAs.push({ question: label, answer: val });
-                      usedKeys.add(key);
-                      usedKeys.add(altKey);
-                      usedKeys.add(label);
-                    }
-                  }
-
-                  // Custom answers using banFormConfig field order
-                  if (banFormConfig?.fields) {
-                    for (const field of banFormConfig.fields) {
-                      if (["appealType", "minecraftUsername", "discordUsername", "banReason", "appealReason", "additionalInfo"].includes(field.id)) continue;
-                      const val = safeTrim(answers[field.id] ?? answers[field.label]);
-                      if (val && !usedKeys.has(field.id) && !usedKeys.has(field.label)) {
-                        orderedQAs.push({ question: field.label, answer: val });
-                        usedKeys.add(field.id);
-                        usedKeys.add(field.label);
-                      }
-                    }
-                  }
-
-                  // Remaining legacy/unlabeled entries
-                  if (answers && typeof answers === "object") {
-                    for (const [k, v] of Object.entries(answers)) {
-                      const val = safeTrim(v);
-                      if (!usedKeys.has(k) && val) {
-                        const qTitle = resolveQuestionLabel(k, banFormConfig);
-                        orderedQAs.push({ question: qTitle, answer: val });
-                      }
-                    }
-                  }
-
-                  if (orderedQAs.length === 0) return null;
-                  return (
-                    <div>
-                      <p className="text-xs font-heading text-muted-foreground uppercase tracking-wider mb-2">Appeal Responses</p>
-                      <div className="space-y-3">
-                        {orderedQAs.map(({ question, answer }, idx) => (
-                          <div key={idx} className="bg-background/60 border border-border/40 rounded-xl overflow-hidden">
-                            <div className="px-4 py-2.5 bg-primary/10 border-b border-border/30 flex items-center gap-2">
-                              <span className="w-5 h-5 rounded-full bg-primary/20 border border-primary/40 text-primary text-[10px] font-bold flex items-center justify-center shrink-0">{idx + 1}</span>
-                              <p className="text-xs font-heading font-bold text-white tracking-wide">{question}</p>
-                            </div>
-                            <div className="px-4 py-3">
-                              <p className="text-white/90 font-sans text-sm whitespace-pre-wrap leading-relaxed">{answer}</p>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                <div className="space-y-3">
-                  <div>
-                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Decision</label>
-                    <select value={appealStatus} onChange={e => setAppealStatus(e.target.value)}
-                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
-                      <option value="pending">Pending</option>
-                      <option value="accepted">Accepted</option>
-                      <option value="rejected">Rejected</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1">Review Note</label>
-                    <p className="text-[11px] text-muted-foreground/60 font-sans mb-1.5">This note will be shown to the applicant when they check their status</p>
-                    <textarea value={appealNotes} onChange={e => setAppealNotes(e.target.value)} rows={3}
-                      placeholder="Optional note visible to the applicant..."
-                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60 resize-none" />
-                  </div>
-                </div>
-
-                <div className="flex gap-3">
-                  <button onClick={() => setSelectedAppeal(null)}
-                    className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-colors">Close</button>
-                  <button onClick={() => updateAppeal(selectedAppeal.id, appealStatus, appealNotes)} disabled={appealSaving}
-                    className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60">
-                    {appealSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                    Save
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Ban Appeal Review Modal - rendered inline within the ban-appeals tab above */}
 
       {/* Rule Form Modal */}
       <AnimatePresence>
@@ -8419,9 +8591,9 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           className="px-2 py-0.5 rounded text-[11px] font-mono bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-border/40 transition-colors">
                           `Code`
                         </button>
-                        <button type="button" onClick={() => setRuleForm(f => ({ ...f, rule: f.rule + (f.rule.endsWith("\n") ? "" : "\n") + "• " }))}
+                        <button type="button" onClick={() => setRuleForm(f => ({ ...f, rule: f.rule + (f.rule.endsWith("\n") ? "" : "\n") + "â€¢ " }))}
                           className="px-2 py-0.5 rounded text-[11px] font-mono bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-border/40 transition-colors">
-                          • Bullet
+                          â€¢ Bullet
                         </button>
                       </div>
                     </div>
@@ -8480,33 +8652,170 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 <form onSubmit={saveInfoCard} className="space-y-4">
                   {/* Section Target Selector */}
                   <div>
-                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Target Section</label>
-                    <div className="grid grid-cols-3 gap-2">
-                      <button type="button" onClick={() => setInfoCardForm(f => ({ ...f, section: "rules" }))}
-                        className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-heading font-bold uppercase transition-all ${
-                          infoCardForm.section === "rules"
-                            ? "bg-primary text-white border border-primary shadow-sm"
-                            : "bg-background border border-border/40 text-muted-foreground hover:text-white"
-                        }`}>
-                        <Shield className="w-3.5 h-3.5" /> Server Rules
-                      </button>
-                      <button type="button" onClick={() => setInfoCardForm(f => ({ ...f, section: "staff-info" }))}
-                        className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-heading font-bold uppercase transition-all ${
-                          infoCardForm.section === "staff-info"
-                            ? "bg-primary text-white border border-primary shadow-sm"
-                            : "bg-background border border-border/40 text-muted-foreground hover:text-white"
-                        }`}>
-                        <UserCheck className="w-3.5 h-3.5" /> Staff Info
-                      </button>
-                      <button type="button" onClick={() => setInfoCardForm(f => ({ ...f, section: "general" }))}
-                        className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-heading font-bold uppercase transition-all ${
-                          infoCardForm.section === "general"
-                            ? "bg-primary text-white border border-primary shadow-sm"
-                            : "bg-background border border-border/40 text-muted-foreground hover:text-white"
-                        }`}>
-                        <Info className="w-3.5 h-3.5" /> General Info
+                    <div className="flex items-center justify-between mb-1.5 flex-wrap gap-1">
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider">Target Section *</label>
+                      <button
+                        type="button"
+                        onClick={() => setIsCreatingNewSectionInline(v => !v)}
+                        className="text-xs font-heading font-bold text-primary hover:text-accent flex items-center gap-1 transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        {isCreatingNewSectionInline ? "Close Creator" : "Create New Section"}
                       </button>
                     </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {targetSections.map((sec) => {
+                        const isSelected = infoCardForm.section === sec.id;
+                        return (
+                          <button
+                            key={sec.id}
+                            type="button"
+                            onClick={() => {
+                              setInfoCardForm(f => ({ ...f, section: sec.id }));
+                              setIsCreatingNewSectionInline(false);
+                            }}
+                            className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-heading font-bold uppercase transition-all truncate ${
+                              isSelected
+                                ? "bg-primary text-white border border-primary shadow-sm shadow-primary/20 scale-[1.01]"
+                                : "bg-background border border-border/40 text-muted-foreground hover:text-white hover:border-border"
+                            }`}
+                            title={sec.title}
+                          >
+                            {getCardIcon(sec.icon, "w-3.5 h-3.5 shrink-0")}
+                            <span className="truncate">{sec.title}</span>
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsCreatingNewSectionInline(true);
+                          setInlineSectionForm({
+                            title: "",
+                            id: "",
+                            icon: "Shield",
+                            subtitle: "",
+                          });
+                        }}
+                        className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-heading font-bold uppercase transition-all border border-dashed ${
+                          isCreatingNewSectionInline
+                            ? "bg-accent/15 border-accent text-accent"
+                            : "bg-background/50 border-primary/40 text-primary hover:bg-primary/10 hover:border-primary"
+                        }`}
+                      >
+                        <Plus className="w-3.5 h-3.5" /> New Section
+                      </button>
+                    </div>
+
+                    {/* Inline Quick Section Creator */}
+                    <AnimatePresence>
+                      {isCreatingNewSectionInline && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: "auto" }}
+                          exit={{ opacity: 0, height: 0 }}
+                          className="overflow-hidden mt-3"
+                        >
+                          <div className="p-3.5 rounded-xl bg-background/90 border border-primary/30 space-y-3">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-display font-bold text-white uppercase flex items-center gap-1.5">
+                                <Plus className="w-3.5 h-3.5 text-primary" /> Create Target Section
+                              </span>
+                              <span className="text-[11px] text-muted-foreground font-sans">
+                                Will be added to sections list & selected
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              <div>
+                                <label className="block text-[10px] font-heading text-muted-foreground uppercase mb-1">Section Title *</label>
+                                <input
+                                  type="text"
+                                  value={inlineSectionForm.title}
+                                  onChange={e => {
+                                    const val = e.target.value;
+                                    setInlineSectionForm(prev => ({
+                                      ...prev,
+                                      title: val,
+                                      id: slugifySectionId(val),
+                                    }));
+                                  }}
+                                  placeholder="e.g. Tier Rules, Store FAQ"
+                                  className="w-full bg-card border border-border/50 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-primary"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-heading text-muted-foreground uppercase mb-1">Section Slug / ID *</label>
+                                <input
+                                  type="text"
+                                  value={inlineSectionForm.id}
+                                  onChange={e => setInlineSectionForm(prev => ({ ...prev, id: slugifySectionId(e.target.value) }))}
+                                  placeholder="e.g. tier-rules"
+                                  className="w-full bg-card border border-border/50 rounded-lg px-3 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-primary"
+                                />
+                              </div>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              <div>
+                                <label className="block text-[10px] font-heading text-muted-foreground uppercase mb-1">Icon</label>
+                                <select
+                                  value={inlineSectionForm.icon}
+                                  onChange={e => setInlineSectionForm(prev => ({ ...prev, icon: e.target.value }))}
+                                  className="w-full bg-card border border-border/50 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-primary"
+                                >
+                                  {AVAILABLE_SECTION_ICONS.map(ic => (
+                                    <option key={ic.value} value={ic.value}>{ic.label}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-heading text-muted-foreground uppercase mb-1">Subtitle / Note (Optional)</label>
+                                <input
+                                  type="text"
+                                  value={inlineSectionForm.subtitle}
+                                  onChange={e => setInlineSectionForm(prev => ({ ...prev, subtitle: e.target.value }))}
+                                  placeholder="e.g. Guidelines & requirements"
+                                  className="w-full bg-card border border-border/50 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-primary"
+                                />
+                              </div>
+                            </div>
+                            <div className="flex items-center justify-end gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => setIsCreatingNewSectionInline(false)}
+                                className="px-3 py-1 rounded-lg text-xs font-heading font-bold text-muted-foreground hover:text-white"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!inlineSectionForm.title.trim() || !inlineSectionForm.id.trim()}
+                                onClick={async () => {
+                                  const title = inlineSectionForm.title.trim();
+                                  const id = inlineSectionForm.id.trim() || slugifySectionId(title);
+                                  if (!title || !id) return;
+                                  const newSec: TargetSection = {
+                                    id,
+                                    title,
+                                    subtitle: inlineSectionForm.subtitle.trim(),
+                                    icon: inlineSectionForm.icon || "Info",
+                                    isDefault: false,
+                                    displayOrder: targetSections.length + 1,
+                                  };
+                                  await handleSaveSection(newSec);
+                                  setInfoCardForm(f => ({ ...f, section: id }));
+                                  setIsCreatingNewSectionInline(false);
+                                  setInlineSectionForm({ title: "", id: "", icon: "Shield", subtitle: "" });
+                                }}
+                                className="px-3.5 py-1.5 rounded-lg text-xs font-display font-bold uppercase bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all disabled:opacity-50"
+                              >
+                                Create & Select Section
+                              </button>
+                            </div>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
 
                   {/* Title and Category Row */}
@@ -8577,9 +8886,9 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           className="px-2 py-0.5 rounded text-[11px] font-mono bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-border/40 transition-colors">
                           `Code`
                         </button>
-                        <button type="button" onClick={() => setInfoCardForm(f => ({ ...f, content: f.content + (f.content.endsWith("\n") ? "" : "\n") + "• " }))}
+                        <button type="button" onClick={() => setInfoCardForm(f => ({ ...f, content: f.content + (f.content.endsWith("\n") ? "" : "\n") + "â€¢ " }))}
                           className="px-2 py-0.5 rounded text-[11px] font-mono bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-border/40 transition-colors">
-                          • Bullet
+                          â€¢ Bullet
                         </button>
                       </div>
                     </div>
@@ -8637,6 +8946,159 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     <button type="submit" disabled={infoCardSaving}
                       className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60 shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]">
                       {infoCardSaving ? "Saving..." : infoCardEditingId ? "Update Content Box" : "Save Content Box"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Target Section Create / Edit Modal */}
+      <AnimatePresence>
+        {sectionModalOpen && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto"
+            onClick={e => e.target === e.currentTarget && setSectionModalOpen(false)}>
+            <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
+              className="w-full max-w-lg bg-card border border-border/50 rounded-2xl overflow-hidden shadow-2xl my-4">
+              <div className="h-1 bg-gradient-to-r from-primary to-accent" />
+              <div className="p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 className="text-lg font-display font-bold text-white uppercase">
+                      {sectionModalMode === "edit" ? "Edit Target Section" : "Create Target Section"}
+                    </h2>
+                    <p className="text-xs text-muted-foreground font-sans">
+                      {sectionModalMode === "edit"
+                        ? "Update target section name, description, and display icon."
+                        : "Define a new target section for content boxes and website guidelines."}
+                    </p>
+                  </div>
+                  <button onClick={() => setSectionModalOpen(false)} className="text-muted-foreground hover:text-white">
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const title = sectionForm.title.trim();
+                    const id = sectionForm.id.trim() || slugifySectionId(title);
+                    if (!title || !id) return;
+                    const isEdit = sectionModalMode === "edit";
+                    const existing = isEdit ? targetSections.find(s => s.id === sectionForm.originalId) : null;
+                    const sec: TargetSection = {
+                      id,
+                      title,
+                      subtitle: sectionForm.subtitle.trim(),
+                      icon: sectionForm.icon || "Info",
+                      isDefault: existing?.isDefault ?? false,
+                      displayOrder: existing?.displayOrder ?? targetSections.length + 1,
+                    };
+                    await handleSaveSection(sec);
+                    if (isEdit && sectionForm.originalId && sectionForm.originalId !== id) {
+                      setTargetSections(prev => prev.filter(s => s.id !== sectionForm.originalId));
+                      if (rulesActiveSubTab === sectionForm.originalId) {
+                        setRulesActiveSubTab(id);
+                      }
+                    } else if (!isEdit) {
+                      setRulesActiveSubTab(id);
+                    }
+                    setSectionModalOpen(false);
+                  }}
+                  className="space-y-4"
+                >
+                  <div>
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">
+                      Section Title *
+                    </label>
+                    <input
+                      required
+                      value={sectionForm.title}
+                      onChange={e => {
+                        const val = e.target.value;
+                        setSectionForm(f => ({
+                          ...f,
+                          title: val,
+                          ...(sectionModalMode === "create" ? { id: slugifySectionId(val) } : {}),
+                        }));
+                      }}
+                      placeholder="e.g. Tier Rules, Store FAQ, Punishment Guidelines"
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider">
+                        Section Slug / Key *
+                      </label>
+                      <span className="text-[10px] text-muted-foreground font-mono">used as target ID</span>
+                    </div>
+                    <input
+                      required
+                      value={sectionForm.id}
+                      onChange={e => setSectionForm(f => ({ ...f, id: slugifySectionId(e.target.value) }))}
+                      placeholder="e.g. tier-rules"
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-mono text-sm focus:outline-none focus:border-primary/60"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">
+                        Display Icon
+                      </label>
+                      <select
+                        value={sectionForm.icon}
+                        onChange={e => setSectionForm(f => ({ ...f, icon: e.target.value }))}
+                        className="w-full bg-background border border-border/50 rounded-xl px-3 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
+                      >
+                        {AVAILABLE_SECTION_ICONS.map(ic => (
+                          <option key={ic.value} value={ic.value}>{ic.label}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">
+                        Icon Preview
+                      </label>
+                      <div className="flex items-center gap-2 h-[42px] px-3 rounded-xl bg-background border border-border/50 text-primary">
+                        {getCardIcon(sectionForm.icon, "w-5 h-5")}
+                        <span className="text-xs text-white font-heading">{sectionForm.icon || "Info"}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">
+                      Subtitle / Description (Optional)
+                    </label>
+                    <input
+                      value={sectionForm.subtitle}
+                      onChange={e => setSectionForm(f => ({ ...f, subtitle: e.target.value }))}
+                      placeholder="e.g. Official guidelines for player tier evaluations"
+                      className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60"
+                    />
+                  </div>
+
+                  <div className="flex gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setSectionModalOpen(false)}
+                      className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm border border-border/50 text-muted-foreground hover:text-white transition-colors"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={!sectionForm.title.trim() || !sectionForm.id.trim()}
+                      className="flex-1 py-3 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-[1.02] transition-all disabled:opacity-60 shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]"
+                    >
+                      {sectionModalMode === "edit" ? "Save Section" : "Create Target Section"}
                     </button>
                   </div>
                 </form>
@@ -9196,7 +9658,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
         )}
       </AnimatePresence>
 
-      {/* ── Discord-style Permission Overrides Modal ──────── */}
+      {/* â”€â”€ Discord-style Permission Overrides Modal â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <AnimatePresence>
         {overrideModalMember && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -9220,9 +9682,9 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
 
               <div className="p-5 flex-1 overflow-y-auto space-y-5">
                 <div className="bg-background/60 border border-border/30 rounded-xl p-3.5 text-xs text-muted-foreground font-sans space-y-1.5">
-                  <p>🟢 <strong className="text-green-400">ALLOW:</strong> Explicitly grants permission to this member, overriding role settings.</p>
-                  <p>🔴 <strong className="text-red-400">DENY:</strong> Explicitly revokes permission from this member, overriding role settings.</p>
-                  <p>⚪ <strong className="text-white">INHERIT:</strong> Uses the member's default base role permissions.</p>
+                  <p>ðŸŸ¢ <strong className="text-green-400">ALLOW:</strong> Explicitly grants permission to this member, overriding role settings.</p>
+                  <p>ðŸ”´ <strong className="text-red-400">DENY:</strong> Explicitly revokes permission from this member, overriding role settings.</p>
+                  <p>âšª <strong className="text-white">INHERIT:</strong> Uses the member's default base role permissions.</p>
                 </div>
 
                 {(["Applications & Appeals", "Community & Content", "Administration & Management"] as const).map(catName => (

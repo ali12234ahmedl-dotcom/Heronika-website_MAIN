@@ -96,6 +96,7 @@ const DDL: string[] = [
     ban_form_config TEXT,
     partner_form_config TEXT,
     role_colors TEXT,
+    target_sections TEXT,
     updated_at INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS store_items (
@@ -646,6 +647,9 @@ export async function initDb(client: Client, db: Db): Promise<void> {
   }
   if (!settingsNames.includes("discord_staff_role_id")) {
     await client.execute(`ALTER TABLE site_settings ADD COLUMN discord_staff_role_id TEXT DEFAULT ''`);
+  }
+  if (!settingsNames.includes("target_sections")) {
+    try { await client.execute(`ALTER TABLE site_settings ADD COLUMN target_sections TEXT`); } catch {}
   }
 
   const adminCols = await client.execute(`PRAGMA table_info("admin_users")`);

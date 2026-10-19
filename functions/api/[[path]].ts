@@ -3600,6 +3600,41 @@ route("DELETE", ["rules", ":id"], async (ctx) => {
   return json({ ok: true });
 });
 
+route("GET", ["info-cards", "sections"], async (ctx) => {
+  try {
+    const [row] = await ctx.db
+      .select({ targetSections: schema.siteSettingsTable.targetSections })
+      .from(schema.siteSettingsTable)
+      .limit(1);
+    if (row?.targetSections) {
+      try {
+        return json(JSON.parse(row.targetSections));
+      } catch {}
+    }
+    return json([]);
+  } catch {
+    return json([]);
+  }
+});
+
+route("PUT", ["info-cards", "sections"], async (ctx) => {
+  const adminRes = await requirePermission(ctx, "manage_rules");
+  if (adminRes instanceof Response) return adminRes;
+  const sectionsStr = JSON.stringify(ctx.body || []);
+  try {
+    const [existing] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
+    if (existing) {
+      await ctx.db
+        .update(schema.siteSettingsTable)
+        .set({ targetSections: sectionsStr, updatedAt: new Date() })
+        .where(eq(schema.siteSettingsTable.id, existing.id));
+    }
+    return json({ ok: true, sections: ctx.body });
+  } catch (err) {
+    return error("Failed to save sections", 500);
+  }
+});
+
 route("GET", ["info-cards"], async (ctx) => {
   const url = new URL(ctx.request.url);
   const section = url.searchParams.get("section")?.trim();

@@ -35,6 +35,8 @@ export const siteSettingsTable = sqliteTable("site_settings", {
   roleColors: text("role_colors"),
   /** JSON: the Link section's switches and waiting periods. See LinkSettings. */
   linkSettings: text("link_settings"),
+  /** JSON: target sections definition for info cards */
+  targetSections: text("target_sections"),
   updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 

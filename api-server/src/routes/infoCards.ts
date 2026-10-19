@@ -112,4 +112,37 @@ router.delete("/:id", requireAuth, async (req, res) => {
   } finally { client.release(); }
 });
 
+router.get("/sections", async (_req, res) => {
+  const client = await pool.connect();
+  try {
+    try {
+      await client.query("ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS target_sections TEXT");
+    } catch {}
+    const { rows } = await client.query("SELECT target_sections FROM site_settings LIMIT 1");
+    if (rows[0]?.target_sections) {
+      try {
+        return res.json(JSON.parse(rows[0].target_sections));
+      } catch {}
+    }
+    res.json([]);
+  } catch (err) {
+    res.json([]);
+  } finally { client.release(); }
+});
+
+router.put("/sections", requireAuth, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    try {
+      await client.query("ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS target_sections TEXT");
+    } catch {}
+    const sectionsStr = JSON.stringify(req.body || []);
+    await client.query("UPDATE site_settings SET target_sections = $1", [sectionsStr]);
+    res.json({ ok: true, sections: req.body });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to save target sections." });
+  } finally { client.release(); }
+});
+
 export default router;

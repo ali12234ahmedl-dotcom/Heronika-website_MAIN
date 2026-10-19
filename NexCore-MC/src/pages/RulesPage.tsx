@@ -6,6 +6,12 @@ import {
   Star, Sparkles, Heart, Award, Flame, Clock, Swords, HelpCircle, Mail, Users,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import {
+  TargetSection,
+  DEFAULT_TARGET_SECTIONS,
+  fetchTargetSections,
+  mergeWithCards,
+} from "@/lib/targetSections";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -18,7 +24,7 @@ interface Rule {
 
 export interface InfoCard {
   id: number;
-  section: "rules" | "staff-info" | "general";
+  section: string;
   category?: string | null;
   title: string;
   subtitle?: string | null;
@@ -139,18 +145,31 @@ const DEFAULT_STAFF_INFOS = [
 export default function RulesPage() {
   const [rules, setRules] = useState<Rule[]>([]);
   const [infoCards, setInfoCards] = useState<InfoCard[]>([]);
+  const [sections, setSections] = useState<TargetSection[]>(DEFAULT_TARGET_SECTIONS);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"rules" | "staff-info" | "general">("rules");
+  const [activeTab, setActiveTab] = useState<string>("rules");
 
   useEffect(() => {
     Promise.all([
       fetch(`${BASE}/api/rules`).then(r => r.ok ? r.json() : []).catch(() => []),
       fetch(`${BASE}/api/info-cards`).then(r => r.ok ? r.json() : []).catch(() => []),
-    ]).then(([rulesData, cardsData]) => {
+      fetchTargetSections(),
+    ]).then(([rulesData, cardsData, loadedSections]) => {
+      const cards = Array.isArray(cardsData) ? cardsData : [];
       setRules(Array.isArray(rulesData) ? rulesData : []);
-      setInfoCards(Array.isArray(cardsData) ? cardsData : []);
+      setInfoCards(cards);
+      const merged = mergeWithCards(loadedSections, cards);
+      setSections(merged);
       setLoading(false);
     }).catch(() => setLoading(false));
+
+    const handleSectionsUpdate = () => {
+      fetchTargetSections().then(loaded => {
+        setSections(prev => mergeWithCards(loaded, infoCards));
+      });
+    };
+    window.addEventListener("target-sections-updated", handleSectionsUpdate);
+    return () => window.removeEventListener("target-sections-updated", handleSectionsUpdate);
   }, []);
 
   const serverRuleCategories = Array.from(new Set(rules.filter(r => !r.category.toLowerCase().includes("staff")).map(r => r.category)));
@@ -188,41 +207,35 @@ export default function RulesPage() {
             Read and follow these rules and guidelines to keep the community fun, safe, and structured.
           </motion.p>
 
-          {/* Navigation Sub-Tabs */}
-          <div className="flex items-center justify-center gap-3 mt-8 flex-wrap">
-            <button
-              onClick={() => setActiveTab("rules")}
-              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-heading font-bold text-sm uppercase tracking-wider transition-all ${
-                activeTab === "rules"
-                  ? "bg-primary text-white shadow-lg shadow-primary/25 border border-primary"
-                  : "bg-card border border-border/40 text-muted-foreground hover:text-white hover:bg-white/5"
-              }`}
-            >
-              <Shield className="w-4 h-4" />
-              Server Rules
-            </button>
-            <button
-              onClick={() => setActiveTab("staff-info")}
-              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-heading font-bold text-sm uppercase tracking-wider transition-all ${
-                activeTab === "staff-info"
-                  ? "bg-primary text-white shadow-lg shadow-primary/25 border border-primary"
-                  : "bg-card border border-border/40 text-muted-foreground hover:text-white hover:bg-white/5"
-              }`}
-            >
-              <UserCheck className="w-4 h-4" />
-              Staff Informations
-            </button>
-            <button
-              onClick={() => setActiveTab("general")}
-              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-heading font-bold text-sm uppercase tracking-wider transition-all ${
-                activeTab === "general"
-                  ? "bg-primary text-white shadow-lg shadow-primary/25 border border-primary"
-                  : "bg-card border border-border/40 text-muted-foreground hover:text-white hover:bg-white/5"
-              }`}
-            >
-              <Info className="w-4 h-4" />
-              General Info
-            </button>
+          {/* Navigation Sub-Tabs (Dynamic Target Sections) */}
+          <div className="flex items-center justify-center gap-2.5 mt-8 flex-wrap">
+            {sections.map(sec => {
+              const isActive = activeTab === sec.id;
+              const count = sec.id === "rules"
+                ? rules.length + infoCards.filter(c => c.section === "rules").length
+                : infoCards.filter(c => c.section === sec.id).length;
+              return (
+                <button
+                  key={sec.id}
+                  onClick={() => setActiveTab(sec.id)}
+                  className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-heading font-bold text-xs uppercase tracking-wider transition-all ${
+                    isActive
+                      ? "bg-primary text-white shadow-lg shadow-primary/25 border border-primary scale-[1.02]"
+                      : "bg-card border border-border/40 text-muted-foreground hover:text-white hover:bg-white/5"
+                  }`}
+                >
+                  {getCardIcon(sec.icon, "w-4 h-4")}
+                  {sec.title}
+                  {count > 0 && (
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono ${
+                      isActive ? "bg-white/20 text-white" : "bg-white/5 text-muted-foreground"
+                    }`}>
+                      {count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -501,6 +514,77 @@ export default function RulesPage() {
               )}
             </div>
           )}
+
+          {/* TAB: CUSTOM TARGET SECTIONS */}
+          {activeTab !== "rules" && activeTab !== "staff-info" && activeTab !== "general" && (() => {
+            const currentSec = sections.find(s => s.id === activeTab);
+            const secCards = infoCards
+              .filter(c => c.section === activeTab && (c.active !== false))
+              .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
+            return (
+              <div className="space-y-6">
+                {currentSec && (
+                  <div className="flex items-center gap-3 border-b border-border/30 pb-4 mb-2">
+                    <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
+                      {getCardIcon(currentSec.icon, "w-5 h-5")}
+                    </div>
+                    <div>
+                      <h2 className="font-display font-black text-white text-xl uppercase">{currentSec.title}</h2>
+                      {currentSec.subtitle && <p className="text-muted-foreground text-xs font-sans">{currentSec.subtitle}</p>}
+                    </div>
+                  </div>
+                )}
+
+                {secCards.length > 0 ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {secCards.map((card, idx) => (
+                      <motion.div
+                        key={card.id}
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: idx * 0.05 }}
+                        className="bg-card border border-border/40 rounded-2xl p-6 flex flex-col justify-between shadow-lg shadow-black/20 hover:border-primary/40 transition-all"
+                      >
+                        <div>
+                          <div className="flex items-center gap-3 border-b border-border/30 pb-3 mb-3">
+                            <div className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
+                              {getCardIcon(card.icon, "w-5 h-5")}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              {card.category && (
+                                <span className="text-[10px] font-heading font-bold uppercase tracking-wider text-primary">
+                                  {card.category}
+                                </span>
+                              )}
+                              <h3 className="font-display font-bold text-white text-lg leading-tight">{card.title}</h3>
+                            </div>
+                          </div>
+                          {card.subtitle && <p className="text-xs text-muted-foreground font-sans mb-3">{card.subtitle}</p>}
+                          <div className="p-3.5 rounded-xl bg-background/60 border border-border/30">
+                            <FormattedRuleText text={card.content} />
+                          </div>
+                        </div>
+                      </motion.div>
+                    ))}
+                  </div>
+                ) : (
+                  <motion.div
+                    initial={{ opacity: 0, y: 15 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="bg-card border border-border/40 rounded-2xl p-12 text-center space-y-3"
+                  >
+                    <div className="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-muted-foreground mx-auto">
+                      {getCardIcon(currentSec?.icon, "w-6 h-6")}
+                    </div>
+                    <h3 className="text-white font-display font-bold text-lg uppercase">{currentSec?.title || "Custom Section"}</h3>
+                    <p className="text-muted-foreground font-heading text-sm max-w-md mx-auto">
+                      No published cards or notices in this section yet.
+                    </p>
+                  </motion.div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </section>
 
