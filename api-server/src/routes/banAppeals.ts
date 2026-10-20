@@ -104,6 +104,37 @@ router.post("/", async (req, res) => {
         additionalInfo?.trim() || "",
       ]
     );
+
+    // Send Discord webhook notification
+    try {
+      const { rows: settingsRows } = await client.query("SELECT server_name, logo_url, discord_webhook_url FROM site_settings LIMIT 1");
+      const webhookUrl = settingsRows[0]?.discord_webhook_url?.trim() || process.env.DISCORD_WEBHOOK_URL;
+      if (webhookUrl) {
+        fetch(webhookUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            username: `${settingsRows[0]?.server_name || "Heronika"} Appeals`,
+            avatar_url: settingsRows[0]?.logo_url || undefined,
+            embeds: [{
+              title: "⚖️ New Ban Appeal Submitted",
+              color: 0xED4245,
+              thumbnail: { url: `https://crafatar.com/avatars/${encodeURIComponent(minecraftUsername.trim())}?overlay` },
+              fields: [
+                { name: "👤 Minecraft IGN", value: `\`${minecraftUsername.trim()}\``, inline: true },
+                { name: "💬 Discord Tag", value: discordUsername.trim() || "Not provided", inline: true },
+                { name: "🔨 Ban Reason", value: banReason.trim() || "None specified" },
+                { name: "📝 Appeal Statement", value: appealReason.trim() || "None specified" },
+                { name: "ℹ️ Additional Info", value: additionalInfo?.trim() || "None" },
+              ],
+              timestamp: new Date().toISOString(),
+              footer: { text: "Heronika Ban Appeals" },
+            }],
+          }),
+        }).catch(() => {});
+      }
+    } catch {}
+
     res.json({ ok: true });
   } catch (err) {
     console.error(err);
@@ -130,6 +161,42 @@ router.patch("/:id", requireAuth, async (req, res) => {
        WHERE id = $3 RETURNING *`,
       [status ?? null, adminNotes ?? null, req.params.id]
     );
+
+    if (rows[0] && status) {
+      try {
+        const { rows: settingsRows } = await client.query("SELECT server_name, logo_url, discord_webhook_url FROM site_settings LIMIT 1");
+        const webhookUrl = settingsRows[0]?.discord_webhook_url?.trim() || process.env.DISCORD_WEBHOOK_URL;
+        if (webhookUrl) {
+          const isApproved = status === "accepted" || status === "approved";
+          const isRejected = status === "rejected";
+          const statusTitle = isApproved ? "✅ Ban Appeal Approved" : isRejected ? "❌ Ban Appeal Rejected" : "🔄 Ban Appeal Status Updated";
+          const statusColor = isApproved ? 0x57F287 : isRejected ? 0xED4245 : 0xFEE75C;
+
+          fetch(webhookUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              username: `${settingsRows[0]?.server_name || "Heronika"} Appeals`,
+              avatar_url: settingsRows[0]?.logo_url || undefined,
+              embeds: [{
+                title: statusTitle,
+                color: statusColor,
+                thumbnail: { url: `https://crafatar.com/avatars/${encodeURIComponent(rows[0].minecraft_username || "")}?overlay` },
+                fields: [
+                  { name: "👤 Player IGN", value: `\`${rows[0].minecraft_username || ""}\``, inline: true },
+                  { name: "📋 Decision", value: `**${String(rows[0].status).toUpperCase()}**`, inline: true },
+                  { name: "🛡️ Handled By", value: (req as any).user?.username || "Staff", inline: true },
+                  { name: "📝 Admin Notes", value: rows[0].admin_notes || "No notes provided" },
+                ],
+                timestamp: new Date().toISOString(),
+                footer: { text: "Heronika Ban Appeals" },
+              }],
+            }),
+          }).catch(() => {});
+        }
+      } catch {}
+    }
+
     res.json(rows[0]);
   } catch (err) {
     console.error(err);

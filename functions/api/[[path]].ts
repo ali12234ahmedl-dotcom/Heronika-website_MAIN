@@ -181,6 +181,81 @@ async function writeAuditLog(
   }
 }
 
+interface DiscordField {
+  name: string;
+  value: string;
+  inline?: boolean;
+}
+
+async function sendDiscordWebhookNotification(
+  ctx: HandlerCtx,
+  embed: {
+    title: string;
+    description?: string;
+    color?: number;
+    fields?: DiscordField[];
+    thumbnailUrl?: string;
+    footerText?: string;
+  }
+): Promise<void> {
+  try {
+    const [settings] = await ctx.db
+      .select({
+        serverName: schema.siteSettingsTable.serverName,
+        logoUrl: schema.siteSettingsTable.logoUrl,
+        discordWebhookUrl: schema.siteSettingsTable.discordWebhookUrl,
+      })
+      .from(schema.siteSettingsTable)
+      .limit(1);
+
+    const webhookUrl = settings?.discordWebhookUrl?.trim() || (ctx.env as any)?.DISCORD_WEBHOOK_URL;
+    if (!webhookUrl) return;
+
+    const serverName = settings?.serverName || "Heronika";
+    const logoUrl = settings?.logoUrl || undefined;
+
+    const cleanFields = (embed.fields || [])
+      .map(f => ({
+        name: String(f.name || "").slice(0, 250) || "Field",
+        value: String(f.value || "").trim().slice(0, 1020) || "N/A",
+        inline: !!f.inline,
+      }))
+      .filter(f => f.name.length > 0 && f.value.length > 0);
+
+    const payload = {
+      username: `${serverName} Alerts`,
+      avatar_url: logoUrl,
+      embeds: [
+        {
+          title: String(embed.title || "Notification").slice(0, 250),
+          description: embed.description ? String(embed.description).slice(0, 2000) : undefined,
+          color: embed.color ?? 0x5865F2,
+          fields: cleanFields.length > 0 ? cleanFields : undefined,
+          thumbnail: embed.thumbnailUrl ? { url: embed.thumbnailUrl } : undefined,
+          timestamp: new Date().toISOString(),
+          footer: {
+            text: String(embed.footerText || `${serverName} Staff Alerts`).slice(0, 250),
+            icon_url: logoUrl,
+          },
+        },
+      ],
+    };
+
+    const res = await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error("Discord webhook alert rejected:", res.status, errText);
+    }
+  } catch (err) {
+    console.error("Discord webhook alert error:", err);
+  }
+}
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 async function verifyTurnstile(token: unknown, env: Env): Promise<boolean> {
@@ -3069,6 +3144,18 @@ function registerTeamApplicationRoutes(
       discordUsername,
       customAnswers: JSON.stringify(collected.custom),
     });
+
+    sendDiscordWebhookNotification(ctx, {
+      title: `🛠️ New ${teamLabel} Application Submitted`,
+      color: 0x9B59B6,
+      thumbnailUrl: `https://crafatar.com/avatars/${encodeURIComponent(minecraftUsername)}?overlay`,
+      fields: [
+        { name: "👤 Minecraft IGN", value: `\`${minecraftUsername}\``, inline: true },
+        { name: "💬 Discord Tag", value: discordUsername, inline: true },
+      ],
+      footerText: `Heronika ${teamLabel} Recruitment`,
+    }).catch(() => {});
+
     return json({ ok: true });
   });
 
@@ -3093,6 +3180,26 @@ function registerTeamApplicationRoutes(
     if (rows[0]) {
       const actionName = status === "accepted" ? `approve_${teamLabel.toLowerCase()}_application` : status === "rejected" ? `deny_${teamLabel.toLowerCase()}_application` : `update_${teamLabel.toLowerCase()}_application`;
       await writeAuditLog(ctx, actionName, `${teamLabel} App #${id} (${rows[0].minecraftUsername || ""})`, { status: rows[0].status, adminNotes: rows[0].adminNotes });
+
+      if (status) {
+        const isApproved = status === "accepted" || status === "approved";
+        const isRejected = status === "rejected";
+        const statusTitle = isApproved ? `✅ ${teamLabel} Application Approved` : isRejected ? `❌ ${teamLabel} Application Denied` : `🔄 ${teamLabel} Application Updated`;
+        const statusColor = isApproved ? 0x57F287 : isRejected ? 0xED4245 : 0xFEE75C;
+
+        sendDiscordWebhookNotification(ctx, {
+          title: statusTitle,
+          color: statusColor,
+          thumbnailUrl: `https://crafatar.com/avatars/${encodeURIComponent(rows[0].minecraftUsername || "")}?overlay`,
+          fields: [
+            { name: "👤 Applicant IGN", value: `\`${rows[0].minecraftUsername || ""}\``, inline: true },
+            { name: "📋 Status", value: `**${String(rows[0].status).toUpperCase()}**`, inline: true },
+            { name: "🛡️ Handled By", value: ctx.admin?.username || "Staff", inline: true },
+            { name: "📝 Admin Notes", value: rows[0].adminNotes || "No notes provided" },
+          ],
+          footerText: `Heronika ${teamLabel} Recruitment`,
+        }).catch(() => {});
+      }
     }
     return json(rows[0]);
   });
@@ -3308,6 +3415,22 @@ route("POST", ["staff-applications"], async (ctx) => {
     hoursPerWeek: body.hoursPerWeek?.toString().trim() || "",
     customAnswers,
   });
+
+  sendDiscordWebhookNotification(ctx, {
+    title: "📋 New Staff Application Submitted",
+    color: 0x3498DB,
+    thumbnailUrl: `https://crafatar.com/avatars/${encodeURIComponent(minecraftUsername)}?overlay`,
+    fields: [
+      { name: "👤 Minecraft IGN", value: `\`${minecraftUsername}\``, inline: true },
+      { name: "💬 Discord Tag", value: discordUsername, inline: true },
+      { name: "🎂 Age & Timezone", value: `${body.age || "N/A"} | ${body.timezone || "N/A"}`, inline: true },
+      { name: "⏱️ Hours/Week", value: body.hoursPerWeek || "N/A", inline: true },
+      { name: "💼 Experience", value: (body.experience || "None specified").slice(0, 500) },
+      { name: "❓ Why Apply", value: (body.whyApply || "None specified").slice(0, 500) },
+    ],
+    footerText: "Heronika Staff Recruitment",
+  }).catch(() => {});
+
   return json({ ok: true });
 });
 
@@ -3330,6 +3453,26 @@ route("PATCH", ["staff-applications", ":id"], async (ctx) => {
   if (row) {
     const actionName = status === "accepted" ? "approve_staff_application" : status === "rejected" ? "deny_staff_application" : "update_staff_application";
     await writeAuditLog(ctx, actionName, `Staff App #${id} (${row.minecraftUsername})`, { status: row.status, adminNotes: row.adminNotes });
+
+    if (status) {
+      const isApproved = status === "accepted" || status === "approved";
+      const isRejected = status === "rejected";
+      const statusTitle = isApproved ? "✅ Staff Application Approved" : isRejected ? "❌ Staff Application Denied" : "🔄 Staff Application Updated";
+      const statusColor = isApproved ? 0x57F287 : isRejected ? 0xED4245 : 0xFEE75C;
+
+      sendDiscordWebhookNotification(ctx, {
+        title: statusTitle,
+        color: statusColor,
+        thumbnailUrl: `https://crafatar.com/avatars/${encodeURIComponent(row.minecraftUsername)}?overlay`,
+        fields: [
+          { name: "👤 Applicant IGN", value: `\`${row.minecraftUsername}\``, inline: true },
+          { name: "📋 Status", value: `**${row.status.toUpperCase()}**`, inline: true },
+          { name: "🛡️ Handled By", value: ctx.admin?.username || "Staff", inline: true },
+          { name: "📝 Admin Notes", value: row.adminNotes || "No notes provided" },
+        ],
+        footerText: "Heronika Staff Recruitment",
+      }).catch(() => {});
+    }
   }
   return json(row);
 });
@@ -3458,6 +3601,21 @@ route("POST", ["ban-appeals"], async (ctx) => {
     additionalInfo: collected.fixed.additional_info || "",
     customAnswers: JSON.stringify(collected.custom),
   });
+
+  sendDiscordWebhookNotification(ctx, {
+    title: "⚖️ New Ban Appeal Submitted",
+    color: 0xED4245,
+    thumbnailUrl: `https://crafatar.com/avatars/${encodeURIComponent(minecraftUsername)}?overlay`,
+    fields: [
+      { name: "👤 Minecraft IGN", value: `\`${minecraftUsername}\``, inline: true },
+      { name: "💬 Discord Tag", value: collected.fixed.discord_username || body.discordUsername || "Not provided", inline: true },
+      { name: "🔨 Ban Reason", value: collected.fixed.ban_reason || "None specified" },
+      { name: "📝 Appeal Statement", value: collected.fixed.appeal_reason || "None specified" },
+      { name: "ℹ️ Additional Info", value: collected.fixed.additional_info || "None" },
+    ],
+    footerText: "Heronika Ban Appeals",
+  }).catch(() => {});
+
   return json({ ok: true });
 });
 
@@ -3480,6 +3638,26 @@ route("PATCH", ["ban-appeals", ":id"], async (ctx) => {
   if (row) {
     const actionName = status === "accepted" ? "approve_ban_appeal" : status === "rejected" ? "deny_ban_appeal" : "update_ban_appeal";
     await writeAuditLog(ctx, actionName, `Ban Appeal #${id} (${row.minecraftUsername})`, { status: row.status, adminNotes: row.adminNotes });
+
+    if (status) {
+      const isApproved = status === "accepted" || status === "approved";
+      const isRejected = status === "rejected";
+      const statusTitle = isApproved ? "✅ Ban Appeal Approved" : isRejected ? "❌ Ban Appeal Rejected" : "🔄 Ban Appeal Status Updated";
+      const statusColor = isApproved ? 0x57F287 : isRejected ? 0xED4245 : 0xFEE75C;
+
+      sendDiscordWebhookNotification(ctx, {
+        title: statusTitle,
+        color: statusColor,
+        thumbnailUrl: `https://crafatar.com/avatars/${encodeURIComponent(row.minecraftUsername)}?overlay`,
+        fields: [
+          { name: "👤 Player IGN", value: `\`${row.minecraftUsername}\``, inline: true },
+          { name: "📋 Decision", value: `**${row.status.toUpperCase()}**`, inline: true },
+          { name: "🛡️ Handled By", value: ctx.admin?.username || "Staff", inline: true },
+          { name: "📝 Admin Notes", value: row.adminNotes || "No notes provided" },
+        ],
+        footerText: "Heronika Ban Appeals",
+      }).catch(() => {});
+    }
   }
   return json(row);
 });
@@ -4257,6 +4435,27 @@ function registerAppCrudRoutes(prefix: string, table: any, label: string) {
     if (!row) return error("Not found", 404);
     const actionName = body.status === "accepted" || body.status === "approved" ? `approve_${label.toLowerCase().replace(/\s+/g, "_")}` : body.status === "rejected" ? `deny_${label.toLowerCase().replace(/\s+/g, "_")}` : `update_${label.toLowerCase().replace(/\s+/g, "_")}`;
     await writeAuditLog(ctx, actionName, `${label} #${id} (${row.minecraftUsername || row.name || ""})`, { status: row.status, adminNotes: row.adminNotes });
+
+    if (body.status && (prefix === "mute-appeals" || prefix === "reports")) {
+      const isApproved = body.status === "accepted" || body.status === "approved" || body.status === "resolved";
+      const isRejected = body.status === "rejected" || body.status === "dismissed";
+      const statusTitle = isApproved ? `✅ ${label} Approved / Resolved` : isRejected ? `❌ ${label} Rejected / Dismissed` : `🔄 ${label} Status Updated`;
+      const statusColor = isApproved ? 0x57F287 : isRejected ? 0xED4245 : 0xFEE75C;
+
+      sendDiscordWebhookNotification(ctx, {
+        title: statusTitle,
+        color: statusColor,
+        thumbnailUrl: `https://crafatar.com/avatars/${encodeURIComponent(row.minecraftUsername || row.reportedPlayer || "")}?overlay`,
+        fields: [
+          { name: "👤 Player / Target", value: `\`${row.minecraftUsername || row.reportedPlayer || "User"}\``, inline: true },
+          { name: "📋 Status", value: `**${String(row.status).toUpperCase()}**`, inline: true },
+          { name: "🛡️ Handled By", value: ctx.admin?.username || "Staff", inline: true },
+          { name: "📝 Notes", value: row.adminNotes || "None provided" },
+        ],
+        footerText: `Heronika ${label} System`,
+      }).catch(() => {});
+    }
+
     return json(row);
   });
 
@@ -4382,6 +4581,47 @@ function registerSupportSubmitRoute(
       customAnswers: JSON.stringify(custom),
       submittedAt: Date.now(),
     });
+
+    if (prefix === "mute-appeals") {
+      sendDiscordWebhookNotification(ctx, {
+        title: "🔇 New Mute Appeal Submitted",
+        color: 0xFEE75C,
+        thumbnailUrl: `https://crafatar.com/avatars/${encodeURIComponent(fields.minecraftUsername)}?overlay`,
+        fields: [
+          { name: "👤 Minecraft IGN", value: `\`${fields.minecraftUsername}\``, inline: true },
+          { name: "💬 Discord Tag", value: fields.discordUsername || "Not provided", inline: true },
+          { name: "🔇 Mute Reason", value: fields.reason || "None specified" },
+          { name: "📝 Appeal Statement", value: fields.details || "None specified" },
+        ],
+        footerText: "Heronika Mute Appeals",
+      }).catch(() => {});
+    } else if (prefix === "reports") {
+      sendDiscordWebhookNotification(ctx, {
+        title: "🚨 New Player Report Filed",
+        color: 0xE67E22,
+        thumbnailUrl: `https://crafatar.com/avatars/${encodeURIComponent(fields.reportedPlayer || fields.minecraftUsername)}?overlay`,
+        fields: [
+          { name: "🎯 Reported Player", value: `\`${fields.reportedPlayer || "Unknown"}\``, inline: true },
+          { name: "👤 Filed By", value: `\`${fields.minecraftUsername}\``, inline: true },
+          { name: "⚠️ Reason", value: fields.reason || fields.details || "None specified" },
+          { name: "📷 Evidence Link", value: fields.evidence || "No link attached" },
+        ],
+        footerText: "Heronika Player Reports",
+      }).catch(() => {});
+    } else if (prefix === "suggestions") {
+      sendDiscordWebhookNotification(ctx, {
+        title: "💡 New Player Suggestion",
+        color: 0x9B59B6,
+        thumbnailUrl: `https://crafatar.com/avatars/${encodeURIComponent(fields.minecraftUsername)}?overlay`,
+        fields: [
+          { name: "✨ Title", value: fields.reason || fields.details.slice(0, 60), inline: true },
+          { name: "👤 Player", value: `\`${fields.minecraftUsername}\``, inline: true },
+          { name: "📝 Suggestion", value: fields.details || "None" },
+        ],
+        footerText: "Heronika Community Suggestions",
+      }).catch(() => {});
+    }
+
     return json({ ok: true });
   });
 }
