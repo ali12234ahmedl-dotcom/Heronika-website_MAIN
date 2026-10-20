@@ -6,6 +6,7 @@ import { FormattedRuleText } from "./RulesPage";
 import { ImageUploadInput } from "@/components/ImageUploadInput";
 import { MinecraftAvatar } from "@/components/MinecraftAvatar";
 import { AdminSearchBar } from "@/components/AdminSearchBar";
+import { AdminWhatsNewGuide } from "@/components/AdminWhatsNewGuide";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -80,7 +81,7 @@ interface Stats {
   recentOrders: Order[]; recentPlayers: PlayerAccount[];
 }
 
-type TabId = "dashboard" | "announcements" | "orders" | "players" | "public-chat" | "store" | "gamemodes" | "vote-sites" | "faq" | "coupons" | "staff" | "permissions" | "settings" | "staff-apps" | "builder-apps" | "developer-apps" | "rules" | "ban-appeals" | "mute-appeals" | "reports" | "suggestions" | "feedback" | "partners" | "partner-apps" | "tier-tests" | "link" | "logs";
+type TabId = "dashboard" | "new-features" | "announcements" | "orders" | "players" | "public-chat" | "store" | "gamemodes" | "vote-sites" | "faq" | "coupons" | "staff" | "permissions" | "settings" | "staff-apps" | "builder-apps" | "developer-apps" | "rules" | "ban-appeals" | "mute-appeals" | "reports" | "suggestions" | "feedback" | "partners" | "partner-apps" | "tier-tests" | "link" | "logs";
 
 interface Partner {
   id: number; name: string; platform: string; channelUrl: string;
@@ -184,8 +185,9 @@ type GmForm = {
 };
 
 
-const TABS: { id: TabId; label: string; icon: React.ReactNode; ownerOnly?: boolean }[] = [
+const TABS: { id: TabId; label: string; icon: React.ReactNode; ownerOnly?: boolean; badge?: string }[] = [
   { id: "dashboard",     label: "Dashboard",      icon: <BarChart3 className="w-4 h-4" /> },
+  { id: "new-features",  label: "What's New",     icon: <Sparkles className="w-4 h-4 text-amber-400" />, badge: "NEW" },
   { id: "announcements", label: "Announcements",  icon: <Megaphone className="w-4 h-4" /> },
   { id: "orders",        label: "Orders",         icon: <ShoppingCart className="w-4 h-4" /> },
   { id: "players",       label: "Players",        icon: <Users className="w-4 h-4" /> },
@@ -251,6 +253,7 @@ const COLOR_PRESETS = [
 
 const TAB_PERMISSIONS: Record<TabId, string> = {
   dashboard: "dashboard",
+  "new-features": "dashboard",
   announcements: "manage_content",
   orders: "manage_store",
   players: "manage_players",
@@ -1646,7 +1649,7 @@ function AdminPage() {
 
   const hasTabAccess = (tabId: TabId) => {
     if (isExecutive) return true;
-    if (tabId === "dashboard") return true;
+    if (tabId === "dashboard" || tabId === "new-features") return true;
     const required = TAB_PERMISSIONS[tabId];
     if (!required) return true;
     return hasPermission(required);
@@ -2107,7 +2110,7 @@ function AdminPage() {
 
   const logout = () => { localStorage.removeItem("admin_token"); setToken(null); setAdmin(null); setAuthChecking(false); };
 
-  const visibleTabs = TABS.filter(t => t.id === "dashboard" || (hasTabAccess(t.id) && (!t.ownerOnly || isOwner)));
+  const visibleTabs = TABS.filter(t => t.id === "dashboard" || t.id === "new-features" || (hasTabAccess(t.id) && (!t.ownerOnly || isOwner)));
 
   // Auto-redirect if active tab is unauthorized for current staff member
   useEffect(() => {
@@ -3668,6 +3671,11 @@ function AdminPage() {
               }`}
             >
               {t.icon} {t.label}
+              {t.badge && (
+                <span className="text-[9px] px-1.5 py-0.5 rounded-full font-black bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                  {t.badge}
+                </span>
+              )}
               <ChevronRight className={`w-3.5 h-3.5 ml-auto transition-all duration-200 ${
                 activeTab === t.id
                   ? "opacity-100 translate-x-0 text-primary"
@@ -3705,6 +3713,17 @@ function AdminPage() {
             <span className="text-white font-display font-bold text-sm uppercase">Admin Panel</span>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => setActiveTab("new-features")}
+              className={`flex items-center gap-1 text-xs font-heading font-bold uppercase px-2 py-1 rounded transition-all ${
+                activeTab === "new-features"
+                  ? "bg-amber-500/25 text-amber-300 border border-amber-500/40"
+                  : "text-amber-400 bg-amber-500/10 hover:bg-amber-500/20"
+              }`}
+              title="Newly Added Features"
+            >
+              <Sparkles className="w-3 h-3 text-amber-400" /> New
+            </button>
             <a href="/" className="text-xs text-muted-foreground hover:text-white font-heading uppercase px-2 py-1 rounded bg-white/5">Site</a>
             <button onClick={logout} className="text-xs text-red-400 hover:text-red-300 font-heading uppercase px-2 py-1 rounded bg-red-500/10">Out</button>
           </div>
@@ -3715,11 +3734,16 @@ function AdminPage() {
             <button
               key={t.id}
               onClick={() => setActiveTab(t.id)}
-              className={`px-3 py-1 rounded-lg text-xs font-heading font-bold uppercase transition-all shrink-0 ${
+              className={`px-3 py-1 rounded-lg text-xs font-heading font-bold uppercase transition-all shrink-0 flex items-center gap-1.5 ${
                 activeTab === t.id ? "bg-primary/20 text-primary border border-primary/30" : "text-muted-foreground"
               }`}
             >
               {t.label}
+              {t.badge && (
+                <span className="text-[8px] px-1 py-0.2 rounded font-black bg-amber-500/30 text-amber-300">
+                  {t.badge}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -3734,6 +3758,18 @@ function AdminPage() {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            <button
+              onClick={() => setActiveTab("new-features")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-heading font-bold uppercase tracking-wider transition-all shadow-sm ${
+                activeTab === "new-features"
+                  ? "bg-amber-500/20 text-amber-300 border-amber-500/40 shadow-amber-500/10 ring-1 ring-amber-500/30"
+                  : "bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border-amber-500/25"
+              }`}
+              title="Newly Added Features & How-To Guides"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+              <span>What's New</span>
+            </button>
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.03] border border-border/40 text-xs font-heading">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               <span className="text-white font-bold">{admin.username}</span>
@@ -3763,6 +3799,34 @@ function AdminPage() {
                 <button onClick={fetchStats} disabled={statsLoading}
                   className="flex items-center gap-2 px-4 py-2 rounded-xl border border-border/50 text-muted-foreground hover:text-white text-sm font-heading uppercase tracking-wider transition-colors">
                   <RefreshCw className={`w-4 h-4 ${statsLoading ? "animate-spin" : ""}`} /> Refresh
+                </button>
+              </div>
+
+              {/* ── Dashboard Quick Banner for What's New ── */}
+              <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-background to-primary/10 border border-amber-500/30 flex items-center justify-between flex-wrap gap-4 shadow-lg">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+                    <Sparkles className="w-5 h-5 animate-pulse" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-heading font-black text-white text-sm uppercase tracking-wide">
+                        Newly Added Features & How-To Guides
+                      </h3>
+                      <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-500 text-black">
+                        NEW
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground font-sans">
+                      Learn about all recent features (Dynamic Rules Cards, Ban Appeals, Account Linking, Discord Embeds, Exports) and how to use them.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setActiveTab("new-features")}
+                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-display font-black uppercase tracking-wider text-xs shadow-md transition-all flex items-center gap-1.5"
+                >
+                  Open Feature Guides <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
 
@@ -3991,6 +4055,15 @@ function AdminPage() {
                 </div>
               )}
             </div>
+          )}
+
+          {/* ── Newly Added Features & How-To Guides ── */}
+          {activeTab === "new-features" && (
+            <AdminWhatsNewGuide
+              onNavigate={(tabId) => setActiveTab(tabId)}
+              adminUsername={admin?.username}
+              adminRole={admin?.role}
+            />
           )}
 
           {}

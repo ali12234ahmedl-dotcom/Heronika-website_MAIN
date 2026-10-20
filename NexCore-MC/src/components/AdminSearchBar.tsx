@@ -46,6 +46,7 @@ import {
 
 export type TabId =
   | "dashboard"
+  | "new-features"
   | "announcements"
   | "orders"
   | "players"
@@ -70,6 +71,7 @@ export type TabId =
   | "partners"
   | "partner-apps"
   | "tier-tests"
+  | "link"
   | "logs";
 
 export interface SearchEntry {
@@ -85,6 +87,18 @@ export interface SearchEntry {
 }
 
 const SEARCH_ENTRIES: SearchEntry[] = [
+  // ── 0. WHAT'S NEW & FEATURE GUIDES ──
+  {
+    id: "whats-new-guide",
+    tabId: "new-features",
+    title: "Newly Added Features & How-To Guides",
+    category: "Overview",
+    subCategory: "Guides",
+    description: "Explore all recent features, step-by-step how-to use instructions, and changelogs",
+    keywords: ["what's new", "new features", "changelog", "guide", "how to use", "instructions", "updates", "tutorial", "docs"],
+    icon: Sparkles,
+    badge: "New",
+  },
   // ── 1. CORE OVERVIEW & ANALYTICS ──
   {
     id: "dash-overview",
