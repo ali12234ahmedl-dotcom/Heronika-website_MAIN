@@ -31,7 +31,8 @@ import {
   ScrollText,
   LucideIcon,
   Flame,
-  FileText
+  FileText,
+  BellRing
 } from "lucide-react";
 import { type TabId } from "./AdminSearchBar";
 
@@ -55,6 +56,55 @@ export interface FeatureGuideItem {
 }
 
 const FEATURE_GUIDES: FeatureGuideItem[] = [
+  {
+    id: "discord-webhook-notifications",
+    title: "Discord Webhook Alerts for Bans, Appeals & Applications",
+    category: "Moderation & Appeals",
+    badge: "NEW",
+    badgeColor: "bg-red-500/15 text-red-400 border-red-500/30",
+    icon: BellRing,
+    iconColor: "text-red-400",
+    iconBg: "bg-red-500/10 border-red-500/25",
+    summary: "Instant real-time Discord embed alerts sent directly to your staff channels whenever players submit ban appeals, mute appeals, staff applications, or player reports.",
+    targetTab: "settings",
+    targetTabLabel: "Settings Tab",
+    howToUse: {
+      steps: [
+        {
+          stepNumber: 1,
+          title: "Create a Webhook in Your Discord Server",
+          desc: "In your Discord server, go to your desired staff channel (e.g. #appeals-staff or #mod-logs). Click Channel Settings (⚙️) → Integrations → Webhooks → click 'New Webhook' and click 'Copy Webhook URL'.",
+        },
+        {
+          stepNumber: 2,
+          title: "Paste URL in Admin Panel Server Settings",
+          desc: "In this Admin Panel, navigate to the 'Settings' tab. Scroll down to the 'Discord Webhook URL' field, paste your copied Discord webhook link, and click 'Test Webhook' to verify delivery.",
+        },
+        {
+          stepNumber: 3,
+          title: "Save Server Settings",
+          desc: "Click 'Save Server Settings'. All future ban appeals, mute appeals, staff applications, builder/dev apps, and player reports will immediately trigger rich embeds in your Discord channel!",
+        },
+        {
+          stepNumber: 4,
+          title: "Automated Review Decisions in Discord",
+          desc: "When staff review an appeal in the Admin Panel and mark it 'Approved' or 'Rejected', the system automatically posts a follow-up green or red embed with the reviewer's name and internal admin notes.",
+        },
+        {
+          stepNumber: 5,
+          title: "Connecting In-Game Bans (LiteBans / AdvancedBan)",
+          desc: "To connect in-game bans from your Minecraft server: open plugins/LiteBans/config.yml, set 'webhook_url:' to your webhook, and set the appeal message to your website URL (https://heronika.net/appeal).",
+          codeSnippet: "discord:\n  webhook_url: \"https://discord.com/api/webhooks/...\"\nmessages:\n  appeal_message: \"Appeal at: https://heronika.net/appeal\"",
+        },
+      ],
+      proTips: [
+        "Embeds include the player's 3D Minecraft skin thumbnail (via Crafatar) so staff can recognize the player instantly.",
+        "You can test the webhook at any time from Admin Panel → Settings → 'Test Webhook'.",
+        "If you want different alerts in different channels, you can also configure the Discord Bot Token and Channel ID in Server Settings.",
+      ],
+      quickExample: "Discord Embed Fields: 👤 Minecraft IGN, 💬 Discord Tag, 🔨 Ban Reason, 📝 Statement, 🛡️ Reviewed By",
+    },
+  },
   {
     id: "rules-dynamic-cards",
     title: "Dynamic Target Sections & Rules Info Cards",
@@ -570,6 +620,14 @@ interface CustomStaffNote {
 
 const DEFAULT_STAFF_NOTES: CustomStaffNote[] = [
   {
+    id: "note-0",
+    title: "Discord Webhook Integration for Bans & Applications",
+    author: "System Management",
+    date: "Just Now",
+    tag: "Discord Integration",
+    content: "All Ban Appeals, Mute Appeals, Staff Applications, and Player Reports are now hooked up to Discord! Put your webhook URL in Admin Settings → Discord Webhook URL to receive live embeds with 3D skin thumbnails and review decisions.",
+  },
+  {
     id: "note-1",
     title: "Ban Appeals System Live on Turso DB",
     author: "Server Management",
@@ -604,7 +662,7 @@ interface AdminWhatsNewGuideProps {
 export function AdminWhatsNewGuide({ onNavigate, adminUsername = "Admin", adminRole = "Staff" }: AdminWhatsNewGuideProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
-  const [expandedCardId, setExpandedCardId] = useState<string | null>("rules-dynamic-cards");
+  const [expandedCardId, setExpandedCardId] = useState<string | null>("discord-webhook-notifications");
   const [readGuides, setReadGuides] = useState<Record<string, boolean>>(() => {
     try {
       const saved = localStorage.getItem("heronika_admin_read_guides");
