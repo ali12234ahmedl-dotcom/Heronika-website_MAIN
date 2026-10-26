@@ -286,6 +286,17 @@ function getInitialThemeColors(): { primary: string; secondary: string } {
   return { primary: defaults.primaryColor, secondary: defaults.secondaryColor };
 }
 
+function getInitialExtraSettings(): Partial<ServerSettings> {
+  try {
+    const cached = localStorage.getItem("heronika_extra_settings");
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (parsed && typeof parsed === "object") return parsed;
+    }
+  } catch {}
+  return {};
+}
+
 function getInitialBranding(): { serverName: string; logoUrl: string; faviconUrl: string } {
   try {
     const cachedLogo = localStorage.getItem("heronika_server_logo");
@@ -307,17 +318,22 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
     const initialTheme = getInitialThemeColors();
     const initialRoles = getInitialRoleColors();
     const initialBranding = getInitialBranding();
+    const initialExtra = getInitialExtraSettings();
     applyColors(initialTheme.primary, initialTheme.secondary);
     if (initialBranding.faviconUrl) applyFavicon(initialBranding.faviconUrl);
     applySocialMeta(initialBranding.serverName, initialBranding.logoUrl);
     return {
       ...defaults,
-      serverName: initialBranding.serverName,
-      logoUrl: initialBranding.logoUrl,
-      faviconUrl: initialBranding.faviconUrl,
+      ...initialExtra,
+      serverName: initialBranding.serverName || initialExtra.serverName || defaults.serverName,
+      logoUrl: initialBranding.logoUrl || initialExtra.logoUrl || defaults.logoUrl,
+      faviconUrl: initialBranding.faviconUrl || initialExtra.faviconUrl || defaults.faviconUrl,
       primaryColor: initialTheme.primary,
       secondaryColor: initialTheme.secondary,
       roleColors: initialRoles,
+      storeCategories: initialExtra.storeCategories && Array.isArray(initialExtra.storeCategories) && initialExtra.storeCategories.length > 0
+        ? initialExtra.storeCategories
+        : defaults.storeCategories,
     };
   });
 
@@ -408,6 +424,23 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
         if (icon) icon.setAttribute("data-name", d.serverName);
       }
     } catch {}
+
+    // Always load extra customizable settings from localStorage
+    try {
+      const localExtra = localStorage.getItem("heronika_extra_settings");
+      if (localExtra) {
+        const parsed = JSON.parse(localExtra);
+        if (parsed && typeof parsed === "object") {
+          setSettings(prev => ({
+            ...prev,
+            ...parsed,
+            storeCategories: parsed.storeCategories && Array.isArray(parsed.storeCategories) && parsed.storeCategories.length > 0
+              ? parsed.storeCategories
+              : prev.storeCategories,
+          }));
+        }
+      }
+    } catch {}
   }, []);
 
   const updateThemeColors = useCallback((primary: string, secondary: string) => {
@@ -441,6 +474,15 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
     const handleRoleColorsUpdated = () => {
       fetchRoleColors();
       loadSettings();
+    };
+
+    const handleExtraSettingsUpdated = (e: Event) => {
+      const customEvent = e as CustomEvent<Partial<ServerSettings>>;
+      if (customEvent.detail && typeof customEvent.detail === "object") {
+        setSettings(prev => ({ ...prev, ...customEvent.detail }));
+      } else {
+        loadSettings();
+      }
     };
 
     const handleThemeColorsUpdated = (e: Event) => {
@@ -495,6 +537,7 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
     window.addEventListener("role-colors-updated", handleRoleColorsUpdated);
     window.addEventListener("theme-colors-updated", handleThemeColorsUpdated);
     window.addEventListener("server-settings-updated", handleServerSettingsUpdated);
+    window.addEventListener("extra-settings-updated", handleExtraSettingsUpdated);
     window.addEventListener("storage", handleStorage);
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
@@ -502,6 +545,7 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("role-colors-updated", handleRoleColorsUpdated);
       window.removeEventListener("theme-colors-updated", handleThemeColorsUpdated);
       window.removeEventListener("server-settings-updated", handleServerSettingsUpdated);
+      window.removeEventListener("extra-settings-updated", handleExtraSettingsUpdated);
       window.removeEventListener("storage", handleStorage);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
@@ -533,7 +577,11 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
         whyChooseUs: merged.whyChooseUs,
         rules: merged.rules
       };
-      localStorage.setItem("heronika_extra_settings", JSON.stringify(extraFields));
+      try {
+        localStorage.setItem("heronika_extra_settings", JSON.stringify(extraFields));
+      } catch {}
+      window.dispatchEvent(new CustomEvent("extra-settings-updated", { detail: extraFields }));
+      window.dispatchEvent(new Event("server-settings-updated"));
       return merged;
     });
   }, []);

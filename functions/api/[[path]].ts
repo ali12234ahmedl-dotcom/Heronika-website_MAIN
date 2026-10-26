@@ -471,15 +471,15 @@ async function getOptionalPlayer(ctx: HandlerCtx): Promise<TokenPayload | null> 
 }
 
 const DEFAULT_ROLE_BASE_PERMISSIONS: Record<string, string[]> = {
-  apprentice: ["manage_rules", "manage_staff_apps", "manage_dev_apps", "manage_tier_tests"],
-  associate: ["manage_staff_apps"],
+  apprentice: ["manage_rules", "view_rules", "manage_staff_apps", "manage_dev_apps", "manage_tier_tests"],
+  associate: ["manage_staff_apps", "view_rules"],
   supervisor: ["*"],
   "tier test coordinator": ["manage_tier_tests"],
   "tier test manager": ["manage_tier_tests"],
-  builder: ["manage_builder_apps"],
-  developer: ["manage_dev_apps"],
-  "developer+": ["manage_dev_apps"],
-  staff: ["manage_staff_apps", "manage_rules"],
+  builder: ["manage_builder_apps", "view_rules"],
+  developer: ["manage_dev_apps", "view_rules"],
+  "developer+": ["manage_dev_apps", "view_rules"],
+  staff: ["manage_staff_apps", "manage_rules", "view_rules"],
 };
 
 async function hasEffectivePermission(ctx: HandlerCtx, admin: TokenPayload, permKey: string): Promise<boolean> {
@@ -3737,8 +3737,12 @@ route("GET", ["rules"], async (ctx) => {
 });
 
 route("GET", ["rules", "all"], async (ctx) => {
-  const adminRes = await requireOwnerOf(ctx);
+  const adminRes = await requireAdmin(ctx);
   if (adminRes instanceof Response) return adminRes;
+  const allowed = (await hasEffectivePermission(ctx, adminRes, "manage_rules")) || (await hasEffectivePermission(ctx, adminRes, "view_rules"));
+  if (!allowed) {
+    return error("Access denied. Missing required permission: view_rules", 403);
+  }
   const rows = await ctx.db.select().from(schema.rulesTable).orderBy(asc(schema.rulesTable.displayOrder), asc(schema.rulesTable.id));
   return json(rows);
 });
@@ -3846,8 +3850,12 @@ route("GET", ["info-cards"], async (ctx) => {
 });
 
 route("GET", ["info-cards", "all"], async (ctx) => {
-  const adminRes = await requirePermission(ctx, "manage_rules");
+  const adminRes = await requireAdmin(ctx);
   if (adminRes instanceof Response) return adminRes;
+  const allowed = (await hasEffectivePermission(ctx, adminRes, "manage_rules")) || (await hasEffectivePermission(ctx, adminRes, "view_rules"));
+  if (!allowed) {
+    return error("Access denied. Missing required permission: view_rules", 403);
+  }
   const url = new URL(ctx.request.url);
   const section = url.searchParams.get("section")?.trim();
   const rows = await ctx.db

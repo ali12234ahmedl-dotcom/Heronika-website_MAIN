@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Check, Swords, Bed, Star, Zap, Shield, Gift, X,
@@ -395,12 +395,31 @@ export function Store() {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [apiItems, setApiItems] = useState<Record<string, unknown>[] | null>(null);
 
-  // Keep activeTab in sync with storeCategories
-  useEffect(() => {
-    if (storeCategories.length > 0 && !storeCategories.find(c => c.id === activeTab)) {
-      setActiveTab(storeCategories[0].id);
+  // Combine storeCategories with any categories found in active API items so no category is ever lost
+  const displayCategories = useMemo(() => {
+    const list = [...storeCategories];
+    if (apiItems) {
+      apiItems.forEach(item => {
+        const cat = String(item.category || "").trim();
+        if (cat && !list.some(c => c.id.toLowerCase().trim() === cat.toLowerCase().trim())) {
+          list.push({
+            id: cat,
+            label: cat.charAt(0).toUpperCase() + cat.slice(1),
+            icon: "Swords",
+            color: "from-blue-500 to-indigo-500",
+          });
+        }
+      });
     }
-  }, [storeCategories, activeTab]);
+    return list;
+  }, [storeCategories, apiItems]);
+
+  // Keep activeTab in sync with displayCategories
+  useEffect(() => {
+    if (displayCategories.length > 0 && !displayCategories.some(c => c.id.toLowerCase().trim() === activeTab.toLowerCase().trim())) {
+      setActiveTab(displayCategories[0].id);
+    }
+  }, [displayCategories, activeTab]);
 
   useEffect(() => {
     fetch(`${BASE}/api/store-items`)
@@ -419,23 +438,23 @@ export function Store() {
     openCart();
   };
 
-  const isRankTab = activeTab === "lifesteal" || activeTab === "bedwars";
+  const isRankTab = activeTab.toLowerCase().trim() === "lifesteal" || activeTab.toLowerCase().trim() === "bedwars";
 
   const lsRanks = apiItems
-    ? apiItems.filter(i => i.category === "lifesteal").map((item, idx) => toRankDef(item, idx))
+    ? apiItems.filter(i => String(i.category || "").toLowerCase().trim() === "lifesteal").map((item, idx) => toRankDef(item, idx))
     : lifeStealRanks;
   const bwRanks = apiItems
-    ? apiItems.filter(i => i.category === "bedwars").map((item, idx) => toRankDef(item, idx))
+    ? apiItems.filter(i => String(i.category || "").toLowerCase().trim() === "bedwars").map((item, idx) => toRankDef(item, idx))
     : bedwarsRanks;
   const lsMoney = apiItems
-    ? apiItems.filter(i => i.category === "ls-money").map(toCoinPack)
+    ? apiItems.filter(i => String(i.category || "").toLowerCase().trim() === "ls-money").map(toCoinPack)
     : lsMoneyPacks;
   const bwCoins = apiItems
-    ? apiItems.filter(i => i.category === "bw-coins").map(toCoinPack)
+    ? apiItems.filter(i => String(i.category || "").toLowerCase().trim() === "bw-coins").map(toCoinPack)
     : bwCoinPacks;
-  // For custom categories not in the legacy set, pull from apiItems
+  // For custom categories, pull matching items from apiItems
   const getTabItems = (tabId: string) => {
-    if (apiItems) return apiItems.filter(i => i.category === tabId);
+    if (apiItems) return apiItems.filter(i => String(i.category || "").toLowerCase().trim() === tabId.toLowerCase().trim());
     return [];
   };
 
@@ -501,21 +520,24 @@ export function Store() {
           className="flex justify-center mb-12"
         >
           <div className="inline-flex bg-card border border-border/50 rounded-2xl p-1.5 gap-1 flex-wrap justify-center">
-            {storeCategories.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => { setActiveTab(tab.id); setShowComparison(false); }}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-heading font-bold uppercase tracking-wider text-sm transition-all duration-300 ${
-                  activeTab === tab.id
-                    ? `bg-gradient-to-r ${tab.color} text-white shadow-[0_0_18px_hsl(var(--primary)_/_0.35)]`
-                    : "text-muted-foreground hover:text-white"
-                }`}
-              >
-                {ICON_MAP[tab.icon] ?? <Sparkles className="w-4 h-4" />}
-                <span className="hidden sm:inline">{tab.label}</span>
-                <span className="sm:hidden">{tab.label.split(" ")[0]}</span>
-              </button>
-            ))}
+            {displayCategories.map((tab) => {
+              const isActive = activeTab.toLowerCase().trim() === tab.id.toLowerCase().trim();
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => { setActiveTab(tab.id); setShowComparison(false); }}
+                  className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-heading font-bold uppercase tracking-wider text-sm transition-all duration-300 ${
+                    isActive
+                      ? `bg-gradient-to-r ${tab.color || "from-primary to-accent"} text-white shadow-[0_0_18px_hsl(var(--primary)_/_0.35)]`
+                      : "text-muted-foreground hover:text-white"
+                  }`}
+                >
+                  {ICON_MAP[tab.icon] ?? <Sparkles className="w-4 h-4" />}
+                  <span className="hidden sm:inline">{tab.label}</span>
+                  <span className="sm:hidden">{tab.label.split(" ")[0]}</span>
+                </button>
+              );
+            })}
           </div>
         </motion.div>
 
@@ -674,6 +696,45 @@ export function Store() {
               </motion.div>
             </motion.div>
           )}
+
+          {!["lifesteal", "bedwars", "ls-money", "bw-coins"].includes(activeTab.toLowerCase().trim()) && (() => {
+            const currentCat = displayCategories.find(c => c.id.toLowerCase().trim() === activeTab.toLowerCase().trim());
+            const catLabel = currentCat?.label || activeTab;
+            const items = getTabItems(activeTab);
+            return (
+              <motion.div
+                key={activeTab}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -20 }}
+                transition={{ duration: 0.3 }}
+              >
+                {items.length === 0 ? (
+                  <div className="py-16 text-center max-w-md mx-auto bg-card border border-border/40 rounded-2xl p-8 mb-12">
+                    <div className="w-14 h-14 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-3 text-2xl">
+                      📦
+                    </div>
+                    <h3 className="font-display font-bold text-white text-lg uppercase tracking-wider mb-1">No Packages Yet</h3>
+                    <p className="text-muted-foreground text-xs font-sans">
+                      There are no items currently listed in {catLabel}. Check back soon!
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 items-start max-w-6xl mx-auto mb-12">
+                    {items.map((item, i) => {
+                      const isPack = item.meta && (item.meta as Record<string, unknown>).amount;
+                      if (isPack) {
+                        const pack = toCoinPack(item);
+                        return <CoinCard key={pack.name + i} pack={pack} index={i} onBuy={handleBuy} onAddToCart={handleAddToCart} />;
+                      }
+                      const rank = toRankDef(item, i);
+                      return <RankCard key={rank.name + i} rank={rank} index={i} onBuy={handleBuy} onAddToCart={handleAddToCart} gamemode={catLabel} />;
+                    })}
+                  </div>
+                )}
+              </motion.div>
+            );
+          })()}
         </AnimatePresence>
 
         {}

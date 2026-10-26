@@ -12,7 +12,7 @@ router.get("/", async (_req, res) => {
   } finally { client.release(); }
 });
 
-router.get("/all", requireAuth, requireOwner, async (_req, res) => {
+router.get("/all", requireAuth, async (_req, res) => {
   const client = await pool.connect();
   try {
     const { rows } = await client.query("SELECT * FROM rules ORDER BY display_order ASC, id ASC");

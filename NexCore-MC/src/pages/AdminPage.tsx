@@ -300,6 +300,7 @@ const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   
   // Community & Content
   { key: "manage_rules", label: "Rules & Informations", desc: "Edit server rules, staff information, and guidelines", category: "Community & Content" },
+  { key: "view_rules", label: "View Rules & Info (Read-Only)", desc: "Read server rules, staff information, and guidelines without editing or deleting", category: "Community & Content" },
   { key: "manage_suggestions", label: "Suggestions", desc: "Review, approve, or reject player suggestions", category: "Community & Content" },
   { key: "manage_feedback", label: "Player Feedback", desc: "Review player feedback and rating submissions", category: "Community & Content" },
   { key: "manage_partners", label: "Partners & Partner Apps", desc: "Manage content partners and partner applications", category: "Community & Content" },
@@ -316,15 +317,15 @@ const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
 ];
 
 const DEFAULT_ROLE_BASE_PERMISSIONS: Record<string, string[]> = {
-  Apprentice: ["manage_rules", "manage_staff_apps", "manage_dev_apps", "manage_tier_tests"],
-  Associate: ["manage_staff_apps"],
+  Apprentice: ["view_rules", "manage_staff_apps", "manage_dev_apps", "manage_tier_tests"],
+  Associate: ["view_rules", "manage_staff_apps"],
   Supervisor: ["*"],
   "Tier Test Coordinator": ["manage_tier_tests"],
   "Tier Test Manager": ["manage_tier_tests"],
-  Builder: ["manage_builder_apps"],
-  Developer: ["manage_dev_apps"],
-  "Developer+": ["manage_dev_apps"],
-  Staff: ["manage_staff_apps", "manage_rules"],
+  Builder: ["view_rules", "manage_builder_apps"],
+  Developer: ["view_rules", "manage_dev_apps"],
+  "Developer+": ["view_rules", "manage_dev_apps"],
+  Staff: ["view_rules", "manage_staff_apps"],
 };
 
 const DEFAULT_ROLES = [
@@ -1650,6 +1651,9 @@ function AdminPage() {
   const hasTabAccess = (tabId: TabId) => {
     if (isExecutive) return true;
     if (tabId === "dashboard" || tabId === "new-features") return true;
+    if (tabId === "rules") {
+      return hasPermission("manage_rules") || hasPermission("view_rules");
+    }
     const required = TAB_PERMISSIONS[tabId];
     if (!required) return true;
     return hasPermission(required);
@@ -1658,6 +1662,7 @@ function AdminPage() {
   const isOwner = isExecutive || hasPermission("manage_staff");
   const canManageRoles = isExecutive || hasPermission("manage_permissions");
   const canToggleVisibility = isExecutive || hasPermission("manage_staff") || hasPermission("manage_staff_visibility");
+  const canManageRules = isExecutive || hasPermission("manage_rules");
 
   // Deduplicated custom role names (roles added in Settings that are NOT built-in DEFAULT_ROLES)
   const uniqueCustomRoles = Array.from(
@@ -1681,6 +1686,23 @@ function AdminPage() {
   );
 
   const { serverName, storeCategories, whyChooseUs, appsOpen, rules, saveExtraSettings } = useServerSettings();
+
+  // Combine configured store categories with any categories present in storeItems so items never go missing
+  const allStoreCategories = useMemo(() => {
+    const list = [...storeCategories];
+    storeItems.forEach(item => {
+      const cat = String(item.category || "").trim();
+      if (cat && !list.some(c => c.id.toLowerCase().trim() === cat.toLowerCase().trim())) {
+        list.push({
+          id: cat,
+          label: cat.charAt(0).toUpperCase() + cat.slice(1),
+          icon: "Swords",
+          color: "from-blue-500 to-indigo-500",
+        });
+      }
+    });
+    return list;
+  }, [storeCategories, storeItems]);
   const livePreviewPrimary = siteForm.primaryColor ? `hsl(${siteForm.primaryColor})` : "hsl(265 84% 58%)";
   const livePreviewSecondary = siteForm.secondaryColor ? `hsl(${siteForm.secondaryColor})` : "hsl(45 97% 54%)";
   
@@ -1913,7 +1935,7 @@ function AdminPage() {
     } finally { setGmsLoading(false); }
   }, [token]);
 
-  const openStoreForm = (item: StoreItemAdmin | null) => {
+  const openStoreForm = (item: StoreItemAdmin | null, defaultCategory?: string) => {
     setStoreError("");
     if (item) {
       const isMoney = item.category === "ls-money" || item.category === "bw-coins";
@@ -1930,7 +1952,11 @@ function AdminPage() {
       });
     } else {
       setStoreEditingId(null);
-      setStoreForm(BLANK_STORE_FORM);
+      const chosenCat = defaultCategory || (allStoreCategories.length > 0 ? allStoreCategories[0].id : "lifesteal");
+      setStoreForm({
+        ...BLANK_STORE_FORM,
+        category: chosenCat,
+      });
     }
     setStoreFormOpen(true);
   };
@@ -1941,7 +1967,7 @@ function AdminPage() {
     setStoreSaving(true); setStoreError("");
     const isMoney = storeForm.category === "ls-money" || storeForm.category === "bw-coins";
     const payload = {
-      category: storeForm.category, name: storeForm.name, price: storeForm.price,
+      category: storeForm.category.trim(), name: storeForm.name, price: storeForm.price,
       salePrice: storeForm.salePrice || null,
       icon: storeForm.icon, badge: storeForm.badge || null,
       featured: storeForm.featured,
@@ -6073,16 +6099,36 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                 <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
               ) : (
                 <div className="space-y-6">
-                  {storeCategories.map(cat => {
-                    const catItems = storeItems.filter(i => i.category === cat.id).sort((a, b) => a.displayOrder - b.displayOrder);
+                  {allStoreCategories.map(cat => {
+                    const catItems = storeItems.filter(i => (i.category || "").toLowerCase().trim() === cat.id.toLowerCase().trim()).sort((a, b) => a.displayOrder - b.displayOrder);
                     return (
                       <div key={cat.id}>
-                        <h2 className="font-heading font-bold text-muted-foreground text-xs uppercase tracking-widest mb-3 flex items-center gap-2">
-                          <span className="flex-1 h-px bg-border/40" />{cat.label}<span className="flex-1 h-px bg-border/40" />
-                        </h2>
+                        <div className="flex items-center justify-between mb-3">
+                          <h2 className="font-heading font-bold text-muted-foreground text-xs uppercase tracking-widest flex items-center gap-2 flex-1">
+                            <span className="w-4 h-px bg-border/40" />
+                            <span className="text-white font-bold">{cat.label}</span>
+                            <span className="text-muted-foreground font-mono text-[10px]">({cat.id})</span>
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-muted-foreground border border-border/30">{catItems.length} items</span>
+                            <span className="flex-1 h-px bg-border/40" />
+                          </h2>
+                          <button
+                            onClick={() => openStoreForm(null, cat.id)}
+                            className="ml-3 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-heading font-bold uppercase tracking-wider text-primary bg-primary/10 hover:bg-primary/20 border border-primary/20 transition-all hover:scale-105"
+                          >
+                            <Plus className="w-3.5 h-3.5" /> Add to {cat.label}
+                          </button>
+                        </div>
                         <div className="bg-card border border-border/40 rounded-2xl overflow-hidden">
                           {catItems.length === 0 ? (
-                            <div className="p-6 text-center text-muted-foreground text-sm">No items — click Add Item to get started</div>
+                            <div className="p-8 text-center text-muted-foreground text-sm flex flex-col items-center justify-center gap-2">
+                              <span>No items in this category yet.</span>
+                              <button
+                                onClick={() => openStoreForm(null, cat.id)}
+                                className="text-xs font-heading font-bold text-primary hover:underline"
+                              >
+                                + Click here to add an item to {cat.label}
+                              </button>
+                            </div>
                           ) : (
                             <table className="w-full text-sm">
                               <thead>
@@ -7660,36 +7706,45 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                   <p className="text-muted-foreground text-sm font-sans">Manage server rules, staff information boxes, requirements, and general server info cards</p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <button onClick={() => openSectionModal("create")}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-xs border border-primary/40 text-primary hover:bg-primary/10 transition-all">
-                    <Plus className="w-3.5 h-3.5" /> Target Section
-                  </button>
-                  {rulesActiveSubTab === "rules" ? (
+                  {!canManageRules && (
+                    <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-heading font-bold text-sky-400 bg-sky-500/10 border border-sky-500/30">
+                      <Shield className="w-3.5 h-3.5" /> Read-Only Staff Access
+                    </div>
+                  )}
+                  {canManageRules && (
                     <>
-                      <button onClick={() => openInfoCardForm(undefined, "rules")}
+                      <button onClick={() => openSectionModal("create")}
                         className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-xs border border-primary/40 text-primary hover:bg-primary/10 transition-all">
-                        <Plus className="w-3.5 h-3.5" /> Notice Box
+                        <Plus className="w-3.5 h-3.5" /> Target Section
                       </button>
-                      <button onClick={() => openRuleForm()}
-                        className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]">
-                        <Plus className="w-4 h-4" /> Add Rule
-                      </button>
+                      {rulesActiveSubTab === "rules" ? (
+                        <>
+                          <button onClick={() => openInfoCardForm(undefined, "rules")}
+                            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-xs border border-primary/40 text-primary hover:bg-primary/10 transition-all">
+                            <Plus className="w-3.5 h-3.5" /> Notice Box
+                          </button>
+                          <button onClick={() => openRuleForm()}
+                            className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]">
+                            <Plus className="w-4 h-4" /> Add Rule
+                          </button>
+                        </>
+                      ) : rulesActiveSubTab === "staff-info" ? (
+                        <button onClick={() => openInfoCardForm(undefined, "staff-info")}
+                          className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]">
+                          <Plus className="w-4 h-4" /> Add Staff Info Box
+                        </button>
+                      ) : rulesActiveSubTab === "general" ? (
+                        <button onClick={() => openInfoCardForm(undefined, "general")}
+                          className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]">
+                          <Plus className="w-4 h-4" /> Add General Info Box
+                        </button>
+                      ) : (
+                        <button onClick={() => openInfoCardForm(undefined, rulesActiveSubTab)}
+                          className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]">
+                          <Plus className="w-4 h-4" /> Add Content Box
+                        </button>
+                      )}
                     </>
-                  ) : rulesActiveSubTab === "staff-info" ? (
-                    <button onClick={() => openInfoCardForm(undefined, "staff-info")}
-                      className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]">
-                      <Plus className="w-4 h-4" /> Add Staff Info Box
-                    </button>
-                  ) : rulesActiveSubTab === "general" ? (
-                    <button onClick={() => openInfoCardForm(undefined, "general")}
-                      className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]">
-                      <Plus className="w-4 h-4" /> Add General Info Box
-                    </button>
-                  ) : (
-                    <button onClick={() => openInfoCardForm(undefined, rulesActiveSubTab)}
-                      className="flex items-center gap-2 px-4 py-2 rounded-xl font-display font-bold uppercase tracking-wider text-sm bg-gradient-to-r from-primary to-accent text-white hover:scale-105 transition-all shadow-[0_0_15px_hsl(var(--primary)_/_0.3)]">
-                      <Plus className="w-4 h-4" /> Add Content Box
-                    </button>
                   )}
                 </div>
               </div>
@@ -7716,12 +7771,14 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     </button>
                   );
                 })}
-                <button
-                  onClick={() => openSectionModal("create")}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-heading font-bold text-xs uppercase tracking-wider border border-dashed border-primary/40 text-primary hover:bg-primary/10 hover:border-primary transition-all"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Add Section
-                </button>
+                {canManageRules && (
+                  <button
+                    onClick={() => openSectionModal("create")}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-heading font-bold text-xs uppercase tracking-wider border border-dashed border-primary/40 text-primary hover:bg-primary/10 hover:border-primary transition-all"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add Section
+                  </button>
+                )}
               </div>
 
               {/* ── Sub-tab 1: SERVER RULES ── */}
@@ -7753,32 +7810,34 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                                 <FormattedRuleText text={card.content} />
                               </div>
                             </div>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button onClick={() => moveInfoCardOrder(card, "up")} disabled={idx === 0}
-                                className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors disabled:opacity-20" title="Move Up">
-                                <ArrowUp className="w-3.5 h-3.5" />
-                              </button>
-                              <button onClick={() => moveInfoCardOrder(card, "down")} disabled={idx === arr.length - 1}
-                                className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors disabled:opacity-20" title="Move Down">
-                                <ArrowDown className="w-3.5 h-3.5" />
-                              </button>
-                              <button onClick={() => toggleInfoCardActive(card)} className="p-1.5 rounded-lg text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors" title={card.active ? "Hide" : "Show"}>
-                                {card.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                              </button>
-                              <button onClick={() => openInfoCardForm(card, "rules")} className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors" title="Edit">
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              {infoCardDeleteConfirm === card.id ? (
-                                <div className="flex items-center gap-1">
-                                  <button onClick={() => deleteInfoCard(card.id)} className="p-1.5 rounded-lg text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-colors"><Check className="w-3.5 h-3.5" /></button>
-                                  <button onClick={() => setInfoCardDeleteConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-3.5 h-3.5" /></button>
-                                </div>
-                              ) : (
-                                <button onClick={() => setInfoCardDeleteConfirm(card.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors" title="Delete">
-                                  <Trash2 className="w-3.5 h-3.5" />
+                            {canManageRules && (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button onClick={() => moveInfoCardOrder(card, "up")} disabled={idx === 0}
+                                  className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors disabled:opacity-20" title="Move Up">
+                                  <ArrowUp className="w-3.5 h-3.5" />
                                 </button>
-                              )}
-                            </div>
+                                <button onClick={() => moveInfoCardOrder(card, "down")} disabled={idx === arr.length - 1}
+                                  className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors disabled:opacity-20" title="Move Down">
+                                  <ArrowDown className="w-3.5 h-3.5" />
+                                </button>
+                                <button onClick={() => toggleInfoCardActive(card)} className="p-1.5 rounded-lg text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors" title={card.active ? "Hide" : "Show"}>
+                                  {card.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                                </button>
+                                <button onClick={() => openInfoCardForm(card, "rules")} className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors" title="Edit">
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                {infoCardDeleteConfirm === card.id ? (
+                                  <div className="flex items-center gap-1">
+                                    <button onClick={() => deleteInfoCard(card.id)} className="p-1.5 rounded-lg text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-colors"><Check className="w-3.5 h-3.5" /></button>
+                                    <button onClick={() => setInfoCardDeleteConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-3.5 h-3.5" /></button>
+                                  </div>
+                                ) : (
+                                  <button onClick={() => setInfoCardDeleteConfirm(card.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors" title="Delete">
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -7813,22 +7872,24 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                                 <FormattedRuleText text={rule.rule} />
                               </div>
                             </div>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button onClick={() => toggleRuleActive(rule)} className="p-1.5 rounded-lg text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors" title={rule.active ? "Hide" : "Show"}>
-                                {rule.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                              </button>
-                              <button onClick={() => openRuleForm(rule)} className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors">
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              {ruleDeleteConfirm === rule.id ? (
-                                <div className="flex items-center gap-1">
-                                  <button onClick={() => deleteRule(rule.id)} className="p-1.5 rounded-lg text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-colors"><Check className="w-3.5 h-3.5" /></button>
-                                  <button onClick={() => setRuleDeleteConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-3.5 h-3.5" /></button>
-                                </div>
-                              ) : (
-                                <button onClick={() => setRuleDeleteConfirm(rule.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
-                              )}
-                            </div>
+                            {canManageRules && (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button onClick={() => toggleRuleActive(rule)} className="p-1.5 rounded-lg text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors" title={rule.active ? "Hide" : "Show"}>
+                                  {rule.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                                </button>
+                                <button onClick={() => openRuleForm(rule)} className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors">
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                {ruleDeleteConfirm === rule.id ? (
+                                  <div className="flex items-center gap-1">
+                                    <button onClick={() => deleteRule(rule.id)} className="p-1.5 rounded-lg text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-colors"><Check className="w-3.5 h-3.5" /></button>
+                                    <button onClick={() => setRuleDeleteConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-3.5 h-3.5" /></button>
+                                  </div>
+                                ) : (
+                                  <button onClick={() => setRuleDeleteConfirm(rule.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
+                                )}
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -7893,32 +7954,34 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             </div>
 
                             {/* Action Buttons */}
-                            <div className="flex items-center gap-1 shrink-0 pt-1">
-                              <button onClick={() => moveInfoCardOrder(card, "up")} disabled={idx === 0}
-                                className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors disabled:opacity-20" title="Move Up">
-                                <ArrowUp className="w-3.5 h-3.5" />
-                              </button>
-                              <button onClick={() => moveInfoCardOrder(card, "down")} disabled={idx === arr.length - 1}
-                                className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors disabled:opacity-20" title="Move Down">
-                                <ArrowDown className="w-3.5 h-3.5" />
-                              </button>
-                              <button onClick={() => toggleInfoCardActive(card)} className="p-1.5 rounded-lg text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors" title={card.active ? "Hide" : "Show"}>
-                                {card.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                              </button>
-                              <button onClick={() => openInfoCardForm(card, "staff-info")} className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors" title="Edit Box">
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              {infoCardDeleteConfirm === card.id ? (
-                                <div className="flex items-center gap-1">
-                                  <button onClick={() => deleteInfoCard(card.id)} className="p-1.5 rounded-lg text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-colors"><Check className="w-3.5 h-3.5" /></button>
-                                  <button onClick={() => setInfoCardDeleteConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-3.5 h-3.5" /></button>
-                                </div>
-                              ) : (
-                                <button onClick={() => setInfoCardDeleteConfirm(card.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors" title="Delete Box">
-                                  <Trash2 className="w-3.5 h-3.5" />
+                            {canManageRules && (
+                              <div className="flex items-center gap-1 shrink-0 pt-1">
+                                <button onClick={() => moveInfoCardOrder(card, "up")} disabled={idx === 0}
+                                  className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors disabled:opacity-20" title="Move Up">
+                                  <ArrowUp className="w-3.5 h-3.5" />
                                 </button>
-                              )}
-                            </div>
+                                <button onClick={() => moveInfoCardOrder(card, "down")} disabled={idx === arr.length - 1}
+                                  className="p-1.5 rounded-lg text-muted-foreground hover:text-white hover:bg-white/5 transition-colors disabled:opacity-20" title="Move Down">
+                                  <ArrowDown className="w-3.5 h-3.5" />
+                                </button>
+                                <button onClick={() => toggleInfoCardActive(card)} className="p-1.5 rounded-lg text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors" title={card.active ? "Hide" : "Show"}>
+                                  {card.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                                </button>
+                                <button onClick={() => openInfoCardForm(card, "staff-info")} className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors" title="Edit Box">
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                {infoCardDeleteConfirm === card.id ? (
+                                  <div className="flex items-center gap-1">
+                                    <button onClick={() => deleteInfoCard(card.id)} className="p-1.5 rounded-lg text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-colors"><Check className="w-3.5 h-3.5" /></button>
+                                    <button onClick={() => setInfoCardDeleteConfirm(null)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-white/5 transition-colors"><X className="w-3.5 h-3.5" /></button>
+                                  </div>
+                                ) : (
+                                  <button onClick={() => setInfoCardDeleteConfirm(card.id)} className="p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors" title="Delete Box">
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </div>
                       ))}
@@ -7945,10 +8008,12 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     <div className="bg-card border border-border/40 rounded-2xl p-12 text-center space-y-3">
                       <Info className="w-10 h-10 text-muted-foreground mx-auto" />
                       <p className="text-muted-foreground font-heading text-sm">No general information boxes found.</p>
-                      <button onClick={() => openInfoCardForm(undefined, "general")}
-                        className="px-4 py-2 rounded-xl text-xs font-display font-bold uppercase tracking-wider bg-primary text-white hover:bg-primary/90 transition-colors">
-                        Create First General Info Box
-                      </button>
+                      {canManageRules && (
+                        <button onClick={() => openInfoCardForm(undefined, "general")}
+                          className="px-4 py-2 rounded-xl text-xs font-display font-bold uppercase tracking-wider bg-primary text-white hover:bg-primary/90 transition-colors">
+                          Create First General Info Box
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -7969,32 +8034,34 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                                   <h3 className="font-display font-bold text-white text-base leading-tight">{card.title}</h3>
                                 </div>
                               </div>
-                              <div className="flex items-center gap-1 shrink-0">
-                                <button onClick={() => moveInfoCardOrder(card, "up")} disabled={idx === 0}
-                                  className="p-1 rounded text-muted-foreground hover:text-white disabled:opacity-20" title="Move Up">
-                                  <ArrowUp className="w-3 h-3" />
-                                </button>
-                                <button onClick={() => moveInfoCardOrder(card, "down")} disabled={idx === arr.length - 1}
-                                  className="p-1 rounded text-muted-foreground hover:text-white disabled:opacity-20" title="Move Down">
-                                  <ArrowDown className="w-3 h-3" />
-                                </button>
-                                <button onClick={() => toggleInfoCardActive(card)} className="p-1 rounded text-muted-foreground hover:text-amber-400" title={card.active ? "Hide" : "Show"}>
-                                  {card.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                                </button>
-                                <button onClick={() => openInfoCardForm(card, "general")} className="p-1 rounded text-muted-foreground hover:text-primary" title="Edit">
-                                  <Edit3 className="w-3.5 h-3.5" />
-                                </button>
-                                {infoCardDeleteConfirm === card.id ? (
-                                  <div className="flex items-center gap-1">
-                                    <button onClick={() => deleteInfoCard(card.id)} className="p-1 rounded text-red-400 bg-red-500/10 hover:bg-red-500/20"><Check className="w-3 h-3" /></button>
-                                    <button onClick={() => setInfoCardDeleteConfirm(null)} className="p-1 rounded text-muted-foreground hover:bg-white/5"><X className="w-3 h-3" /></button>
-                                  </div>
-                                ) : (
-                                  <button onClick={() => setInfoCardDeleteConfirm(card.id)} className="p-1 rounded text-muted-foreground hover:text-red-400" title="Delete">
-                                    <Trash2 className="w-3.5 h-3.5" />
+                              {canManageRules && (
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button onClick={() => moveInfoCardOrder(card, "up")} disabled={idx === 0}
+                                    className="p-1 rounded text-muted-foreground hover:text-white disabled:opacity-20" title="Move Up">
+                                    <ArrowUp className="w-3 h-3" />
                                   </button>
-                                )}
-                              </div>
+                                  <button onClick={() => moveInfoCardOrder(card, "down")} disabled={idx === arr.length - 1}
+                                    className="p-1 rounded text-muted-foreground hover:text-white disabled:opacity-20" title="Move Down">
+                                    <ArrowDown className="w-3 h-3" />
+                                  </button>
+                                  <button onClick={() => toggleInfoCardActive(card)} className="p-1 rounded text-muted-foreground hover:text-amber-400" title={card.active ? "Hide" : "Show"}>
+                                    {card.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                                  </button>
+                                  <button onClick={() => openInfoCardForm(card, "general")} className="p-1 rounded text-muted-foreground hover:text-primary" title="Edit">
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                  {infoCardDeleteConfirm === card.id ? (
+                                    <div className="flex items-center gap-1">
+                                      <button onClick={() => deleteInfoCard(card.id)} className="p-1 rounded text-red-400 bg-red-500/10 hover:bg-red-500/20"><Check className="w-3 h-3" /></button>
+                                      <button onClick={() => setInfoCardDeleteConfirm(null)} className="p-1 rounded text-muted-foreground hover:bg-white/5"><X className="w-3 h-3" /></button>
+                                    </div>
+                                  ) : (
+                                    <button onClick={() => setInfoCardDeleteConfirm(card.id)} className="p-1 rounded text-muted-foreground hover:text-red-400" title="Delete">
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              )}
                             </div>
                             {card.subtitle && <p className="text-xs text-muted-foreground font-sans mb-2.5">{card.subtitle}</p>}
                             <div className="p-3 rounded-lg bg-background/50 border border-border/30 text-xs">
@@ -8040,43 +8107,45 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           {currentSec.subtitle && <p className="text-xs text-muted-foreground font-sans mt-0.5">{currentSec.subtitle}</p>}
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <button
-                          onClick={() => openInfoCardForm(undefined, currentSec.id)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold text-white bg-primary hover:bg-primary/90 transition-colors"
-                        >
-                          <Plus className="w-3.5 h-3.5" /> Add Box
-                        </button>
-                        <button
-                          onClick={() => openSectionModal("edit", currentSec)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold text-muted-foreground hover:text-white bg-white/5 hover:bg-white/10 border border-border/40 transition-colors"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" /> Edit Section
-                        </button>
-                        {sectionDeleteConfirm === currentSec.id ? (
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              onClick={() => handleDeleteSection(currentSec.id)}
-                              className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-heading font-bold text-white bg-red-600 hover:bg-red-700 transition-colors"
-                            >
-                              <Check className="w-3.5 h-3.5" /> Confirm Delete
-                            </button>
-                            <button
-                              onClick={() => setSectionDeleteConfirm(null)}
-                              className="p-1.5 rounded-lg text-muted-foreground hover:text-white bg-white/5 transition-colors"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ) : (
+                      {canManageRules && (
+                        <div className="flex items-center gap-2 flex-wrap">
                           <button
-                            onClick={() => setSectionDeleteConfirm(currentSec.id)}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 transition-colors"
+                            onClick={() => openInfoCardForm(undefined, currentSec.id)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold text-white bg-primary hover:bg-primary/90 transition-colors"
                           >
-                            <Trash2 className="w-3.5 h-3.5" /> Delete
+                            <Plus className="w-3.5 h-3.5" /> Add Box
                           </button>
-                        )}
-                      </div>
+                          <button
+                            onClick={() => openSectionModal("edit", currentSec)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold text-muted-foreground hover:text-white bg-white/5 hover:bg-white/10 border border-border/40 transition-colors"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" /> Edit Section
+                          </button>
+                          {sectionDeleteConfirm === currentSec.id ? (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                onClick={() => handleDeleteSection(currentSec.id)}
+                                className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-heading font-bold text-white bg-red-600 hover:bg-red-700 transition-colors"
+                              >
+                                <Check className="w-3.5 h-3.5" /> Confirm Delete
+                              </button>
+                              <button
+                                onClick={() => setSectionDeleteConfirm(null)}
+                                className="p-1.5 rounded-lg text-muted-foreground hover:text-white bg-white/5 transition-colors"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => setSectionDeleteConfirm(currentSec.id)}
+                              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Delete
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {infoCardsLoading ? (
@@ -8087,10 +8156,12 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                           {getCardIcon(currentSec.icon, "w-6 h-6")}
                         </div>
                         <p className="text-muted-foreground font-heading text-sm">No content boxes found in this section.</p>
-                        <button onClick={() => openInfoCardForm(undefined, currentSec.id)}
-                          className="px-4 py-2 rounded-xl text-xs font-display font-bold uppercase tracking-wider bg-primary text-white hover:bg-primary/90 transition-colors">
-                          Create First Box in {currentSec.title}
-                        </button>
+                        {canManageRules && (
+                          <button onClick={() => openInfoCardForm(undefined, currentSec.id)}
+                            className="px-4 py-2 rounded-xl text-xs font-display font-bold uppercase tracking-wider bg-primary text-white hover:bg-primary/90 transition-colors">
+                            Create First Box in {currentSec.title}
+                          </button>
+                        )}
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -8111,32 +8182,34 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                                     <h3 className="font-display font-bold text-white text-base leading-tight">{card.title}</h3>
                                   </div>
                                 </div>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <button onClick={() => moveInfoCardOrder(card, "up")} disabled={idx === 0}
-                                    className="p-1 rounded text-muted-foreground hover:text-white disabled:opacity-20" title="Move Up">
-                                    <ArrowUp className="w-3 h-3" />
-                                  </button>
-                                  <button onClick={() => moveInfoCardOrder(card, "down")} disabled={idx === arr.length - 1}
-                                    className="p-1 rounded text-muted-foreground hover:text-white disabled:opacity-20" title="Move Down">
-                                    <ArrowDown className="w-3 h-3" />
-                                  </button>
-                                  <button onClick={() => toggleInfoCardActive(card)} className="p-1 rounded text-muted-foreground hover:text-amber-400" title={card.active ? "Hide" : "Show"}>
-                                    {card.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                                  </button>
-                                  <button onClick={() => openInfoCardForm(card, currentSec.id)} className="p-1 rounded text-muted-foreground hover:text-primary" title="Edit">
-                                    <Edit3 className="w-3.5 h-3.5" />
-                                  </button>
-                                  {infoCardDeleteConfirm === card.id ? (
-                                    <div className="flex items-center gap-1">
-                                      <button onClick={() => deleteInfoCard(card.id)} className="p-1 rounded text-red-400 bg-red-500/10 hover:bg-red-500/20"><Check className="w-3 h-3" /></button>
-                                      <button onClick={() => setInfoCardDeleteConfirm(null)} className="p-1 rounded text-muted-foreground hover:bg-white/5"><X className="w-3 h-3" /></button>
-                                    </div>
-                                  ) : (
-                                    <button onClick={() => setInfoCardDeleteConfirm(card.id)} className="p-1 rounded text-muted-foreground hover:text-red-400" title="Delete">
-                                      <Trash2 className="w-3.5 h-3.5" />
+                                {canManageRules && (
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button onClick={() => moveInfoCardOrder(card, "up")} disabled={idx === 0}
+                                      className="p-1 rounded text-muted-foreground hover:text-white disabled:opacity-20" title="Move Up">
+                                      <ArrowUp className="w-3 h-3" />
                                     </button>
-                                  )}
-                                </div>
+                                    <button onClick={() => moveInfoCardOrder(card, "down")} disabled={idx === arr.length - 1}
+                                      className="p-1 rounded text-muted-foreground hover:text-white disabled:opacity-20" title="Move Down">
+                                      <ArrowDown className="w-3 h-3" />
+                                    </button>
+                                    <button onClick={() => toggleInfoCardActive(card)} className="p-1 rounded text-muted-foreground hover:text-amber-400" title={card.active ? "Hide" : "Show"}>
+                                      {card.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                                    </button>
+                                    <button onClick={() => openInfoCardForm(card, currentSec.id)} className="p-1 rounded text-muted-foreground hover:text-primary" title="Edit">
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </button>
+                                    {infoCardDeleteConfirm === card.id ? (
+                                      <div className="flex items-center gap-1">
+                                        <button onClick={() => deleteInfoCard(card.id)} className="p-1 rounded text-red-400 bg-red-500/10 hover:bg-red-500/20"><Check className="w-3 h-3" /></button>
+                                        <button onClick={() => setInfoCardDeleteConfirm(null)} className="p-1 rounded text-muted-foreground hover:bg-white/5"><X className="w-3 h-3" /></button>
+                                      </div>
+                                    ) : (
+                                      <button onClick={() => setInfoCardDeleteConfirm(card.id)} className="p-1 rounded text-muted-foreground hover:text-red-400" title="Delete">
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                               {card.subtitle && <p className="text-xs text-muted-foreground font-sans mb-2.5">{card.subtitle}</p>}
                               <div className="p-3 rounded-lg bg-background/50 border border-border/30 text-xs">
@@ -9429,12 +9502,19 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                     <input type="text" placeholder="Label (e.g. Survival Ranks)" id="newCatLabel" className="w-full bg-background border border-border/50 rounded-xl px-3 py-2 text-white text-sm" />
                   </div>
                   <button onClick={() => {
-                    const id = (document.getElementById('newCatId') as HTMLInputElement).value;
-                    const label = (document.getElementById('newCatLabel') as HTMLInputElement).value;
+                    const rawId = (document.getElementById('newCatId') as HTMLInputElement)?.value || '';
+                    const rawLabel = (document.getElementById('newCatLabel') as HTMLInputElement)?.value || '';
+                    const id = rawId.trim().toLowerCase().replace(/\s+/g, '-');
+                    const label = rawLabel.trim();
                     if (id && label) {
-                      saveExtraSettings({ storeCategories: [...storeCategories, { id, label, icon: 'Swords', color: 'from-blue-500 to-purple-500' }] });
-                      (document.getElementById('newCatId') as HTMLInputElement).value = '';
-                      (document.getElementById('newCatLabel') as HTMLInputElement).value = '';
+                      const exists = storeCategories.some(c => c.id.toLowerCase().trim() === id);
+                      if (!exists) {
+                        saveExtraSettings({ storeCategories: [...storeCategories, { id, label, icon: 'Swords', color: 'from-blue-500 to-purple-500' }] });
+                      }
+                      const idEl = document.getElementById('newCatId') as HTMLInputElement;
+                      const labelEl = document.getElementById('newCatLabel') as HTMLInputElement;
+                      if (idEl) idEl.value = '';
+                      if (labelEl) labelEl.value = '';
                     }
                   }} className="w-full py-2 bg-primary/20 text-primary font-bold rounded-xl hover:bg-primary/30 transition">Add Category</button>
                 </div>
@@ -9464,7 +9544,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Category</label>
                       <select value={storeForm.category} onChange={e => setStoreForm(f => ({ ...f, category: e.target.value }))}
                         className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-white font-sans text-sm focus:outline-none focus:border-primary/60">
-                        {storeCategories.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                        {allStoreCategories.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
                       </select>
                     </div>
                     <div>
@@ -9552,7 +9632,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       </div>
                     </div>
                   )}
-                  {(storeForm.category === "lifesteal" || storeForm.category === "bedwars") && (
+                  {storeForm.category !== "ls-money" && storeForm.category !== "bw-coins" && (
                     <div>
                       <label className="block text-xs font-heading text-muted-foreground uppercase tracking-wider mb-1.5">Features (one per line)</label>
                       <textarea rows={5} value={Array.isArray(storeForm.features) ? storeForm.features.join("\n") : storeForm.features as unknown as string}
