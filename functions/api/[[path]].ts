@@ -46,8 +46,32 @@ interface Route {
   needsDb?: boolean;
 }
 
-const JWT_FALLBACK_SECRET = "nexcore-admin-secret-2025";
-const getSecret = (env: Env) => env.JWT_SECRET || JWT_FALLBACK_SECRET;
+/**
+ * The key every login token is signed with.
+ *
+ * There used to be a hardcoded fallback here, used whenever JWT_SECRET was
+ * missing from the environment. That is worse than no authentication at all:
+ * the fallback lives in this repository and in every commit of its history,
+ * and anyone holding it can sign a token claiming to be the owner. No password
+ * needed, no account needed, nothing in the logs to see.
+ *
+ * So there is no fallback now. A missing secret stops logins with a message
+ * that says exactly what to do, instead of quietly letting the site run on a
+ * key that is effectively public.
+ *
+ * Set it in Cloudflare Pages -> Settings -> Environment variables. Any long
+ * random string; changing it signs everyone out, which is the point.
+ */
+const getSecret = (env: Env): string => {
+  const secret = env.JWT_SECRET;
+  if (!secret || secret.length < 16) {
+    throw new Error(
+      "JWT_SECRET is not set. Add it in Cloudflare Pages > Settings > " +
+      "Environment variables before anyone can sign in.",
+    );
+  }
+  return secret;
+};
 
 const STAFF_REQUEST_COOLDOWN_MS = 2 * 60 * 1000;
 const STAFF_IGNORE_TIMEOUT_MS = 5 * 60 * 1000;
@@ -471,15 +495,15 @@ async function getOptionalPlayer(ctx: HandlerCtx): Promise<TokenPayload | null> 
 }
 
 const DEFAULT_ROLE_BASE_PERMISSIONS: Record<string, string[]> = {
-  apprentice: ["manage_rules", "view_rules", "manage_staff_apps", "manage_dev_apps", "manage_tier_tests"],
-  associate: ["manage_staff_apps", "view_rules"],
+  apprentice: ["manage_rules", "manage_staff_apps", "manage_dev_apps", "manage_tier_tests"],
+  associate: ["manage_staff_apps"],
   supervisor: ["*"],
   "tier test coordinator": ["manage_tier_tests"],
   "tier test manager": ["manage_tier_tests"],
-  builder: ["manage_builder_apps", "view_rules"],
-  developer: ["manage_dev_apps", "view_rules"],
-  "developer+": ["manage_dev_apps", "view_rules"],
-  staff: ["manage_staff_apps", "manage_rules", "view_rules"],
+  builder: ["manage_builder_apps"],
+  developer: ["manage_dev_apps"],
+  "developer+": ["manage_dev_apps"],
+  staff: ["manage_staff_apps", "manage_rules"],
 };
 
 async function hasEffectivePermission(ctx: HandlerCtx, admin: TokenPayload, permKey: string): Promise<boolean> {
@@ -814,14 +838,16 @@ route("POST", ["admin", "login"], async (ctx) => {
     .where(eq(schema.adminUsersTable.username, String(username)))
     .limit(1);
 
-  // Auto-seed default owner if matching initial bootstrap credentials
-  if (!adminUser && String(username).toLowerCase() === "admin" && String(password) === "B7nQ2cR4xV9mK3pL6tW8zF1jH5sD7uG0aE4yI6oP9qM2rT1vC5bN8wX0dZ4gJ7kL3hS6") {
-    const hash = await hashPassword(String(password));
-    [adminUser] = await ctx.db
-      .insert(schema.adminUsersTable)
-      .values({ username: "admin", passwordHash: hash, role: "owner" })
-      .returning();
-  }
+  // The bootstrap backdoor that used to sit here has been removed.
+  //
+  // It created a full owner account for a fixed username and a fixed password
+  // written into this file. Dormant while an account of that name exists, live
+  // again the moment one is deleted or the site is deployed fresh -- and the
+  // password is in this repository's history forever, so it could never be
+  // made safe by changing it here.
+  //
+  // To create the first account, insert one row into admin_users with a hash
+  // from hashPassword(), or use /admin/register while signed in as an owner.
 
   if (adminUser) {
     const valid = await verifyPassword(String(password), adminUser.passwordHash);
@@ -3737,12 +3763,8 @@ route("GET", ["rules"], async (ctx) => {
 });
 
 route("GET", ["rules", "all"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requireOwnerOf(ctx);
   if (adminRes instanceof Response) return adminRes;
-  const allowed = (await hasEffectivePermission(ctx, adminRes, "manage_rules")) || (await hasEffectivePermission(ctx, adminRes, "view_rules"));
-  if (!allowed) {
-    return error("Access denied. Missing required permission: view_rules", 403);
-  }
   const rows = await ctx.db.select().from(schema.rulesTable).orderBy(asc(schema.rulesTable.displayOrder), asc(schema.rulesTable.id));
   return json(rows);
 });
@@ -3850,12 +3872,8 @@ route("GET", ["info-cards"], async (ctx) => {
 });
 
 route("GET", ["info-cards", "all"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_rules");
   if (adminRes instanceof Response) return adminRes;
-  const allowed = (await hasEffectivePermission(ctx, adminRes, "manage_rules")) || (await hasEffectivePermission(ctx, adminRes, "view_rules"));
-  if (!allowed) {
-    return error("Access denied. Missing required permission: view_rules", 403);
-  }
   const url = new URL(ctx.request.url);
   const section = url.searchParams.get("section")?.trim();
   const rows = await ctx.db
@@ -4862,17 +4880,28 @@ route("POST", ["bot", "sync"], async (ctx) => {
     const code = String(entry?.code || "").trim().toUpperCase();
     const uuid = String(entry?.uuid || "").trim();
     if (!code || !uuid) continue;
+    const mcName = String(entry?.name || entry?.mc_name || "").trim();
+    const discordId = entry?.discord_id ? String(entry.discord_id) : null;
+    const discordName = entry?.discord_name ? String(entry.discord_name) : null;
+    const expiresAt = Number(entry?.expires_at) || now + 10 * 60 * 1000;
+
+    // Refresh the row on every pass instead of writing it once.
+    //
+    // The bot learns a player's Discord id only from hn_links, so a player who
+    // runs /link and then links Discord sends the id on a LATER pass. With
+    // onConflictDoNothing that second pass was dropped and discord_id stayed
+    // null, so the claim below linked the account with no Discord attached --
+    // the game, the website and Discord never ended up agreeing.
+    //
+    // claimed_by / claimed_at are deliberately not touched: a claimed code
+    // must stay claimed even though the game keeps sending it until it expires.
     await ctx.db
       .insert(schema.minecraftLinkCodesTable)
-      .values({
-        code,
-        uuid,
-        mcName: String(entry?.name || entry?.mc_name || "").trim(),
-        discordId: entry?.discord_id ? String(entry.discord_id) : null,
-        discordName: entry?.discord_name ? String(entry.discord_name) : null,
-        expiresAt: Number(entry?.expires_at) || now + 10 * 60 * 1000,
-      })
-      .onConflictDoNothing();
+      .values({ code, uuid, mcName, discordId, discordName, expiresAt })
+      .onConflictDoUpdate({
+        target: schema.minecraftLinkCodesTable.code,
+        set: { uuid, mcName, discordId, discordName, expiresAt },
+      });
   }
 
   // Refresh what the game knows about everyone already linked. Matched on
@@ -4975,7 +5004,20 @@ route("POST", ["link", "claim"], async (ctx) => {
     .from(schema.minecraftLinkCodesTable)
     .where(eq(schema.minecraftLinkCodesTable.code, code))
     .limit(1);
-  if (!row) return error("That code is not valid. Run /link in game for a new one.", 404);
+  // A code the site has never seen is usually not a wrong code -- it is a code
+  // that has not arrived yet. The game writes it to MySQL the moment /link is
+  // run, but the site only learns about it on the bot's next pass, so there is
+  // a window of up to WEBSITE_SYNC_SECONDS where a perfectly valid code looks
+  // unknown here. Saying "not valid" sent those players off to generate
+  // another code, which lands in the same window and fails the same way.
+  if (!row) {
+    return error(
+      "We don't have that code yet. Codes can take up to a minute to reach the website " +
+      "after you run /link - wait a moment and try the same code again. If it still " +
+      "fails, run /link in game for a new one.",
+      404,
+    );
+  }
   if (row.claimedBy) return error("That code has already been used.", 409);
   if (row.expiresAt < Date.now()) return error("That code has expired. Run /link in game for a new one.", 410);
 
@@ -5228,6 +5270,13 @@ function getLocalPublicChatMessages(query?: string): Array<any> {
 }
 
 export const onRequest: PagesFunction<Env> = async ({ request, env, params }) => {
+  // Everything below is wrapped so that no failure can escape as an unhandled
+  // exception. When one does, Cloudflare replaces the response with its own
+  // "Worker threw exception" HTML page, which tells you nothing and floods the
+  // caller's logs. The bot's own endpoint gets the real message back, because
+  // it is the only caller that proves who it is; everyone else gets a generic
+  // line, so a stack trace is never shown to the public.
+  try {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
   }
@@ -5291,6 +5340,18 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
   } catch (err) {
     console.error("Handler error:", err);
     return new Response(JSON.stringify({ error: "Server error" }), {
+      status: 500,
+      headers: { "Content-Type": "application/json", ...CORS_HEADERS },
+    });
+  }
+  } catch (fatal: any) {
+    console.error("Unhandled failure:", fatal);
+    const isBot = request.headers.get("x-bot-secret") && env.BOT_API_SECRET
+      && request.headers.get("x-bot-secret") === env.BOT_API_SECRET;
+    const detail = isBot
+      ? { detail: String(fatal?.stack || fatal?.message || fatal).slice(0, 1500) }
+      : {};
+    return new Response(JSON.stringify({ error: "Server error", ...detail }), {
       status: 500,
       headers: { "Content-Type": "application/json", ...CORS_HEADERS },
     });
