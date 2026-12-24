@@ -24,6 +24,7 @@ const DDL: string[] = [
     permissions TEXT,
     overrides TEXT,
     hidden INTEGER NOT NULL DEFAULT 0,
+    token_version INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS announcements (
@@ -47,6 +48,7 @@ const DDL: string[] = [
     suspended INTEGER NOT NULL DEFAULT 0,
     role TEXT NOT NULL DEFAULT 'player',
     overrides TEXT,
+    token_version INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS orders (
@@ -54,10 +56,15 @@ const DDL: string[] = [
     player_id INTEGER NOT NULL,
     player_username TEXT NOT NULL,
     minecraft_username TEXT NOT NULL,
+    item_id INTEGER,
     item_name TEXT NOT NULL,
     item_type TEXT NOT NULL,
     gamemode TEXT NOT NULL,
     price TEXT NOT NULL,
+    coupon_code TEXT,
+    discount_amount TEXT,
+    payment_verified INTEGER NOT NULL DEFAULT 0,
+    payment_reference TEXT,
     status TEXT NOT NULL DEFAULT 'pending',
     notes TEXT,
     created_at INTEGER,
@@ -154,6 +161,10 @@ const DDL: string[] = [
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     email TEXT NOT NULL,
     code TEXT NOT NULL,
+    purpose TEXT NOT NULL DEFAULT 'register',
+    account_id INTEGER,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    request_ip TEXT,
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL,
     used INTEGER NOT NULL DEFAULT 0
@@ -179,6 +190,8 @@ const DDL: string[] = [
   `CREATE TABLE IF NOT EXISTS public_chat_messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     author TEXT NOT NULL DEFAULT 'Guest',
+    author_account_id INTEGER,
+    author_account_type TEXT,
     role TEXT NOT NULL DEFAULT 'player',
     text TEXT NOT NULL,
     reply_to TEXT,
@@ -248,6 +261,7 @@ const DDL: string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS ban_appeals (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id INTEGER,
     minecraft_username TEXT NOT NULL,
     discord_username TEXT NOT NULL,
     ban_reason TEXT NOT NULL DEFAULT '',
@@ -272,6 +286,7 @@ const DDL: string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS partner_applications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id INTEGER,
     name TEXT NOT NULL,
     discord TEXT NOT NULL DEFAULT '',
     channel_url TEXT NOT NULL,
@@ -716,6 +731,59 @@ export async function initDb(client: Client, db: Db): Promise<void> {
   const adminColNames = adminCols2.rows.map((r: any) => r.name);
   if (!adminColNames.includes("hidden")) {
     try { await client.execute(`ALTER TABLE admin_users ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0`); } catch {}
+  }
+  if (!adminColNames.includes("token_version")) {
+    try { await client.execute(`ALTER TABLE admin_users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0`); } catch {}
+  }
+  if (!playerNames.includes("token_version")) {
+    try { await client.execute(`ALTER TABLE players ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0`); } catch {}
+  }
+
+  const emailCodeCols = await client.execute(`PRAGMA table_info("email_codes")`);
+  const emailCodeNames = emailCodeCols.rows.map((r: any) => r.name);
+  if (!emailCodeNames.includes("purpose")) {
+    try { await client.execute(`ALTER TABLE email_codes ADD COLUMN purpose TEXT NOT NULL DEFAULT 'register'`); } catch {}
+  }
+  if (!emailCodeNames.includes("account_id")) {
+    try { await client.execute(`ALTER TABLE email_codes ADD COLUMN account_id INTEGER`); } catch {}
+  }
+  if (!emailCodeNames.includes("attempts")) {
+    try { await client.execute(`ALTER TABLE email_codes ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0`); } catch {}
+  }
+  if (!emailCodeNames.includes("request_ip")) {
+    try { await client.execute(`ALTER TABLE email_codes ADD COLUMN request_ip TEXT`); } catch {}
+  }
+
+  if (!chatColNames.includes("author_account_id")) {
+    try { await client.execute(`ALTER TABLE public_chat_messages ADD COLUMN author_account_id INTEGER`); } catch {}
+  }
+  if (!chatColNames.includes("author_account_type")) {
+    try { await client.execute(`ALTER TABLE public_chat_messages ADD COLUMN author_account_type TEXT`); } catch {}
+  }
+
+  const orderCols = await client.execute(`PRAGMA table_info("orders")`);
+  const orderNames = orderCols.rows.map((r: any) => r.name);
+  if (!orderNames.includes("item_id")) {
+    try { await client.execute(`ALTER TABLE orders ADD COLUMN item_id INTEGER`); } catch {}
+  }
+  if (!orderNames.includes("coupon_code")) {
+    try { await client.execute(`ALTER TABLE orders ADD COLUMN coupon_code TEXT`); } catch {}
+  }
+  if (!orderNames.includes("discount_amount")) {
+    try { await client.execute(`ALTER TABLE orders ADD COLUMN discount_amount TEXT`); } catch {}
+  }
+  if (!orderNames.includes("payment_verified")) {
+    try { await client.execute(`ALTER TABLE orders ADD COLUMN payment_verified INTEGER NOT NULL DEFAULT 0`); } catch {}
+  }
+  if (!orderNames.includes("payment_reference")) {
+    try { await client.execute(`ALTER TABLE orders ADD COLUMN payment_reference TEXT`); } catch {}
+  }
+
+  if (!banCols.rows.some((r: any) => r.name === "account_id")) {
+    try { await client.execute(`ALTER TABLE ban_appeals ADD COLUMN account_id INTEGER`); } catch {}
+  }
+  if (!partnerAppCols.rows.some((r: any) => r.name === "account_id")) {
+    try { await client.execute(`ALTER TABLE partner_applications ADD COLUMN account_id INTEGER`); } catch {}
   }
 
   const settings = await db.select().from(siteSettingsTable).limit(1);

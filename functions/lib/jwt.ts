@@ -1,5 +1,8 @@
 const encoder = new TextEncoder();
 
+export const ADMIN_TOKEN_TTL_SEC = 12 * 60 * 60; // 12 hours (shortened from 7d)
+export const PLAYER_TOKEN_TTL_SEC = 7 * 24 * 60 * 60; // 7 days (shortened from 30d)
+
 function base64url(input: Uint8Array | string): string {
   const bytes = typeof input === "string" ? encoder.encode(input) : input;
   let bin = "";
@@ -31,10 +34,16 @@ export interface TokenPayload {
   username: string;
   role: string;
   type?: "admin" | "player";
+  isPlayer?: boolean;
+  tv?: number;
   [key: string]: unknown;
 }
 
-export async function signToken(payload: TokenPayload, secret: string, expiresInSec = 604800): Promise<string> {
+export async function signToken(
+  payload: TokenPayload,
+  secret: string,
+  expiresInSec = ADMIN_TOKEN_TTL_SEC,
+): Promise<string> {
   const header = { alg: "HS256", typ: "JWT" };
   const now = Math.floor(Date.now() / 1000);
   const body = { ...payload, iat: now, exp: now + expiresInSec };
@@ -48,6 +57,14 @@ export async function verifyToken(token: string, secret: string): Promise<TokenP
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   const [h, p, s] = parts;
+  let header: { alg?: string; typ?: string };
+  try {
+    header = JSON.parse(new TextDecoder().decode(base64urlDecode(h))) as { alg?: string; typ?: string };
+  } catch {
+    return null;
+  }
+  if (header.alg !== "HS256") return null;
+
   const data = `${h}.${p}`;
   const key = await getKey(secret);
   let valid: boolean;

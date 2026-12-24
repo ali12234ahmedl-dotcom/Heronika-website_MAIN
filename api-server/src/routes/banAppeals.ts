@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { pool } from "../../lib/db/src/index.js";
 import { requireAuth, requireOwner, isExecutiveStaff } from "../middlewares/auth.js";
+import { requirePlayer } from "../middlewares/playerAuth.js";
 
 const router = Router();
 
@@ -47,24 +48,22 @@ router.get("/status", async (_req, res) => {
   finally { client.release(); }
 });
 
-router.get("/check", async (req, res) => {
-  const username = req.query.username?.toString().trim();
-  if (!username) return res.status(400).json({ error: "Username required" });
+router.get("/check", requirePlayer, async (req, res) => {
+  const player = (req as any).player as { id: number; minecraftUsername: string };
   const client = await pool.connect();
   try {
     const { rows } = await client.query(
-      `SELECT id, status, submitted_at, admin_notes FROM ban_appeals
-       WHERE LOWER(minecraft_username) = LOWER($1)
+      `SELECT id, status, submitted_at FROM ban_appeals
+       WHERE (account_id = $1)
+          OR (account_id IS NULL AND LOWER(minecraft_username) = LOWER($2))
        ORDER BY submitted_at DESC LIMIT 1`,
-      [username]
+      [player.id, player.minecraftUsername]
     );
     if (!rows[0]) return res.json({ found: false });
     res.json({
       found: true,
       status: rows[0].status,
       submittedAt: rows[0].submitted_at,
-      adminNotes: rows[0].admin_notes || "",
-      reviewNote: rows[0].admin_notes || "",
     });
   } catch { res.status(500).json({ error: "Server error" }); }
   finally { client.release(); }

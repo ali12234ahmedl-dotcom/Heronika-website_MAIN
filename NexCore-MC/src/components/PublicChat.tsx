@@ -495,8 +495,10 @@ export function PublicChat() {
   const fetchMessages = useCallback(async (isInitial = false) => {
     if (isInitial) setLoading(true);
     try {
-      const viewerParam = currentUsername ? `&viewer=${encodeURIComponent(currentUsername)}` : "";
-      const response = await fetch(getApiUrl(`public-chat?limit=50${viewerParam}`));
+      const authToken = getActiveAuthToken();
+      const response = await fetch(getApiUrl("public-chat?limit=50"), {
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+      });
       if (response.ok) {
         setIsOnline(true);
         const data = await response.json();
@@ -550,8 +552,10 @@ export function PublicChat() {
     }
     setLoadingOlder(true);
     try {
-      const viewerParam = currentUsername ? `&viewer=${encodeURIComponent(currentUsername)}` : "";
-      const res = await fetch(getApiUrl(`public-chat?limit=50&before=${oldestServerMsg.time}${viewerParam}`));
+      const authToken = getActiveAuthToken();
+      const res = await fetch(getApiUrl(`public-chat?limit=50&before=${oldestServerMsg.time}`), {
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+      });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {

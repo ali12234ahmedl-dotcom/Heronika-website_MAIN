@@ -3,8 +3,28 @@ import { eq, desc, asc, count, sql, and, gt, or, isNull } from "drizzle-orm";
 import * as schema from "../../api-server/lib/db/src/schema";
 import { createDb, type Db } from "../lib/db";
 import { initDb } from "../lib/init";
-import { signToken, verifyToken, type TokenPayload } from "../lib/jwt";
-import { hashPassword, verifyPassword } from "../lib/password";
+import { signToken, verifyToken, ADMIN_TOKEN_TTL_SEC, PLAYER_TOKEN_TTL_SEC, type TokenPayload } from "../lib/jwt";
+import { hashPassword, verifyPassword, needsRehash, MIN_PASSWORD_LENGTH } from "../lib/password";
+import {
+  ADMIN_VALID_ROLES,
+  EMAIL_CODE_MAX_ATTEMPTS,
+  EMAIL_CODE_TTL_MS,
+  MAX_LOGO_BYTES,
+  MemoryRateLimiter,
+  constantTimeEqual,
+  formatCents,
+  generateSecureCode,
+  hasAnyStaffPrivilege,
+  hasStaffRole,
+  hashVerificationCode,
+  isAllowedLogoMime,
+  parseOverridesObject,
+  parsePriceToCents,
+  pickPublicSettings,
+  resolveCorsHeaders,
+  sanitizeAttachmentUrl,
+  validateLogoFetchUrl,
+} from "../lib/security";
 
 interface Env {
   TURSO_DATABASE_URL?: string;
@@ -17,6 +37,9 @@ interface Env {
   DISCORD_BOT_TOKEN?: string;
   DISCORD_GUILD_ID?: string;
   DISCORD_PUBLIC_KEY?: string;
+  CORS_ORIGINS?: string;
+  LOGO_ALLOWED_HOSTS?: string;
+  PAYMENT_WEBHOOK_SECRET?: string;
   /**
    * Shared secret for the Discord bot's /bot/sync call. The bot holds this
    * instead of a database credential, so losing it costs one endpoint rather
@@ -330,7 +353,7 @@ async function sendVerificationEmail(email: string, code: string, env: Env): Pro
               <div style="text-align:center;background:#161616;border:1px dashed #7c3aed;border-radius:12px;padding:18px;letter-spacing:10px;font-size:30px;font-weight:bold;color:#f5c518;">
                 ${code}
               </div>
-              <p style="color:#6b6b6b;font-size:12px;text-align:center;margin-top:20px;">This code expires in 15 minutes. If you didn't request this, you can ignore this email.</p>
+              <p style="color:#6b6b6b;font-size:12px;text-align:center;margin-top:20px;">This code expires in 10 minutes. If you didn't request this, you can ignore this email.</p>
             </div>
           </div>
         </div>`,
@@ -478,20 +501,268 @@ function match(segments: string[], pattern: string[]): Record<string, string> | 
   return out;
 }
 
+const EMAIL_SEND_LIMITER = new MemoryRateLimiter(3, 10 * 60 * 1000);
+const EMAIL_VERIFY_LIMITER = new MemoryRateLimiter(10, 10 * 60 * 1000);
+
+async function issueEmailCode(
+  ctx: HandlerCtx,
+  email: string,
+  purpose: string,
+  accountId: number | null,
+  clientIp: string,
+): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
+  const em = email.trim().toLowerCase();
+  const rate = EMAIL_SEND_LIMITER.check(`${clientIp}|${em}|${purpose}`);
+  if (!rate.allowed) {
+    return { ok: false, status: 429, message: "Please wait before requesting another code." };
+  }
+
+  const recent = await ctx.db
+    .select({ id: schema.emailCodesTable.id })
+    .from(schema.emailCodesTable)
+    .where(and(
+      sql`lower(${schema.emailCodesTable.email}) = ${em}`,
+      eq(schema.emailCodesTable.purpose, purpose),
+      gt(schema.emailCodesTable.createdAt, Date.now() - 45000),
+    ))
+    .orderBy(desc(schema.emailCodesTable.createdAt))
+    .limit(1);
+  if (recent.length > 0) {
+    return { ok: false, status: 429, message: "Please wait a moment before requesting a new code." };
+  }
+
+  const code = generateSecureCode(6);
+  const sent = await sendVerificationEmail(em, code, ctx.env);
+  if (!sent.ok) return { ok: false, status: 502, message: sent.message };
+
+  // Invalidate any previous unused codes for this email & purpose
+  await ctx.db
+    .update(schema.emailCodesTable)
+    .set({ used: true })
+    .where(and(
+      sql`lower(${schema.emailCodesTable.email}) = ${em}`,
+      eq(schema.emailCodesTable.purpose, purpose),
+      eq(schema.emailCodesTable.used, false),
+    ));
+
+  const codeHash = await hashVerificationCode(code, em, purpose, getSecret(ctx.env), accountId);
+  await ctx.db.insert(schema.emailCodesTable).values({
+    email: em,
+    code: codeHash,
+    purpose,
+    accountId,
+    attempts: 0,
+    requestIp: clientIp,
+    createdAt: Date.now(),
+    expiresAt: Date.now() + EMAIL_CODE_TTL_MS,
+    used: false,
+  });
+
+  return { ok: true };
+}
+
+async function verifyAndConsumeEmailCode(
+  ctx: HandlerCtx,
+  email: string,
+  codeInput: string,
+  purpose: string,
+  accountId: number | null | undefined,
+  clientIp: string,
+): Promise<{ ok: true; id: number } | { ok: false; status: number; message: string }> {
+  const em = email.trim().toLowerCase();
+  const rate = EMAIL_VERIFY_LIMITER.check(`${clientIp}|${em}|${purpose}`);
+  if (!rate.allowed) {
+    return { ok: false, status: 429, message: "Too many verification attempts. Please try again later." };
+  }
+
+  const conds = [
+    sql`lower(${schema.emailCodesTable.email}) = ${em}`,
+    eq(schema.emailCodesTable.purpose, purpose),
+    eq(schema.emailCodesTable.used, false),
+  ];
+  if (accountId !== undefined && accountId !== null) {
+    conds.push(eq(schema.emailCodesTable.accountId, accountId));
+  }
+
+  const [verification] = await ctx.db
+    .select()
+    .from(schema.emailCodesTable)
+    .where(and(...conds))
+    .orderBy(desc(schema.emailCodesTable.createdAt))
+    .limit(1);
+
+  if (!verification || verification.expiresAt < Date.now()) {
+    return { ok: false, status: 400, message: "Invalid or expired verification code." };
+  }
+  if ((verification.attempts ?? 0) >= EMAIL_CODE_MAX_ATTEMPTS) {
+    await ctx.db.update(schema.emailCodesTable).set({ used: true }).where(eq(schema.emailCodesTable.id, verification.id));
+    return { ok: false, status: 429, message: "Too many failed attempts. Please request a new code." };
+  }
+
+  const expectedHash = await hashVerificationCode(
+    codeInput,
+    em,
+    purpose,
+    getSecret(ctx.env),
+    verification.accountId ?? null,
+  );
+  if (!constantTimeEqual(verification.code, expectedHash)) {
+    const nextAttempts = (verification.attempts ?? 0) + 1;
+    await ctx.db
+      .update(schema.emailCodesTable)
+      .set({
+        attempts: nextAttempts,
+        used: nextAttempts >= EMAIL_CODE_MAX_ATTEMPTS,
+      })
+      .where(eq(schema.emailCodesTable.id, verification.id));
+    if (nextAttempts >= EMAIL_CODE_MAX_ATTEMPTS) {
+      return { ok: false, status: 429, message: "Too many failed attempts. Please request a new code." };
+    }
+    return { ok: false, status: 400, message: "Invalid or expired verification code." };
+  }
+
+  await ctx.db.update(schema.emailCodesTable).set({ used: true }).where(eq(schema.emailCodesTable.id, verification.id));
+  return { ok: true, id: verification.id };
+}
+
+function getClientIp(request: Request): string {
+  return request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+}
+
+function parseJsonStringArray(raw: unknown): string[] {
+  if (Array.isArray(raw)) return raw.map(String);
+  if (typeof raw === "string") {
+    try {
+      const p = JSON.parse(raw);
+      return Array.isArray(p) ? p.map(String) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 async function requireAdmin(ctx: HandlerCtx): Promise<TokenPayload | Response> {
   const authHeader = ctx.request.headers.get("authorization");
   if (!authHeader?.startsWith("Bearer ")) return error("Unauthorized", 401);
   const payload = await verifyToken(authHeader.slice(7), getSecret(ctx.env));
   if (!payload) return error("Invalid or expired token", 401);
-  ctx.admin = payload;
-  return payload;
+
+  // Strictly reject player tokens and require explicit admin token type
+  if (payload.type === "player" || payload.type !== "admin") {
+    return error("Admin privileges required", 403);
+  }
+
+  const tokenVersion = typeof payload.tv === "number" ? payload.tv : 0;
+
+  if (payload.isPlayer) {
+    const [playerRow] = await ctx.db
+      .select()
+      .from(schema.playersTable)
+      .where(eq(schema.playersTable.id, payload.id))
+      .limit(1);
+    if (!playerRow) return error("Session revoked", 401);
+    if (playerRow.suspended) return error("Account suspended", 403);
+    if ((playerRow.tokenVersion ?? 0) !== tokenVersion) {
+      return error("Session expired or revoked", 401);
+    }
+    const overrides = parseOverridesObject(playerRow.overrides);
+    if (!hasAnyStaffPrivilege(playerRow.role, overrides)) {
+      return error("Staff privileges required", 403);
+    }
+    const freshPayload: TokenPayload = {
+      ...payload,
+      id: playerRow.id,
+      username: playerRow.username,
+      minecraftUsername: playerRow.minecraftUsername,
+      role: playerRow.role,
+      permissions: [],
+      overrides,
+      type: "admin",
+      isPlayer: true,
+      tv: playerRow.tokenVersion ?? 0,
+    };
+    ctx.admin = freshPayload;
+    return freshPayload;
+  }
+
+  const [adminRow] = await ctx.db
+    .select()
+    .from(schema.adminUsersTable)
+    .where(eq(schema.adminUsersTable.id, payload.id))
+    .limit(1);
+  if (!adminRow) return error("Session revoked", 401);
+  if ((adminRow.tokenVersion ?? 0) !== tokenVersion) {
+    return error("Session expired or revoked", 401);
+  }
+  const permissions = parseJsonStringArray(adminRow.permissions);
+  const overrides = parseOverridesObject(adminRow.overrides);
+  if (!hasAnyStaffPrivilege(adminRow.role, overrides) && permissions.length === 0) {
+    return error("Staff privileges required", 403);
+  }
+  const freshPayload: TokenPayload = {
+    ...payload,
+    id: adminRow.id,
+    username: adminRow.username,
+    role: adminRow.role,
+    permissions,
+    overrides,
+    type: "admin",
+    isPlayer: false,
+    tv: adminRow.tokenVersion ?? 0,
+  };
+  ctx.admin = freshPayload;
+  return freshPayload;
+}
+
+async function getVerifiedChatActor(ctx: HandlerCtx): Promise<{
+  id: number;
+  type: "admin" | "player";
+  username: string;
+  minecraftUsername?: string;
+  role: string;
+  isStaff: boolean;
+} | null> {
+  const authHeader = ctx.request.headers.get("authorization");
+  if (!authHeader?.startsWith("Bearer ")) return null;
+  const payload = await verifyToken(authHeader.slice(7), getSecret(ctx.env));
+  if (!payload) return null;
+
+  if (payload.type === "admin") {
+    const adminRes = await requireAdmin(ctx);
+    if (adminRes instanceof Response) return null;
+    return {
+      id: adminRes.id,
+      type: "admin",
+      username: adminRes.username,
+      minecraftUsername: typeof adminRes.minecraftUsername === "string" ? adminRes.minecraftUsername : undefined,
+      role: String(adminRes.role || "staff").toLowerCase(),
+      isStaff: true,
+    };
+  }
+
+  if (payload.type === "player") {
+    const playerRes = await requirePlayer(ctx);
+    if (playerRes instanceof Response) return null;
+    const role = String(playerRes.role || "player").toLowerCase();
+    return {
+      id: playerRes.id,
+      type: "player",
+      username: playerRes.username,
+      minecraftUsername: typeof playerRes.minecraftUsername === "string" ? playerRes.minecraftUsername : undefined,
+      role,
+      isStaff: hasStaffRole(role),
+    };
+  }
+
+  return null;
 }
 
 async function getOptionalPlayer(ctx: HandlerCtx): Promise<TokenPayload | null> {
   const authHeader = ctx.request.headers.get("authorization");
   if (!authHeader?.startsWith("Bearer ")) return null;
-  const payload = await verifyToken(authHeader.slice(7), getSecret(ctx.env));
-  return payload?.type === "player" ? payload : null;
+  const res = await requirePlayer(ctx);
+  return res instanceof Response ? null : res;
 }
 
 const DEFAULT_ROLE_BASE_PERMISSIONS: Record<string, string[]> = {
@@ -616,10 +887,7 @@ async function requireRoleManager(ctx: HandlerCtx): Promise<TokenPayload | Respo
   return error("Only Apex, Administrator, Admin, Owner or Co-Owner can manage roles and permissions", 403);
 }
 
-const ADMIN_VALID_ROLES = [
-  "apex", "administrator", "admin", "supervisor", "associate", "tier test coordinator", "tier test manager", "apprentice",
-  "developer", "developer+", "builder", "staff",
-];
+// ADMIN_VALID_ROLES imported from ../lib/security
 
 const ALL_PLAYER_ROLES = [
   "player",
@@ -663,7 +931,29 @@ async function requirePlayer(ctx: HandlerCtx): Promise<TokenPayload | Response> 
   const payload = await verifyToken(authHeader.slice(7), getSecret(ctx.env));
   if (!payload) return error("Invalid or expired token", 401);
   if (payload.type !== "player") return error("Invalid token type", 401);
-  return payload;
+
+  const [playerRow] = await ctx.db
+    .select()
+    .from(schema.playersTable)
+    .where(eq(schema.playersTable.id, payload.id))
+    .limit(1);
+  if (!playerRow) return error("Session revoked", 401);
+  if (playerRow.suspended) return error("Your account has been suspended. Contact an admin.", 403);
+  const tokenVersion = typeof payload.tv === "number" ? payload.tv : 0;
+  if ((playerRow.tokenVersion ?? 0) !== tokenVersion) {
+    return error("Session expired or revoked", 401);
+  }
+  const fresh: TokenPayload = {
+    ...payload,
+    id: playerRow.id,
+    username: playerRow.username,
+    minecraftUsername: playerRow.minecraftUsername,
+    role: playerRow.role ?? "player",
+    type: "player",
+    tv: playerRow.tokenVersion ?? 0,
+  };
+  ctx.player = fresh;
+  return fresh;
 }
 
 
@@ -868,14 +1158,21 @@ route("POST", ["admin", "login"], async (ctx) => {
       } catch {}
     }
 
+    if (needsRehash(adminUser.passwordHash)) {
+      const upgraded = await hashPassword(String(password));
+      await ctx.db.update(schema.adminUsersTable).set({ passwordHash: upgraded }).where(eq(schema.adminUsersTable.id, adminUser.id));
+    }
+
     const token = await signToken({
       id: adminUser.id,
       username: adminUser.username,
       role: adminUser.role,
       permissions: parsedPerms,
       overrides: parsedOverrides,
+      type: "admin",
       isPlayer: false,
-    }, getSecret(ctx.env), 604800);
+      tv: adminUser.tokenVersion ?? 0,
+    }, getSecret(ctx.env), ADMIN_TOKEN_TTL_SEC);
 
     return json({
       token,
@@ -930,14 +1227,21 @@ route("POST", ["admin", "login"], async (ctx) => {
     return error("Access denied. This account does not have staff permissions to access the admin panel.", 403);
   }
 
+  if (needsRehash(playerUser.passwordHash)) {
+    const upgraded = await hashPassword(String(password));
+    await ctx.db.update(schema.playersTable).set({ passwordHash: upgraded }).where(eq(schema.playersTable.id, playerUser.id));
+  }
+
   const token = await signToken({
     id: playerUser.id,
     username: playerUser.username,
     role: playerUser.role,
     permissions: [],
     overrides: parsedOverrides,
+    type: "admin",
     isPlayer: true,
-  }, getSecret(ctx.env), 604800);
+    tv: playerUser.tokenVersion ?? 0,
+  }, getSecret(ctx.env), ADMIN_TOKEN_TTL_SEC);
 
   return json({
     token,
@@ -956,6 +1260,9 @@ route("POST", ["admin", "register"], async (ctx) => {
   if (adminRes instanceof Response) return adminRes;
   const { username, password, role = "staff", roleStartColor, roleEndColor, avatarUrl, permissions, overrides, hidden = 0 } = ctx.body as any || {};
   if (!username || !password) return error("username and password required", 400);
+  if (String(password).length < MIN_PASSWORD_LENGTH) {
+    return error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`, 400);
+  }
   const roleClean = String(role).trim();
   if (!roleClean || !/^[\w\s+\-.]+$/i.test(roleClean)) return error("Invalid role name. Use letters, numbers, spaces, +, - only.", 400);
   const hash = await hashPassword(String(password));
@@ -1012,29 +1319,9 @@ route("GET", ["admin", "me"], async (ctx) => {
     }
   }
 
+  // Note: this function is also called for player login; return generic errors.
   const [row] = await ctx.db.select().from(schema.adminUsersTable).where(eq(schema.adminUsersTable.id, admin.id)).limit(1);
   if (!row) {
-    // Fallback: check players table in case isPlayer was missing from token
-    const [pRow] = await ctx.db.select().from(schema.playersTable).where(eq(schema.playersTable.id, admin.id)).limit(1);
-    if (pRow) {
-      let parsedOverrides: Record<string, boolean> = {};
-      if (pRow.overrides) {
-        try {
-          const o = typeof pRow.overrides === "string" ? JSON.parse(pRow.overrides) : pRow.overrides;
-          if (o && typeof o === "object") parsedOverrides = o;
-        } catch {}
-      }
-      return json({
-        id: pRow.id,
-        username: pRow.username,
-        minecraftUsername: pRow.minecraftUsername,
-        role: pRow.role,
-        permissions: [],
-        overrides: parsedOverrides,
-        avatarUrl: null,
-        createdAt: pRow.createdAt,
-      });
-    }
     return error("Admin not found", 404);
   }
 
@@ -1098,7 +1385,12 @@ route("GET", ["public-chat"], async (ctx) => {
   const limitParam = parseInt(url.searchParams.get("limit") || "50", 10);
   const limit = Math.min(Math.max(1, isNaN(limitParam) ? 50 : limitParam), 100);
   const beforeParam = url.searchParams.get("before")?.trim();
-  const viewerParam = url.searchParams.get("viewer")?.trim();
+
+  // Never trust a ?viewer= query param for private DMs; derive identity from verified auth token only.
+  const actor = ctx.env.TURSO_DATABASE_URL ? await getVerifiedChatActor(ctx) : null;
+  const viewerNames = actor
+    ? Array.from(new Set([actor.username, actor.minecraftUsername].filter((n): n is string => Boolean(n && n.trim())).map((n) => n.toLowerCase())))
+    : [];
 
   if (!ctx.env.TURSO_DATABASE_URL) {
     let list = [...LOCAL_PUBLIC_CHAT_MESSAGES];
@@ -1120,18 +1412,24 @@ route("GET", ["public-chat"], async (ctx) => {
         });
       }
     }
-    if (viewerParam) {
-      const v = viewerParam.toLowerCase();
-      list = list.filter((m) => !m.recipient || m.recipient.toLowerCase() === v || m.author.toLowerCase() === v);
-    } else {
-      list = list.filter((m) => !m.recipient);
-    }
+    list = list.filter((m) => !m.recipient);
     return json(list.slice(-limit));
   }
 
   const conditions = [];
-  if (viewerParam) {
-    conditions.push(sql`(${schema.publicChatMessagesTable.recipient} IS NULL OR LOWER(${schema.publicChatMessagesTable.recipient}) = LOWER(${viewerParam}) OR LOWER(${schema.publicChatMessagesTable.author}) = LOWER(${viewerParam}))`);
+  if (actor && viewerNames.length > 0) {
+    const recipientChecks = viewerNames.map(
+      (name) => sql`LOWER(${schema.publicChatMessagesTable.recipient}) = ${name}`,
+    );
+    const authorChecks = [
+      sql`(${schema.publicChatMessagesTable.authorAccountId} = ${actor.id} AND ${schema.publicChatMessagesTable.authorAccountType} = ${actor.type})`,
+      ...viewerNames.map(
+        (name) => sql`(${schema.publicChatMessagesTable.authorAccountId} IS NULL AND LOWER(${schema.publicChatMessagesTable.author}) = ${name})`,
+      ),
+    ];
+    conditions.push(
+      sql`(${schema.publicChatMessagesTable.recipient} IS NULL OR ${or(...recipientChecks)} OR ${or(...authorChecks)})`,
+    );
   } else {
     conditions.push(sql`${schema.publicChatMessagesTable.recipient} IS NULL`);
   }
@@ -1198,20 +1496,10 @@ const RESERVED_STAFF_NAMES = [
   "moderator", "mod", "apex", "supervisor", "developer", "builder", "support"
 ];
 
-function sanitizeAttachmentUrl(url?: unknown): string | null {
-  if (!url || typeof url !== "string") return null;
-  const trimmed = url.trim();
-  if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
-    return trimmed.slice(0, 1000);
-  }
-  if (trimmed.startsWith("data:image/") && trimmed.length <= 3 * 1024 * 1024) {
-    return trimmed;
-  }
-  return null;
-}
+// sanitizeAttachmentUrl imported from ../lib/security
 
 route("POST", ["public-chat"], async (ctx) => {
-  const clientIp = ctx.request.headers.get("cf-connecting-ip") || ctx.request.headers.get("x-forwarded-for") || "client";
+  const clientIp = getClientIp(ctx.request);
   const body = ctx.body as any || {};
   let rawText = sanitizeText(body.text || "", 350);
   const { replyTo, reactions, pinned = 0, attachment } = body;
@@ -1228,25 +1516,10 @@ route("POST", ["public-chat"], async (ctx) => {
     return error(rateCheck.reason || "Rate limit exceeded", 429);
   }
 
-  const authHeader = ctx.request.headers.get("authorization");
-  let isVerifiedStaff = false;
-  let verifiedUsername: string | null = null;
-  let verifiedRole: string = "player";
-  if (authHeader?.startsWith("Bearer ")) {
-    const token = authHeader.slice(7);
-    const payload = await verifyToken(token, getSecret(ctx.env));
-    if (payload) {
-      const userRole = String(payload.role || "").toLowerCase();
-      if (userRole) {
-        verifiedRole = userRole;
-      }
-      const userRoles = userRole.split(",").map(r => r.trim());
-      if (userRoles.some(r => ADMIN_VALID_ROLES.includes(r))) {
-        isVerifiedStaff = true;
-      }
-      verifiedUsername = (typeof payload.minecraftUsername === "string" ? payload.minecraftUsername : typeof payload.username === "string" ? payload.username : null);
-    }
-  }
+  const actor = ctx.env.TURSO_DATABASE_URL ? await getVerifiedChatActor(ctx) : null;
+  const isVerifiedStaff = Boolean(actor?.isStaff);
+  const verifiedUsername = actor ? (actor.minecraftUsername || actor.username) : null;
+  const verifiedRole = actor?.role || "player";
 
   const role = verifiedUsername ? verifiedRole : "player";
   let author = sanitizeText(verifiedUsername || String(body.author || "Guest"), 30);
@@ -1257,7 +1530,7 @@ route("POST", ["public-chat"], async (ctx) => {
       (name) => lower === name || lower.startsWith(name + " ") || lower.includes("heronika")
     );
     if (isImpersonating) {
-      author = `Guest_${Math.floor(1000 + Math.random() * 9000)}`;
+      author = `Guest_${generateSecureCode(4)}`;
     }
   }
 
@@ -1280,6 +1553,9 @@ route("POST", ["public-chat"], async (ctx) => {
   let recipient: string | null = null;
   let finalMessageText = rawText;
   if (rawText.toLowerCase().startsWith("/msg ")) {
+    if (!actor) {
+      return error("Sign in to send private messages.", 401);
+    }
     const parts = rawText.split(" ");
     if (parts.length > 2) {
       recipient = parts[1];
@@ -1332,6 +1608,8 @@ route("POST", ["public-chat"], async (ctx) => {
       .insert(schema.publicChatMessagesTable)
       .values({
         author,
+        authorAccountId: actor?.id ?? null,
+        authorAccountType: actor?.type ?? null,
         role,
         text: finalMessageText,
         recipient,
@@ -1414,21 +1692,24 @@ route("PATCH", ["public-chat", ":id"], async (ctx) => {
   const id = Number(ctx.pathParams.id);
   if (isNaN(id)) return error("Invalid message ID", 400);
 
-  const authHeader = ctx.request.headers.get("authorization");
-  let isVerifiedStaff = false;
-  if (authHeader?.startsWith("Bearer ")) {
-    const token = authHeader.slice(7);
-    const payload = await verifyToken(token, getSecret(ctx.env));
-    if (payload && ADMIN_VALID_ROLES.includes(String(payload.role || "").toLowerCase())) {
-      isVerifiedStaff = true;
-    }
+  const actor = ctx.env.TURSO_DATABASE_URL ? await getVerifiedChatActor(ctx) : null;
+  if (!actor) {
+    return error("Authentication required", 401);
   }
+  const isVerifiedStaff = actor.isStaff;
 
   const { text, reactions, pinned } = (ctx.body as any) || {};
 
   if (!ctx.env.TURSO_DATABASE_URL) {
     const msg = LOCAL_PUBLIC_CHAT_MESSAGES.find((m) => m.id === id);
     if (!msg) return error("Message not found", 404);
+    const isAuthor = msg.authorAccountId != null && msg.authorAccountId === actor.id && msg.authorAccountType === actor.type;
+    if ((text !== undefined) && !isAuthor && !isVerifiedStaff) {
+      return error("You can only edit your own messages", 403);
+    }
+    if (pinned !== undefined && !isVerifiedStaff) {
+      return error("Staff permission required to pin messages", 403);
+    }
     if (text !== undefined) {
       msg.text = sanitizeText(text, 350);
       msg.edited = 1;
@@ -1443,6 +1724,30 @@ route("PATCH", ["public-chat", ":id"], async (ctx) => {
   }
 
   try {
+    const [existing] = await ctx.db
+      .select()
+      .from(schema.publicChatMessagesTable)
+      .where(eq(schema.publicChatMessagesTable.id, id))
+      .limit(1);
+    if (!existing) return error("Message not found", 404);
+
+    const isAuthor = existing.authorAccountId != null
+      && existing.authorAccountId === actor.id
+      && existing.authorAccountType === actor.type;
+
+    if (text !== undefined && !isAuthor && !isVerifiedStaff) {
+      return error("You can only edit your own messages", 403);
+    }
+    if (pinned !== undefined && !isVerifiedStaff) {
+      return error("Staff permission required to pin messages", 403);
+    }
+    if (existing.recipient && !isAuthor && !isVerifiedStaff) {
+      const names = [actor.username, actor.minecraftUsername].filter(Boolean).map((n) => String(n).toLowerCase());
+      if (!names.includes(existing.recipient.toLowerCase())) {
+        return error("Forbidden", 403);
+      }
+    }
+
     const updates: Record<string, any> = {};
     if (text !== undefined) {
       updates.text = sanitizeText(text, 350);
@@ -1501,22 +1806,39 @@ route("DELETE", ["public-chat", ":id"], async (ctx) => {
   const id = Number(ctx.pathParams.id);
   if (isNaN(id)) return error("Invalid message ID", 400);
 
+  const actor = ctx.env.TURSO_DATABASE_URL ? await getVerifiedChatActor(ctx) : null;
+  if (!actor) {
+    return error("Authentication required", 401);
+  }
+
   if (!ctx.env.TURSO_DATABASE_URL) {
     const idx = LOCAL_PUBLIC_CHAT_MESSAGES.findIndex((m) => m.id === id);
-    if (idx !== -1) {
-      const removed = LOCAL_PUBLIC_CHAT_MESSAGES[idx];
-      LOCAL_PUBLIC_CHAT_MESSAGES.splice(idx, 1);
-      await writeAuditLog(ctx, "delete_chat_message", `Chat message #${id} (${removed?.author || "unknown"})`, { id, text: removed?.text });
+    if (idx === -1) return error("Message not found", 404);
+    const target = LOCAL_PUBLIC_CHAT_MESSAGES[idx];
+    const isAuthor = target.authorAccountId != null && target.authorAccountId === actor.id && target.authorAccountType === actor.type;
+    if (!isAuthor && !actor.isStaff) {
+      return error("You can only delete your own messages", 403);
     }
+    LOCAL_PUBLIC_CHAT_MESSAGES.splice(idx, 1);
+    await writeAuditLog(ctx, "delete_chat_message", `Chat message #${id} (${target?.author || "unknown"})`, { id, text: target?.text });
     return json({ success: true, localOnly: true });
   }
 
   try {
     const [existing] = await ctx.db.select().from(schema.publicChatMessagesTable).where(eq(schema.publicChatMessagesTable.id, id)).limit(1);
+    if (!existing) return error("Message not found", 404);
+
+    const isAuthor = existing.authorAccountId != null
+      && existing.authorAccountId === actor.id
+      && existing.authorAccountType === actor.type;
+    if (!isAuthor && !actor.isStaff) {
+      return error("You can only delete your own messages", 403);
+    }
+
     await ctx.db
       .delete(schema.publicChatMessagesTable)
       .where(eq(schema.publicChatMessagesTable.id, id));
-    await writeAuditLog(ctx, "delete_chat_message", `Chat message #${id} (${existing?.author || "unknown"})`, { id, text: existing?.text });
+    await writeAuditLog(ctx, "delete_chat_message", `Chat message #${id} (${existing.author || "unknown"})`, { id, text: existing.text });
     return json({ success: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -1637,7 +1959,9 @@ route("PATCH", ["admin", "users", ":id"], async (ctx) => {
     updates.username = String(username).trim();
   }
   if (password !== undefined) {
-    if (String(password).length < 6) return error("Password too short", 400);
+    if (String(password).length < MIN_PASSWORD_LENGTH) {
+      return error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`, 400);
+    }
     updates.passwordHash = await hashPassword(String(password));
   }
   if ("avatarUrl" in body) updates.avatarUrl = body.avatarUrl || null;
@@ -1646,6 +1970,10 @@ route("PATCH", ["admin", "users", ":id"], async (ctx) => {
   if ("hidden" in body) updates.hidden = body.hidden ? 1 : 0;
   if ("permissions" in body) updates.permissions = Array.isArray(body.permissions) ? JSON.stringify(body.permissions) : (body.permissions || null);
   if ("overrides" in body) updates.overrides = typeof body.overrides === "string" ? body.overrides : (body.overrides ? JSON.stringify(body.overrides) : null);
+
+  if (role !== undefined || password !== undefined || "permissions" in body || "overrides" in body) {
+    updates.tokenVersion = sql`COALESCE(${schema.adminUsersTable.tokenVersion}, 0) + 1`;
+  }
 
   const [updated] = await ctx.db
     .update(schema.adminUsersTable)
@@ -1737,7 +2065,9 @@ route("POST", ["admin", "change-password"], async (ctx) => {
   if (admin instanceof Response) return admin;
   const { currentPassword, newPassword } = ctx.body as any || {};
   if (!currentPassword || !newPassword) return error("Both passwords required", 400);
-  if (String(newPassword).length < 6) return error("New password must be at least 6 characters", 400);
+  if (String(newPassword).length < MIN_PASSWORD_LENGTH) {
+    return error(`New password must be at least ${MIN_PASSWORD_LENGTH} characters`, 400);
+  }
   const [user] = await ctx.db
     .select()
     .from(schema.adminUsersTable)
@@ -1747,7 +2077,13 @@ route("POST", ["admin", "change-password"], async (ctx) => {
   const valid = await verifyPassword(String(currentPassword), user.passwordHash);
   if (!valid) return error("Current password is incorrect", 401);
   const hash = await hashPassword(String(newPassword));
-  await ctx.db.update(schema.adminUsersTable).set({ passwordHash: hash }).where(eq(schema.adminUsersTable.id, admin.id));
+  await ctx.db
+    .update(schema.adminUsersTable)
+    .set({
+      passwordHash: hash,
+      tokenVersion: sql`COALESCE(${schema.adminUsersTable.tokenVersion}, 0) + 1`,
+    })
+    .where(eq(schema.adminUsersTable.id, admin.id));
   await writeAuditLog(ctx, "change_admin_password", `Admin User #${admin.id} (${user.username})`, null);
   return json({ success: true });
 });
@@ -1755,6 +2091,12 @@ route("POST", ["admin", "change-password"], async (ctx) => {
 
 route("POST", ["players", "send-code"], async (ctx) => {
   const { email, username, turnstile, mode } = ctx.body as any || {};
+  const clientIp = getClientIp(ctx.request);
+  const genericMsg = "If eligible, a verification code has been sent to the associated email address.";
+
+  const ok = await verifyTurnstile(turnstile, ctx.env);
+  if (!ok) return error("Bot verification failed. Please try again.", 403);
+
   let em = String(email || "").trim().toLowerCase();
 
   if (mode === "forgot") {
@@ -1764,10 +2106,16 @@ route("POST", ["players", "send-code"], async (ctx) => {
     const [existing] = isEmail
       ? await ctx.db.select().from(schema.playersTable).where(sql`lower(email) = ${identifier}`).limit(1)
       : await ctx.db.select().from(schema.playersTable).where(sql`lower(username) = ${identifier}`).limit(1);
-    if (!existing) return error("No account found with this email or username.", 404);
-    if (!existing.email) return error("This account has no email attached. Contact staff for help.", 400);
+    if (!existing || !existing.email) {
+      return json({ ok: true, message: genericMsg });
+    }
     em = String(existing.email).trim().toLowerCase();
-  } else if (mode === "reset") {
+    const issued = await issueEmailCode(ctx, em, "reset", existing.id, clientIp);
+    if (!issued.ok && issued.status === 429) return error(issued.message, 429);
+    return json({ ok: true, message: genericMsg });
+  }
+
+  if (mode === "reset") {
     const payload = await requirePlayer(ctx);
     if (payload instanceof Response) return payload;
     const [row] = await ctx.db.select().from(schema.playersTable).where(eq(schema.playersTable.id, payload.id)).limit(1);
@@ -1776,94 +2124,73 @@ route("POST", ["players", "send-code"], async (ctx) => {
     if (!em) return error("Your account has no email yet. Add one in your Profile first.", 400);
     if (!EMAIL_RE.test(em)) return error("Please enter a valid email address", 400);
     if (String(row.email || "").trim().toLowerCase() !== em) return error("This email is not attached to your account", 400);
-  } else {
-    if (!em) return error("Email is required", 400);
-    if (!EMAIL_RE.test(em)) return error("Please enter a valid email address", 400);
+    const issued = await issueEmailCode(ctx, em, "reset", row.id, clientIp);
+    if (!issued.ok) return error(issued.message, issued.status);
+    return json({ ok: true, email: em });
+  }
 
-    const uname = String(username || "").trim();
-    if (uname) {
-      if (uname.length < 3 || uname.length > 50) return error("Username must be 3–50 characters", 400);
-      const [taken] = await ctx.db
-        .select({ id: schema.playersTable.id })
-        .from(schema.playersTable)
-        .where(sql`lower(username) = ${uname.toLowerCase()}`)
-        .limit(1);
-      if (taken) return error("This username is already taken. Try another one.", 409);
-    }
-
-    const [existingEmail] = await ctx.db
+  if (mode === "email_change") {
+    const payload = await requirePlayer(ctx);
+    if (payload instanceof Response) return payload;
+    if (!em || !EMAIL_RE.test(em)) return error("Please enter a valid email address", 400);
+    const [taken] = await ctx.db
       .select({ id: schema.playersTable.id })
       .from(schema.playersTable)
       .where(sql`lower(email) = ${em}`)
       .limit(1);
-    if (existingEmail) return error("An account with this email already exists. Sign in instead.", 409);
+    if (taken) return json({ ok: true, message: genericMsg });
+    const issued = await issueEmailCode(ctx, em, "email_change", payload.id, clientIp);
+    if (!issued.ok) return error(issued.message, issued.status);
+    return json({ ok: true, message: genericMsg });
   }
 
-  const ok = await verifyTurnstile(turnstile, ctx.env);
-  if (!ok) return error("Bot verification failed. Please try again.", 403);
-
-  const recent = await ctx.db
-    .select({ id: schema.emailCodesTable.id, createdAt: schema.emailCodesTable.createdAt })
-    .from(schema.emailCodesTable)
-    .where(and(sql`lower(email) = ${em}`, gt(schema.emailCodesTable.createdAt, Date.now() - 45000)))
-    .orderBy(desc(schema.emailCodesTable.createdAt))
+  // Default: register
+  if (!em || !EMAIL_RE.test(em)) return error("Please enter a valid email address", 400);
+  const uname = String(username || "").trim();
+  if (uname) {
+    if (uname.length < 3 || uname.length > 50) return error("Username must be 3–50 characters", 400);
+    const [taken] = await ctx.db
+      .select({ id: schema.playersTable.id })
+      .from(schema.playersTable)
+      .where(sql`lower(username) = ${uname.toLowerCase()}`)
+      .limit(1);
+    if (taken) return json({ ok: true, message: genericMsg });
+  }
+  const [existingEmail] = await ctx.db
+    .select({ id: schema.playersTable.id })
+    .from(schema.playersTable)
+    .where(sql`lower(email) = ${em}`)
     .limit(1);
-  if (recent.length > 0) {
-    return error("Please wait a moment before requesting a new code.", 429);
-  }
+  if (existingEmail) return json({ ok: true, message: genericMsg });
 
-  const code = String(Math.floor(100000 + Math.random() * 900000));
-  const sent = await sendVerificationEmail(em, code, ctx.env);
-  if (!sent.ok) return error(sent.message, 502);
-
-  await ctx.db.insert(schema.emailCodesTable).values({
-    email: em,
-    code,
-    createdAt: Date.now(),
-    expiresAt: Date.now() + 15 * 60 * 1000,
-    used: false,
-  });
-  return json({ ok: true, email: em });
+  const issued = await issueEmailCode(ctx, em, "register", null, clientIp);
+  if (!issued.ok && issued.status === 429) return error(issued.message, 429);
+  if (!issued.ok) return error(issued.message, issued.status);
+  return json({ ok: true, message: genericMsg });
 });
 
 route("POST", ["players", "forgot-password"], async (ctx) => {
   const { email, username, turnstile } = ctx.body as any || {};
   const identifier = String(email || username || "").trim().toLowerCase();
   if (!identifier) return error("Email or username is required", 400);
+  const genericMsg = "If the account exists and has an email attached, a reset code has been sent.";
 
+  const ok = await verifyTurnstile(turnstile, ctx.env);
+  if (!ok) return error("Bot verification failed. Please try again.", 403);
+
+  const clientIp = getClientIp(ctx.request);
   const isEmail = EMAIL_RE.test(identifier);
   const [existing] = isEmail
     ? await ctx.db.select().from(schema.playersTable).where(sql`lower(email) = ${identifier}`).limit(1)
     : await ctx.db.select().from(schema.playersTable).where(sql`lower(username) = ${identifier}`).limit(1);
-  if (!existing) return error("No account found with this email or username.", 404);
-  if (!existing.email) return error("This account has no email attached. Contact staff for help.", 400);
-
-  const em = String(existing.email).trim().toLowerCase();
-  const ok = await verifyTurnstile(turnstile, ctx.env);
-  if (!ok) return error("Bot verification failed. Please try again.", 403);
-
-  const recent = await ctx.db
-    .select({ id: schema.emailCodesTable.id, createdAt: schema.emailCodesTable.createdAt })
-    .from(schema.emailCodesTable)
-    .where(and(sql`lower(email) = ${em}`, gt(schema.emailCodesTable.createdAt, Date.now() - 45000)))
-    .orderBy(desc(schema.emailCodesTable.createdAt))
-    .limit(1);
-  if (recent.length > 0) {
-    return error("Please wait a moment before requesting a new code.", 429);
+  if (!existing || !existing.email) {
+    return json({ ok: true, message: genericMsg });
   }
 
-  const code = String(Math.floor(100000 + Math.random() * 900000));
-  const sent = await sendVerificationEmail(em, code, ctx.env);
-  if (!sent.ok) return error(sent.message, 502);
-
-  await ctx.db.insert(schema.emailCodesTable).values({
-    email: em,
-    code,
-    createdAt: Date.now(),
-    expiresAt: Date.now() + 15 * 60 * 1000,
-    used: false,
-  });
-  return json({ ok: true, email: em });
+  const em = String(existing.email).trim().toLowerCase();
+  const issued = await issueEmailCode(ctx, em, "reset", existing.id, clientIp);
+  if (!issued.ok && issued.status === 429) return error(issued.message, 429);
+  return json({ ok: true, message: genericMsg });
 });
 
 route("POST", ["players", "reset-password-with-code"], async (ctx) => {
@@ -1873,30 +2200,28 @@ route("POST", ["players", "reset-password-with-code"], async (ctx) => {
   }
   const em = String(email).trim().toLowerCase();
   const pw = String(newPassword);
-  if (pw.length < 6) return error("Password must be at least 6 characters.", 400);
-
-  const [verification] = await ctx.db
-    .select()
-    .from(schema.emailCodesTable)
-    .where(and(sql`lower(email) = ${em}`, eq(schema.emailCodesTable.used, false)))
-    .orderBy(desc(schema.emailCodesTable.createdAt))
-    .limit(1);
-  if (!verification) return error("No valid reset code found for this email. Request a new one.", 400);
-  if (verification.expiresAt < Date.now()) return error("Reset code expired. Request a new one.", 400);
-  if (verification.code !== String(code).trim()) return error("Invalid verification code.", 400);
+  if (pw.length < MIN_PASSWORD_LENGTH) {
+    return error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`, 400);
+  }
 
   const [player] = await ctx.db.select().from(schema.playersTable).where(sql`lower(email) = ${em}`).limit(1);
-  if (!player) return error("Account not found for this email.", 404);
+  if (!player) return error("Invalid or expired verification code.", 400);
+
+  const checked = await verifyAndConsumeEmailCode(ctx, em, String(code).trim(), "reset", player.id, getClientIp(ctx.request));
+  if (!checked.ok) return error(checked.message, checked.status);
 
   const hash = await hashPassword(pw);
-  await ctx.db.update(schema.playersTable).set({ passwordHash: hash }).where(eq(schema.playersTable.id, player.id));
-  await ctx.db.update(schema.emailCodesTable).set({ used: true }).where(eq(schema.emailCodesTable.id, verification.id));
+  const nextTv = (player.tokenVersion ?? 0) + 1;
+  await ctx.db
+    .update(schema.playersTable)
+    .set({ passwordHash: hash, tokenVersion: nextTv })
+    .where(eq(schema.playersTable.id, player.id));
 
   const role = player.role ?? "player";
   const token = await signToken(
-    { id: player.id, username: player.username, minecraftUsername: player.minecraftUsername, role, type: "player" },
+    { id: player.id, username: player.username, minecraftUsername: player.minecraftUsername, role, type: "player", tv: nextTv },
     getSecret(ctx.env),
-    2592000,
+    PLAYER_TOKEN_TTL_SEC,
   );
   return json({ token, id: player.id, username: player.username, minecraftUsername: player.minecraftUsername, email: player.email, role });
 });
@@ -1912,45 +2237,35 @@ route("POST", ["players", "register"], async (ctx) => {
   if (String(username).length < 3 || String(username).length > 50) {
     return error("Username must be 3–50 characters", 400);
   }
-  if (String(password).length < 6) {
-    return error("Password must be at least 6 characters", 400);
+  if (String(password).length < MIN_PASSWORD_LENGTH) {
+    return error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`, 400);
   }
 
-  const [verification] = await ctx.db
-    .select()
-    .from(schema.emailCodesTable)
-    .where(and(sql`lower(email) = ${em}`, eq(schema.emailCodesTable.used, false)))
-    .orderBy(desc(schema.emailCodesTable.createdAt))
-    .limit(1);
-  if (!verification) return error("No verification code found for this email. Request a new one first.", 400);
-  if (verification.expiresAt < Date.now()) return error("Verification code expired. Request a new one.", 400);
-  if (verification.code !== String(code).trim()) return error("Invalid verification code.", 400);
+  const checked = await verifyAndConsumeEmailCode(ctx, em, String(code).trim(), "register", null, getClientIp(ctx.request));
+  if (!checked.ok) return error(checked.message, checked.status);
 
   const hash = await hashPassword(String(password));
   try {
     const [created] = await ctx.db
       .insert(schema.playersTable)
-      .values({ username: String(username), passwordHash: hash, minecraftUsername: String(minecraftUsername), email: em })
+      .values({ username: String(username), passwordHash: hash, minecraftUsername: String(minecraftUsername), email: em, tokenVersion: 0 })
       .returning({
         id: schema.playersTable.id,
         username: schema.playersTable.username,
         minecraftUsername: schema.playersTable.minecraftUsername,
         role: schema.playersTable.role,
         email: schema.playersTable.email,
+        tokenVersion: schema.playersTable.tokenVersion,
       });
-    await ctx.db
-      .update(schema.emailCodesTable)
-      .set({ used: true })
-      .where(eq(schema.emailCodesTable.id, verification.id));
     const token = await signToken(
-      { id: created.id, username: created.username, minecraftUsername: created.minecraftUsername, role: created.role ?? "player", type: "player" },
+      { id: created.id, username: created.username, minecraftUsername: created.minecraftUsername, role: created.role ?? "player", type: "player", tv: created.tokenVersion ?? 0 },
       getSecret(ctx.env),
-      2592000,
+      PLAYER_TOKEN_TTL_SEC,
     );
     return json({ token, id: created.id, username: created.username, minecraftUsername: created.minecraftUsername, email: created.email ?? null, role: created.role ?? "player" }, 201);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    if (msg.toLowerCase().includes("unique")) return error("Username already taken", 409);
+    if (msg.toLowerCase().includes("unique")) return error("Username or email already registered", 409);
     throw err;
   }
 });
@@ -2000,11 +2315,15 @@ route("POST", ["players", "login"], async (ctx) => {
   if (player.suspended) return error("Your account has been suspended. Contact an admin.", 403);
   const valid = await verifyPassword(String(password), player.passwordHash);
   if (!valid) return error("Invalid credentials", 401);
+  if (needsRehash(player.passwordHash)) {
+    const upgraded = await hashPassword(String(password));
+    await ctx.db.update(schema.playersTable).set({ passwordHash: upgraded }).where(eq(schema.playersTable.id, player.id));
+  }
   const role = player.role ?? "player";
   const token = await signToken(
-    { id: player.id, username: player.username, minecraftUsername: player.minecraftUsername, role, type: "player" },
+    { id: player.id, username: player.username, minecraftUsername: player.minecraftUsername, role, type: "player", tv: player.tokenVersion ?? 0 },
     getSecret(ctx.env),
-    2592000,
+    PLAYER_TOKEN_TTL_SEC,
   );
   return json({ token, id: player.id, username: player.username, minecraftUsername: player.minecraftUsername, email: player.email ?? null, role });
 });
@@ -2059,16 +2378,8 @@ route("PATCH", ["players", "me"], async (ctx) => {
       if (taken) return error("This email is already used by another account.", 409);
       const codeInput = String(ctx.body?.code || "").trim();
       if (!codeInput) return error("A verification code is required to change your email.", 400);
-      const [verification] = await ctx.db
-        .select()
-        .from(schema.emailCodesTable)
-        .where(and(sql`lower(email) = ${em}`, eq(schema.emailCodesTable.used, false)))
-        .orderBy(desc(schema.emailCodesTable.createdAt))
-        .limit(1);
-      if (!verification) return error("No verification code found for this email. Request a new one.", 400);
-      if (verification.expiresAt < Date.now()) return error("Verification code expired. Request a new one.", 400);
-      if (verification.code !== codeInput) return error("Invalid verification code.", 400);
-      await ctx.db.update(schema.emailCodesTable).set({ used: true }).where(eq(schema.emailCodesTable.id, verification.id));
+      const checked = await verifyAndConsumeEmailCode(ctx, em, codeInput, "email_change", row.id, getClientIp(ctx.request));
+      if (!checked.ok) return error(checked.message, checked.status);
     }
     update.email = em;
   }
@@ -2078,9 +2389,9 @@ route("PATCH", ["players", "me"], async (ctx) => {
   await ctx.db.update(schema.playersTable).set(update).where(eq(schema.playersTable.id, row.id));
   const fresh = { ...row, ...update };
   const token = await signToken(
-    { id: fresh.id, username: fresh.username, minecraftUsername: fresh.minecraftUsername, role: fresh.role ?? "player", type: "player" },
+    { id: fresh.id, username: fresh.username, minecraftUsername: fresh.minecraftUsername, role: fresh.role ?? "player", type: "player", tv: fresh.tokenVersion ?? 0 },
     getSecret(ctx.env),
-    2592000,
+    PLAYER_TOKEN_TTL_SEC,
   );
   return json({ token, id: fresh.id, username: fresh.username, minecraftUsername: fresh.minecraftUsername, email: fresh.email ?? null, role: fresh.role ?? "player" });
 });
@@ -2090,7 +2401,9 @@ route("POST", ["players", "change-password"], async (ctx) => {
   if (payload instanceof Response) return payload;
   const { via, currentPassword, email, code, newPassword } = ctx.body as any || {};
   const pw = String(newPassword || "");
-  if (pw.length < 6) return error("New password must be at least 6 characters", 400);
+  if (pw.length < MIN_PASSWORD_LENGTH) {
+    return error(`New password must be at least ${MIN_PASSWORD_LENGTH} characters`, 400);
+  }
 
   const [row] = await ctx.db.select().from(schema.playersTable).where(eq(schema.playersTable.id, payload.id)).limit(1);
   if (!row) return error("Account not found", 404);
@@ -2100,16 +2413,8 @@ route("POST", ["players", "change-password"], async (ctx) => {
     if (!em) return error("Add an email to your account first", 400);
     if (String(row.email || "").trim().toLowerCase() !== em) return error("This email is not attached to your account", 400);
     if (!code) return error("Verification code is required", 400);
-    const [verification] = await ctx.db
-      .select()
-      .from(schema.emailCodesTable)
-      .where(and(sql`lower(email) = ${em}`, eq(schema.emailCodesTable.used, false)))
-      .orderBy(desc(schema.emailCodesTable.createdAt))
-      .limit(1);
-    if (!verification) return error("No verification code found for this email. Request a new one.", 400);
-    if (verification.expiresAt < Date.now()) return error("Verification code expired. Request a new one.", 400);
-    if (verification.code !== String(code).trim()) return error("Invalid verification code.", 400);
-    await ctx.db.update(schema.emailCodesTable).set({ used: true }).where(eq(schema.emailCodesTable.id, verification.id));
+    const checked = await verifyAndConsumeEmailCode(ctx, em, String(code).trim(), "reset", row.id, getClientIp(ctx.request));
+    if (!checked.ok) return error(checked.message, checked.status);
   } else {
     if (!currentPassword) return error("Current password is required", 400);
     const valid = await verifyPassword(String(currentPassword), row.passwordHash);
@@ -2117,8 +2422,17 @@ route("POST", ["players", "change-password"], async (ctx) => {
   }
 
   const hash = await hashPassword(pw);
-  await ctx.db.update(schema.playersTable).set({ passwordHash: hash }).where(eq(schema.playersTable.id, row.id));
-  return json({ ok: true });
+  const nextTv = (row.tokenVersion ?? 0) + 1;
+  await ctx.db
+    .update(schema.playersTable)
+    .set({ passwordHash: hash, tokenVersion: nextTv })
+    .where(eq(schema.playersTable.id, row.id));
+  const token = await signToken(
+    { id: row.id, username: row.username, minecraftUsername: row.minecraftUsername, role: row.role ?? "player", type: "player", tv: nextTv },
+    getSecret(ctx.env),
+    PLAYER_TOKEN_TTL_SEC,
+  );
+  return json({ ok: true, token });
 });
 
 route("DELETE", ["players", "me"], async (ctx) => {
@@ -2138,11 +2452,32 @@ route("DELETE", ["players", "me"], async (ctx) => {
 route("POST", ["players", "claim-admin"], async (ctx) => {
   const player = await requirePlayer(ctx);
   if (player instanceof Response) return player;
-  const roles = String(player.role || "").split(",").map(r => r.trim().toLowerCase());
-  if (!roles.some(r => ADMIN_VALID_ROLES.includes(r))) {
+  // Re-check current DB role/permissions/suspension — never trust stale token claims.
+  const [freshPlayer] = await ctx.db
+    .select()
+    .from(schema.playersTable)
+    .where(eq(schema.playersTable.id, player.id))
+    .limit(1);
+  if (!freshPlayer) return error("Account not found", 401);
+  if (freshPlayer.suspended) return error("Account suspended", 403);
+  const overrides = parseOverridesObject(freshPlayer.overrides);
+  if (!hasAnyStaffPrivilege(freshPlayer.role, overrides)) {
     return error("Insufficient role", 403);
   }
-  const adminToken = await signToken({ id: player.id, username: player.username, role: player.role }, getSecret(ctx.env), 604800);
+  const adminToken = await signToken(
+    {
+      id: freshPlayer.id,
+      username: freshPlayer.username,
+      minecraftUsername: freshPlayer.minecraftUsername,
+      role: freshPlayer.role,
+      overrides,
+      type: "admin",
+      isPlayer: true,
+      tv: freshPlayer.tokenVersion ?? 0,
+    },
+    getSecret(ctx.env),
+    ADMIN_TOKEN_TTL_SEC,
+  );
   return json({ token: adminToken });
 });
 
@@ -2250,7 +2585,10 @@ route("PATCH", ["players", ":id", "role"], async (ctx) => {
 
   const [updated] = await ctx.db
     .update(schema.playersTable)
-    .set({ role: normalizedRole })
+    .set({
+      role: normalizedRole,
+      tokenVersion: sql`COALESCE(${schema.playersTable.tokenVersion}, 0) + 1`,
+    })
     .where(eq(schema.playersTable.id, id))
     .returning({
       id: schema.playersTable.id,
@@ -2276,11 +2614,15 @@ route("PATCH", ["players", ":id"], async (ctx) => {
   if (minecraftUsername !== undefined) updates.minecraftUsername = minecraftUsername;
   if (email !== undefined) updates.email = email || null;
   if (newPassword) {
-    if (String(newPassword).length < 6) return error("Password must be at least 6 characters", 400);
+    if (String(newPassword).length < MIN_PASSWORD_LENGTH) {
+      return error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`, 400);
+    }
     updates.passwordHash = await hashPassword(String(newPassword));
+    updates.tokenVersion = sql`COALESCE(${schema.playersTable.tokenVersion}, 0) + 1`;
   }
   if (overrides !== undefined) {
     updates.overrides = typeof overrides === "string" ? overrides : JSON.stringify(overrides);
+    updates.tokenVersion = sql`COALESCE(${schema.playersTable.tokenVersion}, 0) + 1`;
   }
   if (Object.keys(updates).length === 0) return error("No fields to update", 400);
   const [updated] = await ctx.db
@@ -2314,7 +2656,10 @@ route("PATCH", ["players", ":id", "suspend"], async (ctx) => {
   if (!current) return error("Player not found", 404);
   const [updated] = await ctx.db
     .update(schema.playersTable)
-    .set({ suspended: !current.suspended })
+    .set({
+      suspended: !current.suspended,
+      tokenVersion: sql`COALESCE(${schema.playersTable.tokenVersion}, 0) + 1`,
+    })
     .where(eq(schema.playersTable.id, id))
     .returning({
       id: schema.playersTable.id,
@@ -2347,24 +2692,144 @@ route("DELETE", ["players", ":id"], async (ctx) => {
 route("POST", ["orders"], async (ctx) => {
   const player = await requirePlayer(ctx);
   if (player instanceof Response) return player;
-  const { itemName, itemType, gamemode, price } = ctx.body as any || {};
-  if (!itemName || !itemType || !gamemode || !price) {
-    return error("itemName, itemType, gamemode and price are required", 400);
+  const body = (ctx.body as any) || {};
+  const itemId = Number(body.itemId);
+  if (!Number.isInteger(itemId) || itemId <= 0) {
+    return error("Valid itemId is required", 400);
   }
+
+  const [storeItem] = await ctx.db
+    .select()
+    .from(schema.storeItemsTable)
+    .where(and(eq(schema.storeItemsTable.id, itemId), eq(schema.storeItemsTable.active, true)))
+    .limit(1);
+  if (!storeItem) {
+    return error("Store item not found or unavailable", 404);
+  }
+
+  const rawPrice = storeItem.salePrice && String(storeItem.salePrice).trim()
+    ? storeItem.salePrice
+    : storeItem.price;
+  const baseCents = parsePriceToCents(rawPrice);
+  if (baseCents === null) {
+    return error("Store item has an invalid price configuration", 500);
+  }
+
+  let appliedCouponCode: string | null = null;
+  let discountCents = 0;
+
+  const requestedCoupon = typeof body.couponCode === "string" ? body.couponCode.trim().toUpperCase() : "";
+  if (requestedCoupon) {
+    const [coupon] = await ctx.db
+      .select()
+      .from(schema.couponsTable)
+      .where(eq(schema.couponsTable.code, requestedCoupon))
+      .limit(1);
+    if (!coupon || !coupon.active) {
+      return error("Invalid or expired coupon code", 400);
+    }
+    if (coupon.expiresAt && new Date(coupon.expiresAt) < new Date()) {
+      return error("This coupon has expired", 400);
+    }
+    const minOrderCents = (coupon.minOrder ?? 0) * 100;
+    if (coupon.minOrder && coupon.minOrder > 0 && baseCents < minOrderCents) {
+      return error(`Minimum order of ${coupon.minOrder} required for this coupon`, 400);
+    }
+
+    // Atomically increment uses_count only if max_uses is unset/0 or uses_count < max_uses
+    const updatedCoupons = await ctx.db
+      .update(schema.couponsTable)
+      .set({ usesCount: sql`COALESCE(${schema.couponsTable.usesCount}, 0) + 1` })
+      .where(and(
+        eq(schema.couponsTable.id, coupon.id),
+        eq(schema.couponsTable.active, true),
+        or(
+          isNull(schema.couponsTable.maxUses),
+          eq(schema.couponsTable.maxUses, 0),
+          sql`COALESCE(${schema.couponsTable.usesCount}, 0) < ${coupon.maxUses}`,
+        ),
+      ))
+      .returning({ id: schema.couponsTable.id });
+
+    if (updatedCoupons.length === 0) {
+      return error("This coupon has reached its usage limit", 400);
+    }
+
+    if (coupon.type === "percent") {
+      const pct = Math.min(Math.max(0, Number(coupon.value) || 0), 100);
+      discountCents = Math.floor((baseCents * pct) / 100);
+    } else {
+      discountCents = Math.min(Math.max(0, Math.round((Number(coupon.value) || 0) * 100)), baseCents);
+    }
+    appliedCouponCode = coupon.code;
+  }
+
+  const finalCents = Math.max(0, baseCents - discountCents);
+  const meta = (storeItem.meta && typeof storeItem.meta === "object")
+    ? (storeItem.meta as Record<string, unknown>)
+    : {};
+  const derivedItemType = String(meta.type || (storeItem.category === "ls-money" || storeItem.category === "bw-coins" ? "currency" : "rank"));
+  const safeNotes = typeof body.notes === "string" ? sanitizeText(body.notes, 300) : null;
+
   const [order] = await ctx.db
     .insert(schema.ordersTable)
     .values({
       playerId: player.id,
       playerUsername: player.username,
       minecraftUsername: String(player.minecraftUsername ?? player.username),
-      itemName: String(itemName),
-      itemType: String(itemType),
-      gamemode: String(gamemode),
-      price: String(price),
+      itemId: storeItem.id,
+      itemName: storeItem.name,
+      itemType: derivedItemType,
+      gamemode: storeItem.category,
+      price: formatCents(finalCents),
+      couponCode: appliedCouponCode,
+      discountAmount: discountCents > 0 ? formatCents(discountCents) : null,
+      paymentVerified: false,
+      paymentReference: null,
       status: "pending",
+      notes: safeNotes || null,
     })
     .returning();
   return json(order, 201);
+});
+
+route("POST", ["orders", "payment-webhook"], async (ctx) => {
+  const expectedSecret = ctx.env.PAYMENT_WEBHOOK_SECRET;
+  if (!expectedSecret) return error("Payment webhook is not configured", 503);
+  const providedSecret = ctx.request.headers.get("x-payment-webhook-secret") || "";
+  if (!providedSecret || !constantTimeEqual(providedSecret, expectedSecret)) {
+    return error("Unauthorized", 401);
+  }
+  const { orderId, paymentReference, paidAmount, status } = (ctx.body as any) || {};
+  const id = Number(orderId);
+  if (!Number.isInteger(id) || id <= 0 || !paymentReference) {
+    return error("orderId and paymentReference are required", 400);
+  }
+  if (status !== "paid" && status !== "confirmed" && status !== "completed") {
+    return error("Unsupported payment status", 400);
+  }
+
+  const [order] = await ctx.db.select().from(schema.ordersTable).where(eq(schema.ordersTable.id, id)).limit(1);
+  if (!order) return error("Order not found", 404);
+
+  const expectedCents = parsePriceToCents(order.price);
+  const paidCents = parsePriceToCents(paidAmount);
+  if (expectedCents === null || paidCents === null || paidCents < expectedCents) {
+    return error("Paid amount does not match order total", 400);
+  }
+
+  const [updated] = await ctx.db
+    .update(schema.ordersTable)
+    .set({
+      paymentVerified: true,
+      paymentReference: String(paymentReference).trim().slice(0, 120),
+      status: "confirmed",
+      updatedAt: new Date(),
+    })
+    .where(eq(schema.ordersTable.id, id))
+    .returning();
+  await writeAuditLog(ctx, "verify_order_payment", `Order #${id}`, { paymentReference: updated.paymentReference }, { username: "payment-webhook", role: "system" });
+  return json({ ok: true, order: updated });
 });
 
 route("GET", ["orders", "my"], async (ctx) => {
@@ -2395,6 +2860,11 @@ route("PATCH", ["orders", ":id"], async (ctx) => {
   const { status, notes } = ctx.body as any || {};
   const validStatuses = ["pending", "confirmed", "completed", "cancelled"];
   if (status && !validStatuses.includes(String(status))) return error("Invalid status", 400);
+  const [existingOrder] = await ctx.db.select().from(schema.ordersTable).where(eq(schema.ordersTable.id, id)).limit(1);
+  if (!existingOrder) return error("Order not found", 404);
+  if (status === "completed" && !existingOrder.paymentVerified) {
+    return error("Cannot mark order as completed before payment is verified via webhook.", 409);
+  }
   const updates: Record<string, unknown> = { updatedAt: new Date() };
   if (status !== undefined) updates.status = status;
   if (notes !== undefined) updates.notes = notes;
@@ -2465,57 +2935,9 @@ const SETTINGS_DEFAULTS = {
 
 const handleLogo = async (ctx: HandlerCtx) => {
   const isHead = ctx.request.method === "HEAD";
-  try {
-    const [row] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
-    const logoUrl = row?.logoUrl || "";
-
-    if (logoUrl.startsWith("data:")) {
-      const match = logoUrl.match(/^data:([^;]+);base64,(.+)$/);
-      if (match) {
-        const mimeType = match[1];
-        const base64Data = match[2];
-        const binaryString = atob(base64Data);
-        const len = binaryString.length;
-        const bytes = new Uint8Array(len);
-        for (let i = 0; i < len; i++) {
-          bytes[i] = binaryString.charCodeAt(i);
-        }
-        return new Response(isHead ? null : bytes, {
-          status: 200,
-          headers: {
-            "Content-Type": mimeType,
-            "Content-Length": String(len),
-            "Cache-Control": "public, max-age=60, s-maxage=60",
-            "Accept-Ranges": "bytes",
-          },
-        });
-      }
-    }
-
-    const url = new URL(ctx.request.url);
-    const targetUrl = (logoUrl.startsWith("http://") || logoUrl.startsWith("https://"))
-      ? logoUrl
-      : `${url.origin}${logoUrl.startsWith("/") ? "" : "/"}${logoUrl || "images/heronika-icon-512.png"}`;
-
-    const res = await fetch(targetUrl);
-    if (res.ok) {
-      const contentType = res.headers.get("Content-Type") || "image/png";
-      const buffer = await res.arrayBuffer();
-      return new Response(isHead ? null : buffer, {
-        status: 200,
-        headers: {
-          "Content-Type": contentType,
-          "Content-Length": String(buffer.byteLength),
-          "Cache-Control": "public, max-age=60",
-          "Accept-Ranges": "bytes",
-        },
-      });
-    }
-
-    return new Response(null, { status: 404 });
-  } catch {
+  const url = new URL(ctx.request.url);
+  const fallbackLogo = async () => {
     try {
-      const url = new URL(ctx.request.url);
       const res = await fetch(`${url.origin}/images/heronika-icon-512.png`);
       if (res.ok) {
         const buffer = await res.arrayBuffer();
@@ -2525,12 +2947,73 @@ const handleLogo = async (ctx: HandlerCtx) => {
             "Content-Type": "image/png",
             "Content-Length": String(buffer.byteLength),
             "Cache-Control": "public, max-age=60",
-            "Accept-Ranges": "bytes",
+            "X-Content-Type-Options": "nosniff",
           },
         });
       }
     } catch {}
-    return new Response(null, { status: 500 });
+    return new Response(null, { status: 404 });
+  };
+
+  try {
+    const [row] = await ctx.db
+      .select({ logoUrl: schema.siteSettingsTable.logoUrl })
+      .from(schema.siteSettingsTable)
+      .limit(1);
+    const logoUrl = String(row?.logoUrl || "").trim();
+
+    if (logoUrl.startsWith("data:")) {
+      const match = logoUrl.match(/^data:([^;]+);base64,(.+)$/);
+      if (!match) return fallbackLogo();
+      const mimeType = match[1].trim().toLowerCase();
+      if (!isAllowedLogoMime(mimeType)) return fallbackLogo();
+      const base64Data = match[2];
+      if (base64Data.length > Math.ceil((MAX_LOGO_BYTES * 4) / 3) + 16) return fallbackLogo();
+      const binaryString = atob(base64Data);
+      if (binaryString.length > MAX_LOGO_BYTES) return fallbackLogo();
+      const len = binaryString.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binaryString.charCodeAt(i);
+      }
+      return new Response(isHead ? null : bytes, {
+        status: 200,
+        headers: {
+          "Content-Type": mimeType,
+          "Content-Length": String(len),
+          "Cache-Control": "public, max-age=60, s-maxage=60",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+
+    const rawTarget = logoUrl || "/images/heronika-icon-512.png";
+    const validatedUrl = validateLogoFetchUrl(rawTarget, url.origin, ctx.env.LOGO_ALLOWED_HOSTS);
+    if (!validatedUrl) return fallbackLogo();
+
+    const res = await fetch(validatedUrl.toString(), { redirect: "manual" });
+    if (!res.ok) return fallbackLogo();
+
+    const contentType = (res.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+    if (!isAllowedLogoMime(contentType)) return fallbackLogo();
+
+    const contentLengthHeader = Number(res.headers.get("Content-Length") || "0");
+    if (contentLengthHeader > MAX_LOGO_BYTES) return fallbackLogo();
+
+    const buffer = await res.arrayBuffer();
+    if (buffer.byteLength > MAX_LOGO_BYTES) return fallbackLogo();
+
+    return new Response(isHead ? null : buffer, {
+      status: 200,
+      headers: {
+        "Content-Type": contentType,
+        "Content-Length": String(buffer.byteLength),
+        "Cache-Control": "public, max-age=60",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  } catch {
+    return fallbackLogo();
   }
 };
 
@@ -2549,11 +3032,22 @@ route("HEAD", ["og-image.jpg"], handleLogo);
 
 route("GET", ["settings"], async (ctx) => {
   const [row] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
-  const data = row ?? SETTINGS_DEFAULTS;
+  const rc = parseRoleColors(row?.roleColors ?? null);
+  return json(pickPublicSettings(row ?? SETTINGS_DEFAULTS, rc));
+});
+
+route("GET", ["admin", "settings"], async (ctx) => {
+  const adminRes = await requireOwnerOf(ctx);
+  if (adminRes instanceof Response) return adminRes;
+  const [row] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
   const rc = parseRoleColors(row?.roleColors ?? null);
   return json({
-    ...data,
-    roleColors: rc,
+    ...pickPublicSettings(row ?? SETTINGS_DEFAULTS, rc),
+    hasDiscordWebhookUrl: Boolean(row?.discordWebhookUrl?.trim()),
+    hasDiscordBotToken: Boolean(row?.discordBotToken?.trim()),
+    discordGuildId: row?.discordGuildId ?? "",
+    discordChannelId: row?.discordChannelId ?? "",
+    discordStaffRoleId: row?.discordStaffRoleId ?? "",
   });
 });
 
@@ -2578,7 +3072,28 @@ route("PATCH", ["settings"], async (ctx) => {
   if (body.logoUrl !== undefined) updates.logoUrl = body.logoUrl;
   if (body.tickerText !== undefined) updates.tickerText = body.tickerText;
   if (body.partnerAppsOpen !== undefined) updates.partnerAppsOpen = body.partnerAppsOpen;
-  if (body.discordWebhookUrl !== undefined) updates.discordWebhookUrl = body.discordWebhookUrl;
+
+  // Never wipe stored secrets when admin form submits blank values.
+  if (typeof body.discordWebhookUrl === "string" && body.discordWebhookUrl.trim()) {
+    updates.discordWebhookUrl = body.discordWebhookUrl.trim();
+  } else if (body.clearDiscordWebhookUrl === true) {
+    updates.discordWebhookUrl = "";
+  }
+  if (typeof body.discordBotToken === "string" && body.discordBotToken.trim()) {
+    updates.discordBotToken = body.discordBotToken.trim();
+  } else if (body.clearDiscordBotToken === true) {
+    updates.discordBotToken = "";
+  }
+  if (typeof body.discordGuildId === "string" && body.discordGuildId.trim()) {
+    updates.discordGuildId = body.discordGuildId.trim();
+  }
+  if (typeof body.discordChannelId === "string" && body.discordChannelId.trim()) {
+    updates.discordChannelId = body.discordChannelId.trim();
+  }
+  if (typeof body.discordStaffRoleId === "string" && body.discordStaffRoleId.trim()) {
+    updates.discordStaffRoleId = body.discordStaffRoleId.trim();
+  }
+
   const [existing] = await ctx.db.select().from(schema.siteSettingsTable).limit(1);
   let result;
   if (existing) {
@@ -2587,7 +3102,15 @@ route("PATCH", ["settings"], async (ctx) => {
     [result] = await ctx.db.insert(schema.siteSettingsTable).values({ ...SETTINGS_DEFAULTS, ...updates }).returning();
   }
   await writeAuditLog(ctx, "update_site_settings", "Site Settings", { updatedFields: Object.keys(updates) });
-  return json(result);
+  const rc = parseRoleColors(result?.roleColors ?? null);
+  return json({
+    ...pickPublicSettings(result, rc),
+    hasDiscordWebhookUrl: Boolean(result?.discordWebhookUrl?.trim()),
+    hasDiscordBotToken: Boolean(result?.discordBotToken?.trim()),
+    discordGuildId: result?.discordGuildId ?? "",
+    discordChannelId: result?.discordChannelId ?? "",
+    discordStaffRoleId: result?.discordStaffRoleId ?? "",
+  });
 });
 
 route("POST", ["settings", "test-webhook"], async (ctx) => {
@@ -2769,7 +3292,18 @@ route("DELETE", ["gamemodes", ":id"], async (ctx) => {
 
 route("GET", ["vote-sites"], async (ctx) => {
   const rows = await ctx.db
-    .select()
+    .select({
+      id: schema.voteSitesTable.id,
+      name: schema.voteSitesTable.name,
+      url: schema.voteSitesTable.url,
+      icon: schema.voteSitesTable.icon,
+      description: schema.voteSitesTable.description,
+      reward: schema.voteSitesTable.reward,
+      cooldown: schema.voteSitesTable.cooldown,
+      colorGradient: schema.voteSitesTable.colorGradient,
+      displayOrder: schema.voteSitesTable.displayOrder,
+      active: schema.voteSitesTable.active,
+    })
     .from(schema.voteSitesTable)
     .where(eq(schema.voteSitesTable.active, true))
     .orderBy(asc(schema.voteSitesTable.displayOrder));
@@ -3122,17 +3656,19 @@ function registerTeamApplicationRoutes(
   });
 
   route("GET", [prefix, "check"], async (ctx) => {
-    const url = new URL(ctx.request.url);
-    const username = url.searchParams.get("username")?.trim();
-    if (!username) return error("Username required", 400);
+    const player = await requirePlayer(ctx);
+    if (player instanceof Response) return player;
     const [row] = await ctx.db
-      .select({ id: table.id, status: table.status, submittedAt: table.submittedAt, adminNotes: table.adminNotes })
+      .select({ id: table.id, status: table.status, submittedAt: table.submittedAt })
       .from(table)
-      .where(sql`LOWER(${table.minecraftUsername}) = LOWER(${username})`)
+      .where(or(
+        eq(table.accountId, player.id),
+        and(isNull(table.accountId), sql`LOWER(${table.minecraftUsername}) = LOWER(${String(player.minecraftUsername || "")})`),
+      ))
       .orderBy(desc(table.submittedAt))
       .limit(1);
     if (!row) return json({ found: false });
-    return json({ found: true, status: row.status, submittedAt: row.submittedAt, reviewNote: row.adminNotes || "" });
+    return json({ found: true, status: row.status, submittedAt: row.submittedAt });
   });
 
   route("POST", [prefix], async (ctx) => {
@@ -3165,7 +3701,9 @@ function registerTeamApplicationRoutes(
       return json({ error: `An application for this Minecraft username already exists.`, existingStatus: existing.status }, 409);
     }
 
+    const teamPlayer = await getOptionalPlayer(ctx);
     await ctx.db.insert(table).values({
+      accountId: teamPlayer?.id ?? null,
       minecraftUsername,
       discordUsername,
       customAnswers: JSON.stringify(collected.custom),
@@ -3311,22 +3849,21 @@ route("GET", ["staff-applications", "status"], async (ctx) => {
 });
 
 route("GET", ["staff-applications", "check"], async (ctx) => {
-  const player = await getOptionalPlayer(ctx);
-  const url = new URL(ctx.request.url);
-  const username = url.searchParams.get("username")?.trim();
-  if (!username) return error("Username required", 400);
+  const player = await requirePlayer(ctx);
+  if (player instanceof Response) return player;
   const [row] = await ctx.db
-    .select({ id: schema.staffApplicationsTable.id, status: schema.staffApplicationsTable.status, submittedAt: schema.staffApplicationsTable.submittedAt, adminNotes: schema.staffApplicationsTable.adminNotes })
+    .select({ id: schema.staffApplicationsTable.id, status: schema.staffApplicationsTable.status, submittedAt: schema.staffApplicationsTable.submittedAt })
     .from(schema.staffApplicationsTable)
-    .where(player
-      ? sql`${schema.staffApplicationsTable.accountId} = ${player.id}`
-      : sql`LOWER(${schema.staffApplicationsTable.minecraftUsername}) = LOWER(${username})`)
+    .where(or(
+      eq(schema.staffApplicationsTable.accountId, player.id),
+      and(isNull(schema.staffApplicationsTable.accountId), sql`LOWER(${schema.staffApplicationsTable.minecraftUsername}) = LOWER(${String(player.minecraftUsername || "")})`),
+    ))
     .orderBy(desc(schema.staffApplicationsTable.submittedAt))
     .limit(1);
   if (!row) return json({ found: false });
 
   const COOLDOWN_MS = 10 * 24 * 60 * 60 * 1000;
-  const submittedMs = new Date(row.submittedAt as string).getTime();
+  const submittedMs = new Date(row.submittedAt as unknown as string).getTime();
   const elapsedMs = Date.now() - submittedMs;
   const inCooldown = row.status === "rejected" && elapsedMs < COOLDOWN_MS;
   const daysLeft = inCooldown ? Math.ceil((COOLDOWN_MS - elapsedMs) / (1000 * 60 * 60 * 24)) : 0;
@@ -3336,7 +3873,6 @@ route("GET", ["staff-applications", "check"], async (ctx) => {
     found: true,
     status: row.status,
     submittedAt: row.submittedAt,
-    reviewNote: row.adminNotes || "",
     inCooldown,
     cooldownRemainingDays: daysLeft,
     canReapply,
@@ -3547,17 +4083,19 @@ route("PUT", ["ban-appeals", "form"], async (ctx) => {
 });
 
 route("GET", ["ban-appeals", "check"], async (ctx) => {
-  const url = new URL(ctx.request.url);
-  const username = url.searchParams.get("username")?.trim();
-  if (!username) return error("Username required", 400);
+  const player = await requirePlayer(ctx);
+  if (player instanceof Response) return player;
   const [row] = await ctx.db
-    .select({ id: schema.banAppealsTable.id, status: schema.banAppealsTable.status, submittedAt: schema.banAppealsTable.submittedAt, adminNotes: schema.banAppealsTable.adminNotes })
+    .select({ id: schema.banAppealsTable.id, status: schema.banAppealsTable.status, submittedAt: schema.banAppealsTable.submittedAt })
     .from(schema.banAppealsTable)
-    .where(sql`LOWER(${schema.banAppealsTable.minecraftUsername}) = LOWER(${username})`)
+    .where(or(
+      eq(schema.banAppealsTable.accountId, player.id),
+      and(isNull(schema.banAppealsTable.accountId), sql`LOWER(${schema.banAppealsTable.minecraftUsername}) = LOWER(${String(player.minecraftUsername || "")})`),
+    ))
     .orderBy(desc(schema.banAppealsTable.submittedAt))
     .limit(1);
   if (!row) return json({ found: false });
-  return json({ found: true, status: row.status, submittedAt: row.submittedAt, reviewNote: row.adminNotes || "" });
+  return json({ found: true, status: row.status, submittedAt: row.submittedAt });
 });
 
 route("POST", ["ban-appeals"], async (ctx) => {
@@ -3620,6 +4158,7 @@ route("POST", ["ban-appeals"], async (ctx) => {
     return json({ error: "You already have an appeal waiting to be reviewed.", existingStatus: existing.status }, 409);
   }
   await ctx.db.insert(schema.banAppealsTable).values({
+    accountId: player.id,
     minecraftUsername,
     discordUsername: collected.fixed.discord_username || body.discordUsername?.toString().trim() || "",
     banReason: collected.fixed.ban_reason || "",
@@ -4076,6 +4615,7 @@ route("POST", ["partners", "applications"], async (ctx) => {
   const [row] = await ctx.db
     .insert(schema.partnerApplicationsTable)
     .values({
+      accountId: partnerPlayer?.id ?? null,
       name,
       discord: collected.fixed.discord || "",
       channelUrl,
@@ -4113,20 +4653,30 @@ route("PATCH", ["partners", "applications", ":id"], async (ctx) => {
 });
 
 route("GET", ["partners", "applications", "check"], async (ctx) => {
-  const url = new URL(ctx.request.url);
-  const name = url.searchParams.get("name")?.trim() || url.searchParams.get("username")?.trim();
-  if (!name) return error("Name required", 400);
+  const player = await requirePlayer(ctx);
+  if (player instanceof Response) return player;
   const [row] = await ctx.db
-    .select({ id: schema.partnerApplicationsTable.id, status: schema.partnerApplicationsTable.status, submittedAt: schema.partnerApplicationsTable.submittedAt, adminNotes: schema.partnerApplicationsTable.adminNotes })
+    .select({ id: schema.partnerApplicationsTable.id, status: schema.partnerApplicationsTable.status, submittedAt: schema.partnerApplicationsTable.submittedAt })
     .from(schema.partnerApplicationsTable)
-    .where(sql`LOWER(${schema.partnerApplicationsTable.name}) = LOWER(${name})`)
+    .where(or(
+      eq(schema.partnerApplicationsTable.accountId, player.id),
+      and(
+        isNull(schema.partnerApplicationsTable.accountId),
+        or(
+          sql`LOWER(${schema.partnerApplicationsTable.name}) = LOWER(${String(player.username || "")})`,
+          sql`LOWER(${schema.partnerApplicationsTable.name}) = LOWER(${String(player.minecraftUsername || "")})`,
+        ),
+      ),
+    ))
     .orderBy(desc(schema.partnerApplicationsTable.submittedAt))
     .limit(1);
   if (!row) return json({ found: false });
-  return json({ found: true, status: row.status, submittedAt: row.submittedAt, reviewNote: row.adminNotes || "" });
+  return json({ found: true, status: row.status, submittedAt: row.submittedAt });
 });
 
 route("GET", ["support", "stats"], async (ctx) => {
+  const adminRes = await requireAdmin(ctx);
+  if (adminRes instanceof Response) return adminRes;
   const [{ count }] = await ctx.db
     .select({ count: sql<number>`count(*)` })
     .from(schema.banAppealsTable)
@@ -5083,15 +5633,16 @@ route("POST", ["link", "unlink", "send-code"], async (ctx) => {
     return error("A code was just sent. Check your email.", 429);
   }
 
-  const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+  const code = generateSecureCode(6);
   const sent = await sendVerificationEmail(account.email, code, ctx.env);
   if (!sent.ok) return error(sent.message, 502);
 
+  const codeHash = await hashVerificationCode(code, account.email, "minecraft_unlink", getSecret(ctx.env), player.id);
   await ctx.db.delete(schema.minecraftUnlinkCodesTable).where(eq(schema.minecraftUnlinkCodesTable.playerId, player.id));
   await ctx.db.insert(schema.minecraftUnlinkCodesTable).values({
     playerId: player.id,
-    code,
-    expiresAt: Date.now() + 15 * 60 * 1000,
+    code: codeHash,
+    expiresAt: Date.now() + EMAIL_CODE_TTL_MS,
   });
   return json({ ok: true });
 });
@@ -5103,19 +5654,32 @@ route("POST", ["link", "unlink", "confirm"], async (ctx) => {
   const code = String((ctx.body as any)?.code || "").trim();
   if (!code) return error("Enter the code from your email.", 400);
 
+  const [account] = await ctx.db
+    .select({ email: schema.playersTable.email })
+    .from(schema.playersTable)
+    .where(eq(schema.playersTable.id, player.id))
+    .limit(1);
+  if (!account?.email) return error("Your account has no email.", 400);
+
   const [row] = await ctx.db
     .select()
     .from(schema.minecraftUnlinkCodesTable)
     .where(eq(schema.minecraftUnlinkCodesTable.playerId, player.id))
     .limit(1);
   if (!row) return error("Request a code first.", 404);
-  if (row.attempts >= 5) return error("Too many wrong tries. Request a new code.", 429);
+  if (row.attempts >= EMAIL_CODE_MAX_ATTEMPTS) return error("Too many wrong tries. Request a new code.", 429);
   if (row.expiresAt < Date.now()) return error("That code has expired. Request a new one.", 410);
-  if (row.code !== code) {
+  const expectedHash = await hashVerificationCode(code, account.email, "minecraft_unlink", getSecret(ctx.env), player.id);
+  if (!constantTimeEqual(row.code, expectedHash)) {
+    const nextAttempts = row.attempts + 1;
     await ctx.db
       .update(schema.minecraftUnlinkCodesTable)
-      .set({ attempts: row.attempts + 1 })
+      .set({ attempts: nextAttempts })
       .where(eq(schema.minecraftUnlinkCodesTable.playerId, player.id));
+    if (nextAttempts >= EMAIL_CODE_MAX_ATTEMPTS) {
+      await ctx.db.delete(schema.minecraftUnlinkCodesTable).where(eq(schema.minecraftUnlinkCodesTable.playerId, player.id));
+      return error("Too many wrong tries. Request a new code.", 429);
+    }
     return error("That code is not right.", 400);
   }
 
@@ -5230,16 +5794,13 @@ route("PUT", ["admin", "link-settings"], async (ctx) => {
 
 
 
-const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
-  "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
-};
+// CORS headers are resolved per-request via resolveCorsHeaders(request, env.CORS_ORIGINS)
 
 const LOCAL_PUBLIC_CHAT_MESSAGES: Array<{
   id: number;
   author: string;
+  authorAccountId?: number | null;
+  authorAccountType?: string | null;
   role: string;
   text: string;
   replyTo?: string | null;
@@ -5277,8 +5838,9 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
   // it is the only caller that proves who it is; everyone else gets a generic
   // line, so a stack trace is never shown to the public.
   try {
+  const corsHeaders = resolveCorsHeaders(request, env.CORS_ORIGINS);
   if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: CORS_HEADERS });
+    return new Response(null, { status: 204, headers: corsHeaders });
   }
 
   const rawSegments = params.path === undefined
@@ -5311,7 +5873,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
   if (!matched) {
     return new Response(JSON.stringify({ error: "Not found", path: `/${segments.join("/")}`, method: request.method }), {
       status: 404,
-      headers: { "Content-Type": "application/json", ...CORS_HEADERS },
+      headers: { "Content-Type": "application/json", ...corsHeaders },
     });
   }
 
@@ -5325,7 +5887,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
       console.error("DB init failed:", err);
       return new Response(JSON.stringify({ error: "Database unavailable" }), {
         status: 500,
-        headers: { "Content-Type": "application/json", ...CORS_HEADERS },
+        headers: { "Content-Type": "application/json", ...corsHeaders },
       });
     }
   }
@@ -5333,7 +5895,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
   try {
     const result = await matched.route.handler({ request, env, params: path, pathParams: matched.pathParams, body, rawBody, db: db as Db });
     const headers = new Headers(result.headers);
-    for (const [k, v] of Object.entries(CORS_HEADERS)) {
+    for (const [k, v] of Object.entries(corsHeaders)) {
       if (!headers.has(k)) headers.set(k, v);
     }
     return new Response(result.body, { status: result.status, headers });
@@ -5341,7 +5903,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
     console.error("Handler error:", err);
     return new Response(JSON.stringify({ error: "Server error" }), {
       status: 500,
-      headers: { "Content-Type": "application/json", ...CORS_HEADERS },
+      headers: { "Content-Type": "application/json", ...corsHeaders },
     });
   }
   } catch (fatal: any) {

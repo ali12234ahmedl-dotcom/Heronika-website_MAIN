@@ -2,6 +2,7 @@ import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 
 export const partnerApplicationsTable = sqliteTable("partner_applications", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  accountId: integer("account_id"),
   name: text("name").notNull(),
   discord: text("discord").notNull().default(""),
   channelUrl: text("channel_url").notNull(),

@@ -251,6 +251,11 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
       }
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "Password change failed");
+      if (d?.token) {
+        const updated = { ...player, token: d.token };
+        setPlayer(updated);
+        localStorage.setItem("server_player", JSON.stringify(updated));
+      }
     } finally {
       setIsLoading(false);
     }

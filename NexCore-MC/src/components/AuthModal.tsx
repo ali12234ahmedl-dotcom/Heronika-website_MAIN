@@ -278,7 +278,7 @@ export function AuthModal({ onClose, defaultTab = "login" }: AuthModalProps) {
         onClose();
       } else if (tab === "forgot") {
         if (newPassword !== confirmPassword) throw new Error("Passwords do not match.");
-        if (newPassword.length < 6) throw new Error("New password must be at least 6 characters.");
+        if (newPassword.length < 12) throw new Error("New password must be at least 12 characters.");
         await resetPasswordWithCode(forgotTargetEmail || form.email.trim() || form.username.trim(), code.trim(), newPassword);
         onClose();
       }

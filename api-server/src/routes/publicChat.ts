@@ -1,14 +1,18 @@
 import { Router } from "express";
+import crypto from "node:crypto";
 import { db } from "../../lib/db/src/index.js";
-import { publicChatMessagesTable } from "../../lib/db/src/schema/index.js";
-import { desc, sql, and, eq } from "drizzle-orm";
+import { publicChatMessagesTable, adminUsersTable, playersTable } from "../../lib/db/src/schema/index.js";
+import { eq } from "drizzle-orm";
 import jwt from "jsonwebtoken";
-import { siteSettingsTable } from "../../lib/db/src/schema/index.js";
 import { pingRandomOnlineStaff } from "../lib/discordBot.js";
+import { hasStaffRole } from "../middlewares/auth.js";
 
 const router = Router();
 const SEVEN_DAYS_SECONDS = 7 * 24 * 60 * 60;
-const JWT_SECRET = process.env.JWT_SECRET || "nexcore-admin-secret-2025";
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET.length < 16) {
+  throw new Error("JWT_SECRET must be set in environment variables (min 16 chars)");
+}
 
 const CHAT_RATE_LIMITS = new Map<string, { count: number; firstSeen: number; lastText?: string; lastTime?: number }>();
 
@@ -48,86 +52,127 @@ const RESERVED_STAFF_NAMES = [
   "apex", "supervisor", "developer", "builder", "support"
 ];
 
+const ALLOWED_IMAGE_DATA_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/gif",
+  "image/webp",
+]);
+
 function sanitizeAttachmentUrl(url?: unknown): string | null {
   if (!url || typeof url !== "string") return null;
   const trimmed = url.trim();
   if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
     return trimmed.slice(0, 1000);
   }
-  if (trimmed.startsWith("data:image/") && trimmed.length <= 3 * 1024 * 1024) {
+  if (trimmed.startsWith("data:") && trimmed.length <= 3 * 1024 * 1024) {
+    const match = trimmed.match(/^data:([^;,]+)(;base64)?,/i);
+    if (!match) return null;
+    const mime = match[1].trim().toLowerCase();
+    if (!ALLOWED_IMAGE_DATA_MIMES.has(mime)) return null;
     return trimmed;
   }
   return null;
 }
 
+interface VerifiedChatActor {
+  id: number;
+  type: "admin" | "player";
+  username: string;
+  minecraftUsername?: string;
+  role: string;
+  isStaff: boolean;
+}
+
+async function resolveChatActor(authHeader?: string): Promise<VerifiedChatActor | null> {
+  if (!authHeader?.startsWith("Bearer ")) return null;
+  let decoded: any;
+  try {
+    decoded = jwt.verify(authHeader.slice(7), JWT_SECRET!, { algorithms: ["HS256"] });
+  } catch {
+    return null;
+  }
+  if (!decoded || typeof decoded.id !== "number") return null;
+  const tokenVersion = typeof decoded.tv === "number" ? decoded.tv : 0;
+
+  if (decoded.type === "admin" && !decoded.isPlayer) {
+    const [admin] = await db.select().from(adminUsersTable).where(eq(adminUsersTable.id, decoded.id)).limit(1);
+    if (!admin || (admin.tokenVersion ?? 0) !== tokenVersion) return null;
+    if (!hasStaffRole(admin.role)) return null;
+    return {
+      id: admin.id,
+      type: "admin",
+      username: admin.username,
+      role: String(admin.role || "staff").toLowerCase(),
+      isStaff: true,
+    };
+  }
+
+  if (decoded.type === "player" || (decoded.type === "admin" && decoded.isPlayer)) {
+    const [player] = await db.select().from(playersTable).where(eq(playersTable.id, decoded.id)).limit(1);
+    if (!player || player.suspended || (player.tokenVersion ?? 0) !== tokenVersion) return null;
+    const role = String(player.role || "player").toLowerCase();
+    return {
+      id: player.id,
+      type: decoded.type === "admin" ? "admin" : "player",
+      username: player.username,
+      minecraftUsername: player.minecraftUsername,
+      role,
+      isStaff: hasStaffRole(role),
+    };
+  }
+
+  return null;
+}
+
 router.get("/", async (req, res) => {
   try {
-    const authHeader = req.headers.authorization;
-    let currentUser = "Guest";
-    if (authHeader?.startsWith("Bearer ")) {
-      try {
-        const decoded: any = jwt.verify(authHeader.slice(7), JWT_SECRET);
-        if (decoded) {
-          currentUser = decoded.minecraftUsername || decoded.username || "Guest";
-        }
-      } catch {}
-    }
+    // Derive viewer identity strictly from verified auth token; ignore ?viewer= query param.
+    const actor = await resolveChatActor(req.headers.authorization);
+    const viewerNames = actor
+      ? Array.from(new Set([actor.username, actor.minecraftUsername].filter((n): n is string => Boolean(n && n.trim()))))
+      : [];
 
     const query = typeof req.query.query === "string" ? req.query.query.trim() : "";
     const cutoff = new Date(Date.now() - SEVEN_DAYS_SECONDS * 1000);
-    const safeUser = currentUser.replace(/'/g, "''");
     const safeQuery = query ? `%${query.toLowerCase()}%` : null;
 
-    // Use raw SQL to avoid issues if 'recipient' column doesn't exist yet
-    let rawSql: string;
+    const { pool } = await import("../../lib/db/src/index.js");
     const params: any[] = [cutoff];
+    const conds: string[] = ["created_at >= $1"];
 
-    if (safeQuery) {
-      params.push(safeQuery, safeUser, safeQuery);
-      rawSql = `
-        SELECT * FROM public_chat_messages
-        WHERE created_at >= $1
-          AND (
-            recipient IS NULL
-            OR LOWER(recipient) = LOWER($3)
-            OR LOWER(author) = LOWER($3)
-          )
-          AND (
-            LOWER(author) LIKE $2
-            OR LOWER(role) LIKE $2
-            OR LOWER(text) LIKE $2
-          )
-        ORDER BY created_at DESC
-        LIMIT 200
-      `;
+    if (actor && viewerNames.length > 0) {
+      const dmConds: string[] = ["recipient IS NULL"];
+      for (const name of viewerNames) {
+        params.push(name);
+        const idx = params.length;
+        dmConds.push(`LOWER(recipient) = LOWER($${idx})`);
+        dmConds.push(`(author_account_id IS NULL AND LOWER(author) = LOWER($${idx}))`);
+      }
+      params.push(actor.id, actor.type);
+      dmConds.push(`(author_account_id = $${params.length - 1} AND author_account_type = $${params.length})`);
+      conds.push(`(${dmConds.join(" OR ")})`);
     } else {
-      params.push(safeUser);
-      rawSql = `
-        SELECT * FROM public_chat_messages
-        WHERE created_at >= $1
-          AND (
-            recipient IS NULL
-            OR LOWER(recipient) = LOWER($2)
-            OR LOWER(author) = LOWER($2)
-          )
-        ORDER BY created_at DESC
-        LIMIT 200
-      `;
+      conds.push("recipient IS NULL");
     }
 
-    // Try with recipient filter first; fall back to no filter if column doesn't exist
+    if (safeQuery) {
+      params.push(safeQuery);
+      const qIdx = params.length;
+      conds.push(`(LOWER(author) LIKE $${qIdx} OR LOWER(role) LIKE $${qIdx} OR LOWER(text) LIKE $${qIdx})`);
+    }
+
+    const rawSql = `SELECT * FROM public_chat_messages WHERE ${conds.join(" AND ")} ORDER BY created_at DESC LIMIT 200`;
     let rows: any[] = [];
     try {
-      const { pool } = await import("../../lib/db/src/index.js");
       const result = await pool.query(rawSql, params);
       rows = result.rows;
     } catch (colErr: any) {
-      if (colErr?.message?.includes("recipient")) {
-        // Column not migrated yet — return all public messages without DM filtering
-        const { pool } = await import("../../lib/db/src/index.js");
+      if (colErr?.message?.includes("author_account_id") || colErr?.message?.includes("recipient")) {
         const fallbackSql = safeQuery
-          ? `SELECT * FROM public_chat_messages WHERE created_at >= $1 AND (LOWER(author) LIKE $2 OR LOWER(role) LIKE $2 OR LOWER(text) LIKE $2) ORDER BY created_at DESC LIMIT 200`
-          : `SELECT * FROM public_chat_messages WHERE created_at >= $1 ORDER BY created_at DESC LIMIT 200`;
+          ? `SELECT * FROM public_chat_messages WHERE created_at >= $1 AND recipient IS NULL AND (LOWER(author) LIKE $2 OR LOWER(role) LIKE $2 OR LOWER(text) LIKE $2) ORDER BY created_at DESC LIMIT 200`
+          : `SELECT * FROM public_chat_messages WHERE created_at >= $1 AND recipient IS NULL ORDER BY created_at DESC LIMIT 200`;
         const result = await pool.query(fallbackSql, safeQuery ? [cutoff, safeQuery] : [cutoff]);
         rows = result.rows;
       } else {
@@ -135,7 +180,6 @@ router.get("/", async (req, res) => {
       }
     }
 
-    // Normalize rows to camelCase like Drizzle would
     const normalized = rows.reverse().map((r: any) => ({
       id: String(r.id),
       author: r.author,
@@ -188,30 +232,11 @@ router.post("/", async (req, res) => {
       return;
     }
 
-    // Verify staff auth
-    const authHeader = req.headers.authorization;
-    let isVerifiedStaff = false;
-    let verifiedUsername: string | null = null;
-    let verifiedRole = "player";
+    const actor = await resolveChatActor(req.headers.authorization);
+    const isVerifiedStaff = Boolean(actor?.isStaff);
+    const verifiedUsername = actor ? (actor.minecraftUsername || actor.username) : null;
+    const verifiedRole = actor?.role || "player";
 
-    if (authHeader?.startsWith("Bearer ")) {
-      try {
-        const decoded: any = jwt.verify(authHeader.slice(7), JWT_SECRET);
-        if (decoded) {
-          const userRole = String(decoded.role || "").toLowerCase();
-          if (userRole) {
-            verifiedRole = userRole;
-          }
-          const userRoles = userRole.split(",").map(r => r.trim());
-          if (userRoles.some(r => ["admin", "administrator", "owner", "co-owner", "staff", "apex", "supervisor", "associate", "apprentice", "coordinator", "coordinator tier tests", "tier test coordinator", "tier test manager", "developer", "developer+", "builder"].includes(r))) {
-            isVerifiedStaff = true;
-          }
-          verifiedUsername = decoded.minecraftUsername || decoded.username || null;
-        }
-      } catch {}
-    }
-
-    // Only assign role from token if we have a verified username — no username = Guest = player always
     const role = (verifiedUsername && verifiedRole) ? verifiedRole : "player";
     let author = (verifiedUsername || String(req.body.author || "Guest")).trim();
 
@@ -221,17 +246,20 @@ router.post("/", async (req, res) => {
         (name) => lower === name || lower.startsWith(name + " ") || lower.includes("heronika")
       );
       if (isImpersonating) {
-        author = `Guest_${Math.floor(1000 + Math.random() * 9000)}`;
+        author = `Guest_${crypto.randomInt(1000, 10000)}`;
       }
     }
 
     if (author.length > 30) author = author.slice(0, 30);
     const allowPin = isVerifiedStaff && pinned ? 1 : 0;
-    
-    // Parse /msg command for DMs
+
     let recipient: string | null = null;
     let finalMessageText = rawText;
     if (rawText.toLowerCase().startsWith("/msg ")) {
+      if (!actor) {
+        res.status(401).json({ error: "Sign in to send private messages" });
+        return;
+      }
       const parts = rawText.split(" ");
       if (parts.length > 2) {
         recipient = parts[1];
@@ -243,8 +271,11 @@ router.post("/", async (req, res) => {
       .insert(publicChatMessagesTable)
       .values({
         author,
+        authorAccountId: actor?.id ?? null,
+        authorAccountType: actor?.type ?? null,
         role,
         text: finalMessageText,
+        recipient,
         replyTo: replyTo ? JSON.stringify(replyTo) : null,
         reactions: reactions ? JSON.stringify(reactions) : null,
         pinned: allowPin,
@@ -254,17 +285,8 @@ router.post("/", async (req, res) => {
       })
       .returning();
 
-    // Set recipient via raw SQL (column may not exist until migration runs on next redeploy)
-    if (recipient && created?.id) {
-      try {
-        const { pool } = await import("../../lib/db/src/index.js");
-        await pool.query("UPDATE public_chat_messages SET recipient = $1 WHERE id = $2", [recipient, created.id]);
-      } catch { /* column not yet migrated — DM silently falls back to public msg */ }
-    }
-
     res.status(201).json({ success: true, message: { ...created, id: String(created.id), recipient } });
 
-    // Discord Bot Logic - Ping a random online staff member
     if (finalMessageText.toLowerCase().includes("@staff")) {
       try {
         await pingRandomOnlineStaff(author, finalMessageText);
@@ -272,7 +294,6 @@ router.post("/", async (req, res) => {
         console.error("Failed to ping staff via Discord Bot", e);
       }
     }
-
   } catch (err) {
     console.error("Failed to save chat message:", err);
     res.status(500).json({ error: "Failed to save chat message" });
@@ -287,20 +308,44 @@ router.patch("/:id", async (req, res) => {
       return;
     }
 
-    const authHeader = req.headers.authorization;
-    let isVerifiedStaff = false;
-    if (authHeader?.startsWith("Bearer ")) {
-      try {
-        const decoded: any = jwt.verify(authHeader.slice(7), JWT_SECRET);
-        if (decoded && ["admin", "owner", "co-owner", "staff", "apex", "administrator", "supervisor", "developer", "developer+", "builder"].includes(String(decoded.role || "").toLowerCase())) {
-          isVerifiedStaff = true;
-        }
-      } catch {}
+    const actor = await resolveChatActor(req.headers.authorization);
+    if (!actor) {
+      res.status(401).json({ error: "Authentication required" });
+      return;
     }
 
-    const { text, reactions, pinned } = req.body || {};
-    const updates: Record<string, any> = {};
+    const [existing] = await db
+      .select()
+      .from(publicChatMessagesTable)
+      .where(eq(publicChatMessagesTable.id, id))
+      .limit(1);
+    if (!existing) {
+      res.status(404).json({ error: "Message not found" });
+      return;
+    }
 
+    const isAuthor = existing.authorAccountId != null
+      && existing.authorAccountId === actor.id
+      && existing.authorAccountType === actor.type;
+
+    const { text, reactions, pinned } = req.body || {};
+    if (text !== undefined && !isAuthor && !actor.isStaff) {
+      res.status(403).json({ error: "You can only edit your own messages" });
+      return;
+    }
+    if (pinned !== undefined && !actor.isStaff) {
+      res.status(403).json({ error: "Staff permission required to pin messages" });
+      return;
+    }
+    if (existing.recipient && !isAuthor && !actor.isStaff) {
+      const names = [actor.username, actor.minecraftUsername].filter(Boolean).map((n) => String(n).toLowerCase());
+      if (!names.includes(existing.recipient.toLowerCase())) {
+        res.status(403).json({ error: "Forbidden" });
+        return;
+      }
+    }
+
+    const updates: Record<string, any> = {};
     if (text !== undefined) {
       updates.text = String(text).trim().slice(0, 350);
       updates.edited = 1;
@@ -308,7 +353,7 @@ router.patch("/:id", async (req, res) => {
     if (reactions !== undefined) {
       updates.reactions = typeof reactions === "string" ? reactions : JSON.stringify(reactions);
     }
-    if (pinned !== undefined && isVerifiedStaff) {
+    if (pinned !== undefined && actor.isStaff) {
       updates.pinned = pinned ? 1 : 0;
     }
 
@@ -337,6 +382,31 @@ router.delete("/:id", async (req, res) => {
       res.status(400).json({ error: "Invalid message ID" });
       return;
     }
+
+    const actor = await resolveChatActor(req.headers.authorization);
+    if (!actor) {
+      res.status(401).json({ error: "Authentication required" });
+      return;
+    }
+
+    const [existing] = await db
+      .select()
+      .from(publicChatMessagesTable)
+      .where(eq(publicChatMessagesTable.id, id))
+      .limit(1);
+    if (!existing) {
+      res.status(404).json({ error: "Message not found" });
+      return;
+    }
+
+    const isAuthor = existing.authorAccountId != null
+      && existing.authorAccountId === actor.id
+      && existing.authorAccountType === actor.type;
+    if (!isAuthor && !actor.isStaff) {
+      res.status(403).json({ error: "You can only delete your own messages" });
+      return;
+    }
+
     await db
       .delete(publicChatMessagesTable)
       .where(eq(publicChatMessagesTable.id, id));

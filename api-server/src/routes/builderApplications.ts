@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { pool } from "../../lib/db/src/index.js";
 import { requireAuth, requireOwner } from "../middlewares/auth.js";
-import { optionalPlayer } from "../middlewares/playerAuth.js";
+import { optionalPlayer, requirePlayer } from "../middlewares/playerAuth.js";
 import type { Request } from "express";
 
 const router = Router();
@@ -38,18 +38,16 @@ router.get("/status", async (_req, res) => {
   finally { client.release(); }
 });
 
-router.get("/check", optionalPlayer, async (req, res) => {
-  const accountId = (req as PlayerRequest).player?.id ?? null;
-  const username = req.query.username?.toString().trim();
-  if (!username) return res.status(400).json({ error: "Username required" });
+router.get("/check", requirePlayer, async (req, res) => {
+  const player = (req as PlayerRequest & { player?: { id: number; minecraftUsername?: string } }).player!;
   const client = await pool.connect();
   try {
     const { rows } = await client.query(
-        `SELECT id, status, submitted_at, admin_notes FROM builder_applications
-         WHERE ($1::integer IS NOT NULL AND account_id = $1)
-          OR ($1::integer IS NULL AND LOWER(minecraft_username) = LOWER($2))
+      `SELECT id, status, submitted_at FROM builder_applications
+       WHERE account_id = $1
+          OR (account_id IS NULL AND LOWER(minecraft_username) = LOWER($2))
        ORDER BY submitted_at DESC LIMIT 1`,
-        [accountId, username]
+      [player.id, player.minecraftUsername || ""]
     );
     if (!rows[0]) return res.json({ found: false });
 
@@ -66,8 +64,6 @@ router.get("/check", optionalPlayer, async (req, res) => {
       found: true,
       status: rows[0].status,
       submittedAt: rows[0].submitted_at,
-      adminNotes: rows[0].admin_notes || "",
-      reviewNote: rows[0].admin_notes || "",
       canReapply,
       inCooldown: rows[0].status === "rejected" ? inCooldown : false,
       cooldownRemainingDays: daysLeft > 0 ? daysLeft : 0,

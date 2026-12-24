@@ -255,8 +255,8 @@ export function ProfilePage() {
   const savePassword = async () => {
     setBusy(true);
     setPwMsg(null);
-    if (newPw.length < 6) {
-      setPwMsg("New password must be at least 6 characters.");
+    if (newPw.length < 12) {
+      setPwMsg("New password must be at least 12 characters.");
       setBusy(false);
       return;
     }

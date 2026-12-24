@@ -11,6 +11,7 @@ export const adminUsersTable = sqliteTable("admin_users", {
   permissions: text("permissions"),
   overrides: text("overrides"),
   hidden: integer("hidden").notNull().default(0),
+  tokenVersion: integer("token_version").notNull().default(0),
   createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 

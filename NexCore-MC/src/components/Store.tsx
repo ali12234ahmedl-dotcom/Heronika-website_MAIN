@@ -28,7 +28,7 @@ const COLOR_THEMES: Record<string, { gradient: string; textColor: string; glowCo
   zinc:    { gradient: "from-zinc-500 to-zinc-600",   textColor: "text-zinc-300",   glowColor: "rgba(161,161,170,0.2)", borderColor: "border-zinc-500/40" },
 };
 
-type BuyItem = { name: string; price: string; type: string; gamemode: string; icon: string };
+type BuyItem = { id?: number; name: string; price: string; type: string; gamemode: string; icon: string };
 
 type TabId = "lifesteal" | "bedwars" | "ls-money" | "bw-coins";
 
@@ -333,6 +333,7 @@ function toRankDef(item: Record<string, unknown>, idx: number): RankDef {
   const theme = COLOR_THEMES[(item.colorTheme as string) ?? (item.color_theme as string) ?? "red"] ?? COLOR_THEMES.red;
   const isFeatured = !!(item.featured) || !!(item.badge);
   return {
+    id: typeof item.id === "number" ? item.id : undefined,
     name: item.name as string,
     price: item.price as string,
     salePrice: (item.salePrice as string | undefined) || (item.sale_price as string | undefined) || undefined,
@@ -356,6 +357,7 @@ function toCoinPack(item: Record<string, unknown>): CoinPack {
   const bonusCoinsRaw = meta.bonusCoins;
   const isFeatured = !!(item.featured) || !!(item.badge);
   return {
+    id: typeof item.id === "number" ? item.id : undefined,
     name: item.name as string,
     price: item.price as string,
     salePrice: (item.salePrice as string | undefined) || (item.sale_price as string | undefined) || undefined,
@@ -814,7 +816,7 @@ export function Store() {
           isOpen={showMatrixModal}
           onClose={() => setShowMatrixModal(false)}
           ranks={currentRanks}
-          onSelectRank={(rank) => handleBuy({ name: rank.name, price: rank.price, type: "rank", gamemode: rank.gamemode, icon: rank.icon })}
+          onSelectRank={(rank) => handleBuy({ id: (rank as RankDef).id, name: rank.name, price: rank.price, type: "rank", gamemode: rank.gamemode, icon: rank.icon })}
           gamemode={activeTab === "bedwars" ? "BedWars" : "LifeSteal"}
         />
       </div>
@@ -824,6 +826,7 @@ export function Store() {
 
 
 interface RankDef {
+  id?: number;
   name: string; price: string; salePrice?: string; gradient: string; textColor: string;
   glowColor: string; borderColor: string; icon: string;
   featured?: boolean; badge?: string; featuredLabel?: string; features: string[];
@@ -947,6 +950,7 @@ function RankCard({ rank, index, onBuy, onAddToCart, gamemode, compact }: {
 
 
 interface CoinPack {
+  id?: number;
   name: string; coins: string; unit: string; price: string; salePrice?: string; bonus: string;
   bonusCoins?: number; icon: string; gradient: string; textColor: string;
   borderColor: string; glowColor: string; featured?: boolean; badge?: string; featuredLabel?: string;

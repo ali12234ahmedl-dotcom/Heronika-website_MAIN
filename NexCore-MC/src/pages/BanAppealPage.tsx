@@ -113,8 +113,8 @@ export default function BanAppealPage() {
     Promise.all([
       fetch(`${BASE}/api/ban-appeals/status`).then(r => r.json()).catch(() => ({ open: false })),
       fetch(`${BASE}/api/ban-appeals/form`).then(r => r.json()).catch(() => null),
-      currentUserIgn
-        ? fetch(`${BASE}/api/ban-appeals/check?username=${encodeURIComponent(currentUserIgn)}`).then(r => r.json()).catch(() => null)
+      currentUserIgn && player?.token
+        ? fetch(`${BASE}/api/ban-appeals/check`, { headers: { Authorization: `Bearer ${player.token}` } }).then(r => r.json()).catch(() => null)
         : Promise.resolve(null),
     ]).then(([status, config, checkData]) => {
       if (config?.fields) setFormConfig(config);

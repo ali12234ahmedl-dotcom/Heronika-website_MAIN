@@ -2,6 +2,7 @@ import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 
 export const banAppealsTable = sqliteTable("ban_appeals", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  accountId: integer("account_id"),
   minecraftUsername: text("minecraft_username").notNull(),
   discordUsername: text("discord_username").notNull(),
   banReason: text("ban_reason").notNull().default(""),

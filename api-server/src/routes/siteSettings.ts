@@ -13,11 +13,6 @@ const DEFAULTS = {
   serverName: "SERVER NAME",
   serverIp: "servername.net",
   discordUrl: "https://discord.gg/servername",
-  discordWebhookUrl: "",
-  discordBotToken: "",
-  discordGuildId: "",
-  discordChannelId: "",
-  discordStaffRoleId: "",
   primaryColor: "0 84% 60%",
   secondaryColor: "25 95% 53%",
   bannerEnabled: false,
@@ -31,15 +26,72 @@ const DEFAULTS = {
   logoUrl: "",
   tickerText: "",
   partnerAppsOpen: false,
+  staffAppsOpen: false,
+  builderAppsOpen: false,
+  developerAppsOpen: false,
+  banAppealsOpen: false,
 };
+
+function pickPublicSettings(row: Record<string, any> | null | undefined) {
+  const src = row ?? DEFAULTS;
+  let roleColors: Record<string, unknown> = {};
+  if (src.roleColors) {
+    try {
+      roleColors = typeof src.roleColors === "string" ? JSON.parse(src.roleColors) : src.roleColors;
+    } catch {
+      roleColors = {};
+    }
+  }
+  return {
+    serverName: src.serverName ?? DEFAULTS.serverName,
+    serverIp: src.serverIp ?? DEFAULTS.serverIp,
+    discordUrl: src.discordUrl ?? DEFAULTS.discordUrl,
+    primaryColor: src.primaryColor ?? DEFAULTS.primaryColor,
+    secondaryColor: src.secondaryColor ?? DEFAULTS.secondaryColor,
+    bannerEnabled: Boolean(src.bannerEnabled),
+    bannerText: src.bannerText ?? "",
+    bannerColor: src.bannerColor ?? "primary",
+    bannerLink: src.bannerLink ?? "",
+    maintenanceMode: Boolean(src.maintenanceMode),
+    maintenanceMessage: src.maintenanceMessage ?? DEFAULTS.maintenanceMessage,
+    maintenanceSubtitle: src.maintenanceSubtitle ?? DEFAULTS.maintenanceSubtitle,
+    faviconUrl: src.faviconUrl ?? "",
+    logoUrl: src.logoUrl ?? "",
+    tickerText: src.tickerText ?? "",
+    partnerAppsOpen: Boolean(src.partnerAppsOpen),
+    staffAppsOpen: Boolean(src.staffAppsOpen),
+    builderAppsOpen: Boolean(src.builderAppsOpen),
+    developerAppsOpen: Boolean(src.developerAppsOpen),
+    banAppealsOpen: Boolean(src.banAppealsOpen),
+    roleColors,
+    updatedAt: src.updatedAt ?? null,
+  };
+}
 
 router.get("/", async (_req, res) => {
   try {
     const [row] = await db.select().from(siteSettingsTable).limit(1);
-    res.json(row ?? DEFAULTS);
+    res.json(pickPublicSettings(row));
   } catch (err) {
     console.error(err);
-    res.json(DEFAULTS);
+    res.json(pickPublicSettings(DEFAULTS));
+  }
+});
+
+router.get("/admin", requireAuth, requireOwner, async (_req, res) => {
+  try {
+    const [row] = await db.select().from(siteSettingsTable).limit(1);
+    res.json({
+      ...pickPublicSettings(row),
+      hasDiscordWebhookUrl: Boolean(row?.discordWebhookUrl?.trim()),
+      hasDiscordBotToken: Boolean(row?.discordBotToken?.trim()),
+      discordGuildId: row?.discordGuildId ?? "",
+      discordChannelId: row?.discordChannelId ?? "",
+      discordStaffRoleId: row?.discordStaffRoleId ?? "",
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to load admin settings" });
   }
 });
 
@@ -50,17 +102,26 @@ router.patch("/", requireAuth, requireOwner, async (req: AuthReq, res) => {
       bannerEnabled, bannerText, bannerColor, bannerLink,
       maintenanceMode, maintenanceMessage, maintenanceSubtitle,
       faviconUrl, logoUrl, tickerText, partnerAppsOpen,
-      discordWebhookUrl, discordBotToken, discordGuildId, discordChannelId, discordStaffRoleId
+      discordWebhookUrl, discordBotToken, discordGuildId, discordChannelId, discordStaffRoleId,
+      clearDiscordWebhookUrl, clearDiscordBotToken,
     } = req.body;
     const updates: Record<string, unknown> = {};
     if (serverName?.trim()) updates.serverName = serverName.trim();
     if (serverIp?.trim()) updates.serverIp = serverIp.trim();
     if (discordUrl !== undefined) updates.discordUrl = discordUrl.trim();
-    if (discordWebhookUrl !== undefined) updates.discordWebhookUrl = discordWebhookUrl.trim();
-    if (discordBotToken !== undefined) updates.discordBotToken = discordBotToken.trim();
-    if (discordGuildId !== undefined) updates.discordGuildId = discordGuildId.trim();
-    if (discordChannelId !== undefined) updates.discordChannelId = discordChannelId.trim();
-    if (discordStaffRoleId !== undefined) updates.discordStaffRoleId = discordStaffRoleId.trim();
+    if (typeof discordWebhookUrl === "string" && discordWebhookUrl.trim()) {
+      updates.discordWebhookUrl = discordWebhookUrl.trim();
+    } else if (clearDiscordWebhookUrl === true) {
+      updates.discordWebhookUrl = "";
+    }
+    if (typeof discordBotToken === "string" && discordBotToken.trim()) {
+      updates.discordBotToken = discordBotToken.trim();
+    } else if (clearDiscordBotToken === true) {
+      updates.discordBotToken = "";
+    }
+    if (typeof discordGuildId === "string" && discordGuildId.trim()) updates.discordGuildId = discordGuildId.trim();
+    if (typeof discordChannelId === "string" && discordChannelId.trim()) updates.discordChannelId = discordChannelId.trim();
+    if (typeof discordStaffRoleId === "string" && discordStaffRoleId.trim()) updates.discordStaffRoleId = discordStaffRoleId.trim();
     if (primaryColor?.trim()) updates.primaryColor = primaryColor.trim();
     if (secondaryColor?.trim()) updates.secondaryColor = secondaryColor.trim();
     if (bannerEnabled !== undefined) updates.bannerEnabled = bannerEnabled;
@@ -79,7 +140,6 @@ router.patch("/", requireAuth, requireOwner, async (req: AuthReq, res) => {
     }
 
     const [existing] = await db.select().from(siteSettingsTable).limit(1);
-    // Remove discordWebhookUrl from Drizzle update (handled via raw SQL below)
     const { discordWebhookUrl: _dwh, ...drizzleUpdates } = updates as any;
     let result;
     if (existing) {
@@ -88,16 +148,26 @@ router.patch("/", requireAuth, requireOwner, async (req: AuthReq, res) => {
       [result] = await db.insert(siteSettingsTable).values({ ...DEFAULTS, ...drizzleUpdates }).returning();
     }
 
-    // Save discordWebhookUrl via raw SQL (column may be new, won't crash if not yet migrated)
-    if (discordWebhookUrl !== undefined && result?.id) {
-      try {
-        const { pool } = await import("../../lib/db/src/index.js");
-        await pool.query("UPDATE site_settings SET discord_webhook_url = $1 WHERE id = $2", [discordWebhookUrl.trim(), result.id]);
-        result = { ...result, discordWebhookUrl: discordWebhookUrl.trim() };
-      } catch { /* column not migrated yet */ }
+    if ((typeof discordWebhookUrl === "string" && discordWebhookUrl.trim()) || clearDiscordWebhookUrl === true) {
+      if (result?.id) {
+        try {
+          const { pool } = await import("../../lib/db/src/index.js");
+          await pool.query("UPDATE site_settings SET discord_webhook_url = $1 WHERE id = $2", [
+            clearDiscordWebhookUrl === true ? "" : discordWebhookUrl.trim(),
+            result.id,
+          ]);
+        } catch { /* column not migrated yet */ }
+      }
     }
 
-    res.json(result);
+    res.json({
+      ...pickPublicSettings(result),
+      hasDiscordWebhookUrl: Boolean(result?.discordWebhookUrl?.trim() || (typeof discordWebhookUrl === "string" && discordWebhookUrl.trim())),
+      hasDiscordBotToken: Boolean(result?.discordBotToken?.trim()),
+      discordGuildId: result?.discordGuildId ?? "",
+      discordChannelId: result?.discordChannelId ?? "",
+      discordStaffRoleId: result?.discordStaffRoleId ?? "",
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Failed to update settings" });
@@ -109,7 +179,6 @@ router.post("/test-webhook", requireAuth, requireOwner, async (_req, res) => {
   try {
     const { pool } = await import("../../lib/db/src/index.js");
 
-    // Ensure column exists
     try {
       await pool.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS discord_webhook_url VARCHAR(500) DEFAULT ''`);
     } catch {}

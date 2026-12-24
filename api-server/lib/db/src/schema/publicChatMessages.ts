@@ -3,6 +3,8 @@ import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 export const publicChatMessagesTable = sqliteTable("public_chat_messages", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   author: text("author").notNull().default("Guest"),
+  authorAccountId: integer("author_account_id"),
+  authorAccountType: text("author_account_type"),
   role: text("role").notNull().default("player"),
   text: text("text").notNull(),
   replyTo: text("reply_to"),

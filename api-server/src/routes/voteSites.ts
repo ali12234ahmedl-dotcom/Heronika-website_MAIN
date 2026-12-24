@@ -13,7 +13,18 @@ const router = Router();
 
 router.get("/", async (_req, res) => {
   try {
-    const rows = await db.select().from(voteSitesTable)
+    const rows = await db.select({
+      id: voteSitesTable.id,
+      name: voteSitesTable.name,
+      url: voteSitesTable.url,
+      icon: voteSitesTable.icon,
+      description: voteSitesTable.description,
+      reward: voteSitesTable.reward,
+      cooldown: voteSitesTable.cooldown,
+      colorGradient: voteSitesTable.colorGradient,
+      displayOrder: voteSitesTable.displayOrder,
+      active: voteSitesTable.active,
+    }).from(voteSitesTable)
       .where(eq(voteSitesTable.active, true))
       .orderBy(asc(voteSitesTable.displayOrder));
     res.json(rows);

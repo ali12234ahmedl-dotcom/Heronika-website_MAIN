@@ -5,7 +5,7 @@ import { usePlayerAuth } from "@/contexts/PlayerAuthContext";
 import { useServerSettings } from "@/contexts/ServerSettingsContext";
 
 interface OrderModalProps {
-  item: { name: string; price: string; type: string; gamemode: string };
+  item: { id?: number; name: string; price: string; type: string; gamemode: string };
   onClose: () => void;
   onLoginRequired: () => void;
 }
@@ -76,10 +76,7 @@ export function OrderModal({ item, onClose, onLoginRequired }: OrderModalProps) 
           Authorization: `Bearer ${player.token}`,
         },
         body: JSON.stringify({
-          itemName: item.name,
-          itemType: item.type,
-          gamemode: item.gamemode,
-          price: item.price,
+          itemId: item.id,
           notes: orderNotes,
         }),
       });

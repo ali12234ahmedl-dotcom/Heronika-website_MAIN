@@ -1317,6 +1317,8 @@ function AdminPage() {
   const [avatarError, setAvatarError] = useState("");
 
   
+  const [siteSecretsMeta, setSiteSecretsMeta] = useState({ hasDiscordWebhookUrl: false, hasDiscordBotToken: false });
+
   const [siteForm, setSiteForm] = useState(() => ({
     serverName: (typeof window !== "undefined" && localStorage.getItem("heronika_server_name")) || "HERONIKA NETWORK",
     serverIp: "Play.heronika.com",
@@ -2290,7 +2292,7 @@ function AdminPage() {
     e.preventDefault();
     if (!selectedPlayer) return;
     if (resetPwForm.newPassword !== resetPwForm.confirm) { setPlayerActionError("Passwords do not match"); return; }
-    if (resetPwForm.newPassword.length < 6) { setPlayerActionError("Password must be at least 6 characters"); return; }
+    if (resetPwForm.newPassword.length < 12) { setPlayerActionError("Password must be at least 12 characters"); return; }
     setPlayerActionLoading(true); setPlayerActionError(""); setPlayerActionSuccess("");
     const r = await fetch(`${BASE}/api/players/${selectedPlayer.id}`, {
       method: "PATCH",
@@ -2556,7 +2558,7 @@ function AdminPage() {
     e.preventDefault();
     setPwError(""); setPwSuccess("");
     if (pwForm.newPw !== pwForm.confirm) { setPwError("Passwords do not match"); return; }
-    if (pwForm.newPw.length < 6) { setPwError("Password must be at least 6 characters"); return; }
+    if (pwForm.newPw.length < 12) { setPwError("Password must be at least 12 characters"); return; }
     setPwLoading(true);
     try {
       const r = await fetch(`${BASE}/api/admin/change-password`, {
@@ -2574,9 +2576,13 @@ function AdminPage() {
 
   const loadSiteSettings = useCallback(async () => {
     try {
-      const r = await fetch(`${BASE}/api/settings`);
+      const r = await fetch(token ? `${BASE}/api/admin/settings` : `${BASE}/api/settings`, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined);
       if (r.ok) {
         const d = await r.json();
+        setSiteSecretsMeta({
+          hasDiscordWebhookUrl: Boolean(d.hasDiscordWebhookUrl),
+          hasDiscordBotToken: Boolean(d.hasDiscordBotToken),
+        });
         try {
           if (d.logoUrl) localStorage.setItem("heronika_server_logo", d.logoUrl);
           if (d.serverName) localStorage.setItem("heronika_server_name", d.serverName);
@@ -2586,8 +2592,8 @@ function AdminPage() {
           serverName: d.serverName ?? "",
           serverIp: d.serverIp ?? "",
           discordUrl: d.discordUrl ?? "",
-          discordWebhookUrl: d.discordWebhookUrl ?? "",
-          discordBotToken: d.discordBotToken ?? "",
+          discordWebhookUrl: "",
+          discordBotToken: "",
           discordGuildId: d.discordGuildId ?? "",
           discordChannelId: d.discordChannelId ?? "",
           discordStaffRoleId: d.discordStaffRoleId ?? "",
@@ -2606,7 +2612,7 @@ function AdminPage() {
         });
       }
     } catch {  }
-  }, []);
+  }, [token]);
 
   const fetchFaqItems = useCallback(async () => {
     if (!token) return;
@@ -3554,13 +3560,24 @@ function AdminPage() {
         if (siteForm.serverName) localStorage.setItem("heronika_server_name", siteForm.serverName);
         if (siteForm.faviconUrl) localStorage.setItem("heronika_server_favicon", siteForm.faviconUrl);
       } catch {}
+      const payload: Record<string, unknown> = { ...siteForm };
+      if (!siteForm.discordWebhookUrl.trim()) delete payload.discordWebhookUrl;
+      if (!siteForm.discordBotToken.trim()) delete payload.discordBotToken;
+      if (!siteForm.discordGuildId.trim()) delete payload.discordGuildId;
+      if (!siteForm.discordChannelId.trim()) delete payload.discordChannelId;
+      if (!siteForm.discordStaffRoleId.trim()) delete payload.discordStaffRoleId;
       const r = await fetch(`${BASE}/api/settings`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify(siteForm),
+        body: JSON.stringify(payload),
       });
       const d = await r.json();
       if (!r.ok) { setSiteError(d.error || "Failed to save"); return; }
+      setSiteSecretsMeta({
+        hasDiscordWebhookUrl: Boolean(d.hasDiscordWebhookUrl),
+        hasDiscordBotToken: Boolean(d.hasDiscordBotToken),
+      });
+      setSiteForm(f => ({ ...f, discordWebhookUrl: "", discordBotToken: "" }));
       setSiteSuccess("Settings saved! Updated everywhere across the site.");
       window.dispatchEvent(new Event("server-settings-updated"));
     } catch { setSiteError("Network error"); }
@@ -5695,8 +5712,8 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                       { key: "serverName", label: "Server Name", placeholder: "e.g. HERONIKA NETWORK", required: true },
                       { key: "serverIp", label: "Server IP", placeholder: "e.g. mc.nexcore.net", required: true },
                       { key: "discordUrl", label: "Discord URL", placeholder: "https://discord.gg/...", required: true },
-                      { key: "discordWebhookUrl", label: "Legacy Discord Webhook URL (Fallback)", placeholder: "https://discord.com/api/webhooks/...", required: false },
-                      { key: "discordBotToken", label: "Discord Bot Token (Required for @staff ping)", placeholder: "MTEz...", required: false },
+                      { key: "discordWebhookUrl", label: "Legacy Discord Webhook URL (Fallback)", placeholder: siteSecretsMeta.hasDiscordWebhookUrl ? "Saved — leave blank to keep current webhook" : "https://discord.com/api/webhooks/...", required: false },
+                      { key: "discordBotToken", label: "Discord Bot Token (Required for @staff ping)", placeholder: siteSecretsMeta.hasDiscordBotToken ? "Saved — leave blank to keep current token" : "MTEz...", required: false },
                       { key: "discordGuildId", label: "Discord Server (Guild) ID", placeholder: "123456789...", required: false },
                       { key: "discordChannelId", label: "Discord Channel ID (Where to ping)", placeholder: "123456789...", required: false },
                       { key: "discordStaffRoleId", label: "Discord Staff Role ID (Who to ping)", placeholder: "123456789...", required: false },
@@ -5714,7 +5731,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                             <p className="text-muted-foreground text-[11px] mt-1 font-sans">Discord: Server Settings → Integrations → Webhooks → New Webhook → Copy URL</p>
                             <button
                               type="button"
-                              disabled={webhookTestLoading || !(siteForm as any).discordWebhookUrl}
+                              disabled={webhookTestLoading || (!siteForm.discordWebhookUrl && !siteSecretsMeta.hasDiscordWebhookUrl)}
                               onClick={async () => {
                                 setWebhookTestLoading(true);
                                 setWebhookTestResult(null);
