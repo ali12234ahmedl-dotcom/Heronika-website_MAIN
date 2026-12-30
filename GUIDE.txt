@@ -59,12 +59,14 @@ TESTING LOCALLY (ON YOUR PC, NOT HOSTING)
 
 ============================================================
 ADMIN PANEL
-============================================================
+------------------------------------------------------------
   URL:       yoursite.pages.dev/admin
   Username:  admin
-  Password:  admin123
+  Password:  Set ADMIN_BOOTSTRAP_PASSWORD (min 12 chars) in
+             Cloudflare Pages env vars for initial setup.
 
-  ⚠ Change your password after first login!
+  ⚠ Remove ADMIN_BOOTSTRAP_PASSWORD and change your password
+    after first login!
 
   The database is created automatically on first visit
   (tables + starter content are seeded by the site itself).
@@ -72,11 +74,13 @@ ADMIN PANEL
 ============================================================
 FIRST-TIME SETUP ON THE LIVE SITE
 ============================================================
-  1. Open yoursite.pages.dev — it creates the database automatically
-  2. Go to /admin and log in with admin / admin123
-  3. Change the admin password immediately
-  4. Fill in your server name, IP, Discord link, colors, logo
-  5. Add your shop items, gamemodes, rules, staff, announcements
+  1. Set TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, JWT_SECRET, and
+     ADMIN_BOOTSTRAP_PASSWORD (min 12 chars)
+  2. Open yoursite.pages.dev — it creates the database automatically
+  3. Go to /admin and log in with admin and your bootstrap password
+  4. Change the admin password immediately and remove ADMIN_BOOTSTRAP_PASSWORD
+  5. Fill in your server name, IP, Discord link, colors, logo
+  6. Add your shop items, gamemodes, rules, staff, announcements
 
 ============================================================
 STRUCTURE (WHERE STUFF LIVES)

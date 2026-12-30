@@ -3,6 +3,8 @@ dist/
 .wrangler/
 .nexcore-config.json
 .env
+.env.local
+.env.*.local
 .dev.vars
 api-server/public/
 *.log

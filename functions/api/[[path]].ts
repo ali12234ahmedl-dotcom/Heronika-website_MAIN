@@ -6,18 +6,28 @@ import { initDb } from "../lib/init";
 import { signToken, verifyToken, ADMIN_TOKEN_TTL_SEC, PLAYER_TOKEN_TTL_SEC, type TokenPayload } from "../lib/jwt";
 import { hashPassword, verifyPassword, needsRehash, MIN_PASSWORD_LENGTH } from "../lib/password";
 import {
+  ADMIN_COOKIE_NAME,
   ADMIN_VALID_ROLES,
   EMAIL_CODE_MAX_ATTEMPTS,
   EMAIL_CODE_TTL_MS,
   MAX_LOGO_BYTES,
   MemoryRateLimiter,
+  PLAYER_COOKIE_NAME,
+  buildSessionCookie,
+  clearSessionCookie,
   constantTimeEqual,
+  containsPrivilegedPermission,
   formatCents,
   generateSecureCode,
+  getRoleRank,
   hasAnyStaffPrivilege,
+  hasElevatedStaffRole,
   hasStaffRole,
   hashVerificationCode,
   isAllowedLogoMime,
+  isAllowedMutationOrigin,
+  isTrueOwner,
+  parseCookie,
   parseOverridesObject,
   parsePriceToCents,
   pickPublicSettings,
@@ -40,6 +50,7 @@ interface Env {
   CORS_ORIGINS?: string;
   LOGO_ALLOWED_HOSTS?: string;
   PAYMENT_WEBHOOK_SECRET?: string;
+  ADMIN_BOOTSTRAP_PASSWORD?: string;
   /**
    * Shared secret for the Discord bot's /bot/sync call. The bot holds this
    * instead of a database credential, so losing it costs one endpoint rather
@@ -151,7 +162,9 @@ function getDb(env: Env): { db: Db; client: Client } {
 async function ensureReady(env: Env): Promise<{ db: Db; client: Client }> {
   const { db, client } = getDb(env);
   if (!initPromise) {
-    initPromise = initDb(client, db).catch((err) => {
+    initPromise = initDb(client, db, {
+      adminBootstrapPassword: env.ADMIN_BOOTSTRAP_PASSWORD,
+    }).catch((err) => {
       initPromise = null;
       throw err;
     });
@@ -168,6 +181,32 @@ function json(data: unknown, status = 200): Response {
     status,
     headers: { "Content-Type": "application/json" },
   });
+}
+
+function jsonWithCookies(data: unknown, cookies: string[], status = 200): Response {
+  const headers = new Headers({ "Content-Type": "application/json" });
+  for (const c of cookies) headers.append("Set-Cookie", c);
+  return new Response(JSON.stringify(data), { status, headers });
+}
+
+function extractAuthToken(
+  ctx: HandlerCtx,
+  cookieName: string,
+): { token: string | null; csrfError?: Response } {
+  const authHeader = ctx.request.headers.get("authorization");
+  if (authHeader?.startsWith("Bearer ")) {
+    const t = authHeader.slice(7).trim();
+    if (t) return { token: t };
+  }
+  const cookieToken = parseCookie(ctx.request.headers.get("cookie"), cookieName);
+  if (!cookieToken) return { token: null };
+  const method = ctx.request.method.toUpperCase();
+  if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
+    if (!isAllowedMutationOrigin(ctx.request, ctx.env.CORS_ORIGINS)) {
+      return { token: null, csrfError: error("Cross-origin request blocked", 403) };
+    }
+  }
+  return { token: cookieToken };
 }
 
 function error(message: string, status = 500): Response {
@@ -204,9 +243,9 @@ async function writeAuditLog(
     let actorRole = actorOverride?.role || ctx.admin?.role || "";
 
     if (!actor) {
-      const authHeader = ctx.request.headers.get("authorization");
-      if (authHeader?.startsWith("Bearer ")) {
-        const payload = await verifyToken(authHeader.slice(7), getSecret(ctx.env));
+      const adminTok = extractAuthToken(ctx, ADMIN_COOKIE_NAME).token;
+      if (adminTok) {
+        const payload = await verifyToken(adminTok, getSecret(ctx.env));
         if (payload?.username) {
           actor = payload.username;
           actorRole = payload.role || "";
@@ -643,9 +682,10 @@ function parseJsonStringArray(raw: unknown): string[] {
 }
 
 async function requireAdmin(ctx: HandlerCtx): Promise<TokenPayload | Response> {
-  const authHeader = ctx.request.headers.get("authorization");
-  if (!authHeader?.startsWith("Bearer ")) return error("Unauthorized", 401);
-  const payload = await verifyToken(authHeader.slice(7), getSecret(ctx.env));
+  const { token, csrfError } = extractAuthToken(ctx, ADMIN_COOKIE_NAME);
+  if (csrfError) return csrfError;
+  if (!token) return error("Unauthorized", 401);
+  const payload = await verifyToken(token, getSecret(ctx.env));
   if (!payload) return error("Invalid or expired token", 401);
 
   // Strictly reject player tokens and require explicit admin token type
@@ -723,44 +763,49 @@ async function getVerifiedChatActor(ctx: HandlerCtx): Promise<{
   role: string;
   isStaff: boolean;
 } | null> {
-  const authHeader = ctx.request.headers.get("authorization");
-  if (!authHeader?.startsWith("Bearer ")) return null;
-  const payload = await verifyToken(authHeader.slice(7), getSecret(ctx.env));
-  if (!payload) return null;
+  const candidates: Array<string | null> = [
+    extractAuthToken(ctx, ADMIN_COOKIE_NAME).token,
+    extractAuthToken(ctx, PLAYER_COOKIE_NAME).token,
+  ];
+  for (const token of candidates) {
+    if (!token) continue;
+    const payload = await verifyToken(token, getSecret(ctx.env));
+    if (!payload) continue;
 
-  if (payload.type === "admin") {
-    const adminRes = await requireAdmin(ctx);
-    if (adminRes instanceof Response) return null;
-    return {
-      id: adminRes.id,
-      type: "admin",
-      username: adminRes.username,
-      minecraftUsername: typeof adminRes.minecraftUsername === "string" ? adminRes.minecraftUsername : undefined,
-      role: String(adminRes.role || "staff").toLowerCase(),
-      isStaff: true,
-    };
-  }
+    if (payload.type === "admin") {
+      const adminRes = await requireAdmin(ctx);
+      if (adminRes instanceof Response) continue;
+      return {
+        id: adminRes.id,
+        type: "admin",
+        username: adminRes.username,
+        minecraftUsername: typeof adminRes.minecraftUsername === "string" ? adminRes.minecraftUsername : undefined,
+        role: String(adminRes.role || "staff").toLowerCase(),
+        isStaff: true,
+      };
+    }
 
-  if (payload.type === "player") {
-    const playerRes = await requirePlayer(ctx);
-    if (playerRes instanceof Response) return null;
-    const role = String(playerRes.role || "player").toLowerCase();
-    return {
-      id: playerRes.id,
-      type: "player",
-      username: playerRes.username,
-      minecraftUsername: typeof playerRes.minecraftUsername === "string" ? playerRes.minecraftUsername : undefined,
-      role,
-      isStaff: hasStaffRole(role),
-    };
+    if (payload.type === "player") {
+      const playerRes = await requirePlayer(ctx);
+      if (playerRes instanceof Response) continue;
+      const role = String(playerRes.role || "player").toLowerCase();
+      return {
+        id: playerRes.id,
+        type: "player",
+        username: playerRes.username,
+        minecraftUsername: typeof playerRes.minecraftUsername === "string" ? playerRes.minecraftUsername : undefined,
+        role,
+        isStaff: hasStaffRole(role),
+      };
+    }
   }
 
   return null;
 }
 
 async function getOptionalPlayer(ctx: HandlerCtx): Promise<TokenPayload | null> {
-  const authHeader = ctx.request.headers.get("authorization");
-  if (!authHeader?.startsWith("Bearer ")) return null;
+  const { token, csrfError } = extractAuthToken(ctx, PLAYER_COOKIE_NAME);
+  if (csrfError || !token) return null;
   const res = await requirePlayer(ctx);
   return res instanceof Response ? null : res;
 }
@@ -826,6 +871,7 @@ async function hasEffectivePermission(ctx: HandlerCtx, admin: TokenPayload, perm
   if (["manage_staff_apps", "manage_builder_apps", "manage_dev_apps", "manage_ban_appeals", "manage_mute_appeals", "manage_reports"].includes(permKey)) {
     if (directPerms.includes("manage_appeals") || directPerms.includes("manage_staff")) return true;
   }
+  if (permKey === "manage_partners" && directPerms.includes("manage_content")) return true;
 
   return false;
 }
@@ -926,9 +972,10 @@ function parseRoleColors(raw: unknown): Record<string, { start: string; end: str
 }
 
 async function requirePlayer(ctx: HandlerCtx): Promise<TokenPayload | Response> {
-  const authHeader = ctx.request.headers.get("authorization");
-  if (!authHeader?.startsWith("Bearer ")) return error("Login required", 401);
-  const payload = await verifyToken(authHeader.slice(7), getSecret(ctx.env));
+  const { token, csrfError } = extractAuthToken(ctx, PLAYER_COOKIE_NAME);
+  if (csrfError) return csrfError;
+  if (!token) return error("Login required", 401);
+  const payload = await verifyToken(token, getSecret(ctx.env));
   if (!payload) return error("Invalid or expired token", 401);
   if (payload.type !== "player") return error("Invalid token type", 401);
 
@@ -1174,17 +1221,19 @@ route("POST", ["admin", "login"], async (ctx) => {
       tv: adminUser.tokenVersion ?? 0,
     }, getSecret(ctx.env), ADMIN_TOKEN_TTL_SEC);
 
-    return json({
-      token,
-      id: adminUser.id,
-      username: adminUser.username,
-      role: adminUser.role,
-      permissions: parsedPerms,
-      overrides: parsedOverrides,
-      avatarUrl: adminUser.avatarUrl,
-      roleStartColor: adminUser.roleStartColor,
-      roleEndColor: adminUser.roleEndColor,
-    });
+    return jsonWithCookies(
+      {
+        id: adminUser.id,
+        username: adminUser.username,
+        role: adminUser.role,
+        permissions: parsedPerms,
+        overrides: parsedOverrides,
+        avatarUrl: adminUser.avatarUrl,
+        roleStartColor: adminUser.roleStartColor,
+        roleEndColor: adminUser.roleEndColor,
+      },
+      [buildSessionCookie(ADMIN_COOKIE_NAME, token, ADMIN_TOKEN_TTL_SEC, ctx.request)],
+    );
   }
 
   // 2. Check playersTable for staff accounts!
@@ -1243,17 +1292,26 @@ route("POST", ["admin", "login"], async (ctx) => {
     tv: playerUser.tokenVersion ?? 0,
   }, getSecret(ctx.env), ADMIN_TOKEN_TTL_SEC);
 
-  return json({
-    token,
-    id: playerUser.id,
-    username: playerUser.username,
-    minecraftUsername: playerUser.minecraftUsername,
-    role: playerUser.role,
-    permissions: [],
-    overrides: parsedOverrides,
-    avatarUrl: null,
-  });
+  return jsonWithCookies(
+    {
+      id: playerUser.id,
+      username: playerUser.username,
+      minecraftUsername: playerUser.minecraftUsername,
+      role: playerUser.role,
+      permissions: [],
+      overrides: parsedOverrides,
+      avatarUrl: null,
+    },
+    [buildSessionCookie(ADMIN_COOKIE_NAME, token, ADMIN_TOKEN_TTL_SEC, ctx.request)],
+  );
 });
+
+route("POST", ["admin", "logout"], (ctx) => {
+  return jsonWithCookies(
+    { ok: true },
+    [clearSessionCookie(ADMIN_COOKIE_NAME, ctx.request)],
+  );
+}, false);
 
 route("POST", ["admin", "register"], async (ctx) => {
   const adminRes = await requireOwnerOf(ctx);
@@ -1265,6 +1323,17 @@ route("POST", ["admin", "register"], async (ctx) => {
   }
   const roleClean = String(role).trim();
   if (!roleClean || !/^[\w\s+\-.]+$/i.test(roleClean)) return error("Invalid role name. Use letters, numbers, spaces, +, - only.", 400);
+
+  const callerIsTrueOwner = isTrueOwner(adminRes.role);
+  const callerRank = getRoleRank(adminRes.role);
+  const targetRank = getRoleRank(roleClean);
+  if (!callerIsTrueOwner && (hasElevatedStaffRole(roleClean) || targetRank >= callerRank)) {
+    return error("Only owners can create owner, admin, or supervisor accounts.", 403);
+  }
+  if (!callerIsTrueOwner && (containsPrivilegedPermission(permissions) || containsPrivilegedPermission(overrides))) {
+    return error("Only owners can grant privileged permissions.", 403);
+  }
+
   const hash = await hashPassword(String(password));
   try {
     const permsStr = Array.isArray(permissions) ? JSON.stringify(permissions) : (permissions ? String(permissions) : null);
@@ -1778,7 +1847,7 @@ route("PATCH", ["public-chat", ":id"], async (ctx) => {
 });
 
 route("GET", ["admin", "public-chat"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_chat");
   if (adminRes instanceof Response) return adminRes;
   const url = new URL(ctx.request.url);
   const query = url.searchParams.get("query")?.trim();
@@ -1848,7 +1917,7 @@ route("DELETE", ["public-chat", ":id"], async (ctx) => {
 });
 
 route("DELETE", ["admin", "public-chat", ":id"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_chat");
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
   if (isNaN(id)) return error("Invalid message ID", 400);
@@ -1893,6 +1962,7 @@ route("PUT", ["admin", "role-colors"], async (ctx) => {
   const adminRes = await requireRoleManager(ctx);
   if (adminRes instanceof Response) return adminRes;
   const body = (ctx.body as Record<string, any>) || {};
+  const callerIsTrueOwner = isTrueOwner(adminRes.role);
   const clean: Record<string, { start: string; end: string; name?: string; permissions?: string[] }> = {};
   for (const [role, c] of Object.entries(body)) {
     const rawStart = String(c?.start || "").trim();
@@ -1901,6 +1971,12 @@ route("PUT", ["admin", "role-colors"], async (ctx) => {
     const rawPerms = Array.isArray(c?.permissions)
       ? c.permissions.map((p: any) => String(p).trim()).filter(Boolean)
       : undefined;
+    if (!callerIsTrueOwner && rawPerms && containsPrivilegedPermission(rawPerms)) {
+      return error("Only owners can grant privileged role permissions.", 403);
+    }
+    if (!callerIsTrueOwner && isTrueOwner(role)) {
+      return error("Only owners can modify owner role settings.", 403);
+    }
     if (rawStart && rawEnd) {
       clean[role.trim()] = {
         start: rawStart,
@@ -1949,9 +2025,37 @@ route("PATCH", ["admin", "users", ":id"], async (ctx) => {
   const adminRes = await requireOwnerOf(ctx);
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
+  if (!Number.isInteger(id) || id <= 0) return error("Invalid user ID", 400);
+
+  const [targetUser] = await ctx.db
+    .select()
+    .from(schema.adminUsersTable)
+    .where(eq(schema.adminUsersTable.id, id))
+    .limit(1);
+  if (!targetUser) return error("User not found", 404);
+
+  const callerIsTrueOwner = isTrueOwner(adminRes.role);
+  const callerRank = getRoleRank(adminRes.role);
+  const targetRank = getRoleRank(targetUser.role);
+  if (!callerIsTrueOwner && (isTrueOwner(targetUser.role) || targetRank >= callerRank)) {
+    return error("You cannot modify an account with an equal or higher role.", 403);
+  }
+
   const body = ctx.body as any || {};
   const { role, password, username, roleStartColor, roleEndColor, overrides } = body;
-  if (role && !/^[\w\s+\-.]+$/i.test(String(role).trim())) return error("Invalid role name. Use letters, numbers, spaces, +, - only.", 400);
+  if (role !== undefined) {
+    if (!/^[\w\s+\-.]+$/i.test(String(role).trim())) return error("Invalid role name. Use letters, numbers, spaces, +, - only.", 400);
+    if (!callerIsTrueOwner && (hasElevatedStaffRole(String(role)) || getRoleRank(String(role)) >= callerRank)) {
+      return error("Only owners can assign owner, admin, or supervisor roles.", 403);
+    }
+  }
+  if (!callerIsTrueOwner && ("permissions" in body && containsPrivilegedPermission(body.permissions))) {
+    return error("Only owners can grant privileged permissions.", 403);
+  }
+  if (!callerIsTrueOwner && ("overrides" in body && containsPrivilegedPermission(body.overrides))) {
+    return error("Only owners can grant privileged permission overrides.", 403);
+  }
+
   const updates: Record<string, unknown> = {};
   if (role !== undefined) updates.role = role;
   if (username !== undefined) {
@@ -1999,6 +2103,32 @@ route("DELETE", ["admin", "users", ":id"], async (ctx) => {
   const admin = await requireOwnerOf(ctx);
   if (admin instanceof Response) return admin;
   const id = Number(ctx.pathParams.id);
+  if (!Number.isInteger(id) || id <= 0) return error("Invalid user ID", 400);
+  if (!admin.isPlayer && admin.id === id) {
+    return error("You cannot delete your own admin account.", 400);
+  }
+
+  const [targetUser] = await ctx.db
+    .select({ id: schema.adminUsersTable.id, username: schema.adminUsersTable.username, role: schema.adminUsersTable.role })
+    .from(schema.adminUsersTable)
+    .where(eq(schema.adminUsersTable.id, id))
+    .limit(1);
+  if (!targetUser) return error("User not found", 404);
+
+  const callerIsTrueOwner = isTrueOwner(admin.role);
+  const callerRank = getRoleRank(admin.role);
+  if (!callerIsTrueOwner && (isTrueOwner(targetUser.role) || getRoleRank(targetUser.role) >= callerRank)) {
+    return error("You cannot delete an account with an equal or higher role.", 403);
+  }
+
+  if (isTrueOwner(targetUser.role)) {
+    const allAdmins = await ctx.db.select({ id: schema.adminUsersTable.id, role: schema.adminUsersTable.role }).from(schema.adminUsersTable);
+    const remainingOwners = allAdmins.filter((a) => a.id !== id && isTrueOwner(a.role));
+    if (remainingOwners.length === 0) {
+      return error("Cannot delete the last owner account.", 400);
+    }
+  }
+
   const [deleted] = await ctx.db
     .delete(schema.adminUsersTable)
     .where(eq(schema.adminUsersTable.id, id))
@@ -2223,7 +2353,10 @@ route("POST", ["players", "reset-password-with-code"], async (ctx) => {
     getSecret(ctx.env),
     PLAYER_TOKEN_TTL_SEC,
   );
-  return json({ token, id: player.id, username: player.username, minecraftUsername: player.minecraftUsername, email: player.email, role });
+  return jsonWithCookies(
+    { id: player.id, username: player.username, minecraftUsername: player.minecraftUsername, email: player.email, role },
+    [buildSessionCookie(PLAYER_COOKIE_NAME, token, PLAYER_TOKEN_TTL_SEC, ctx.request)],
+  );
 });
 
 route("POST", ["players", "register"], async (ctx) => {
@@ -2262,7 +2395,11 @@ route("POST", ["players", "register"], async (ctx) => {
       getSecret(ctx.env),
       PLAYER_TOKEN_TTL_SEC,
     );
-    return json({ token, id: created.id, username: created.username, minecraftUsername: created.minecraftUsername, email: created.email ?? null, role: created.role ?? "player" }, 201);
+    return jsonWithCookies(
+      { id: created.id, username: created.username, minecraftUsername: created.minecraftUsername, email: created.email ?? null, role: created.role ?? "player" },
+      [buildSessionCookie(PLAYER_COOKIE_NAME, token, PLAYER_TOKEN_TTL_SEC, ctx.request)],
+      201,
+    );
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.toLowerCase().includes("unique")) return error("Username or email already registered", 409);
@@ -2325,8 +2462,21 @@ route("POST", ["players", "login"], async (ctx) => {
     getSecret(ctx.env),
     PLAYER_TOKEN_TTL_SEC,
   );
-  return json({ token, id: player.id, username: player.username, minecraftUsername: player.minecraftUsername, email: player.email ?? null, role });
+  return jsonWithCookies(
+    { id: player.id, username: player.username, minecraftUsername: player.minecraftUsername, email: player.email ?? null, role },
+    [buildSessionCookie(PLAYER_COOKIE_NAME, token, PLAYER_TOKEN_TTL_SEC, ctx.request)],
+  );
 });
+
+route("POST", ["players", "logout"], (ctx) => {
+  return jsonWithCookies(
+    { ok: true },
+    [
+      clearSessionCookie(PLAYER_COOKIE_NAME, ctx.request),
+      clearSessionCookie(ADMIN_COOKIE_NAME, ctx.request),
+    ],
+  );
+}, false);
 
 route("GET", ["players", "me"], async (ctx) => {
   const payload = await requirePlayer(ctx);
@@ -2393,7 +2543,10 @@ route("PATCH", ["players", "me"], async (ctx) => {
     getSecret(ctx.env),
     PLAYER_TOKEN_TTL_SEC,
   );
-  return json({ token, id: fresh.id, username: fresh.username, minecraftUsername: fresh.minecraftUsername, email: fresh.email ?? null, role: fresh.role ?? "player" });
+  return jsonWithCookies(
+    { id: fresh.id, username: fresh.username, minecraftUsername: fresh.minecraftUsername, email: fresh.email ?? null, role: fresh.role ?? "player" },
+    [buildSessionCookie(PLAYER_COOKIE_NAME, token, PLAYER_TOKEN_TTL_SEC, ctx.request)],
+  );
 });
 
 route("POST", ["players", "change-password"], async (ctx) => {
@@ -2432,7 +2585,10 @@ route("POST", ["players", "change-password"], async (ctx) => {
     getSecret(ctx.env),
     PLAYER_TOKEN_TTL_SEC,
   );
-  return json({ ok: true, token });
+  return jsonWithCookies(
+    { ok: true },
+    [buildSessionCookie(PLAYER_COOKIE_NAME, token, PLAYER_TOKEN_TTL_SEC, ctx.request)],
+  );
 });
 
 route("DELETE", ["players", "me"], async (ctx) => {
@@ -2446,7 +2602,13 @@ route("DELETE", ["players", "me"], async (ctx) => {
   await ctx.db.delete(schema.ordersTable).where(eq(schema.ordersTable.playerId, row.id));
   await ctx.db.delete(schema.votesTable).where(eq(schema.votesTable.playerUsername, row.username));
   await ctx.db.delete(schema.playersTable).where(eq(schema.playersTable.id, row.id));
-  return json({ ok: true });
+  return jsonWithCookies(
+    { ok: true },
+    [
+      clearSessionCookie(PLAYER_COOKIE_NAME, ctx.request),
+      clearSessionCookie(ADMIN_COOKIE_NAME, ctx.request),
+    ],
+  );
 });
 
 route("POST", ["players", "claim-admin"], async (ctx) => {
@@ -2478,11 +2640,14 @@ route("POST", ["players", "claim-admin"], async (ctx) => {
     getSecret(ctx.env),
     ADMIN_TOKEN_TTL_SEC,
   );
-  return json({ token: adminToken });
+  return jsonWithCookies(
+    { ok: true },
+    [buildSessionCookie(ADMIN_COOKIE_NAME, adminToken, ADMIN_TOKEN_TTL_SEC, ctx.request)],
+  );
 });
 
 route("GET", ["players", "profile", ":ign"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_players");
   if (adminRes instanceof Response) return adminRes;
   const ign = String(ctx.pathParams.ign || "").trim().toLowerCase();
   if (!ign) return error("IGN is required", 400);
@@ -2565,8 +2730,16 @@ route("PATCH", ["players", ":id", "role"], async (ctx) => {
   const adminRes = await requirePermission(ctx, "manage_players");
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
+  if (!Number.isInteger(id) || id <= 0) return error("Invalid player ID", 400);
   const { role } = ctx.body as any || {};
   if (!role) return error("Role is required", 400);
+
+  const [targetPlayer] = await ctx.db
+    .select({ id: schema.playersTable.id, role: schema.playersTable.role })
+    .from(schema.playersTable)
+    .where(eq(schema.playersTable.id, id))
+    .limit(1);
+  if (!targetPlayer) return error("Player not found", 404);
 
   let rolesArr: string[] = [];
   if (Array.isArray(role)) {
@@ -2582,6 +2755,11 @@ route("PATCH", ["players", ":id", "role"], async (ctx) => {
   }
   if (rolesArr.length === 0) rolesArr = ["player"];
   const normalizedRole = rolesArr.join(",");
+
+  const callerIsTrueOwner = isTrueOwner(adminRes.role);
+  if (!callerIsTrueOwner && (hasElevatedStaffRole(targetPlayer.role) || hasElevatedStaffRole(normalizedRole))) {
+    return error("Only owners can assign or modify elevated staff roles.", 403);
+  }
 
   const [updated] = await ctx.db
     .update(schema.playersTable)
@@ -2609,7 +2787,24 @@ route("PATCH", ["players", ":id"], async (ctx) => {
   const adminRes = await requirePermission(ctx, "manage_players");
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
+  if (!Number.isInteger(id) || id <= 0) return error("Invalid player ID", 400);
+
+  const [targetPlayer] = await ctx.db
+    .select({ id: schema.playersTable.id, role: schema.playersTable.role })
+    .from(schema.playersTable)
+    .where(eq(schema.playersTable.id, id))
+    .limit(1);
+  if (!targetPlayer) return error("Player not found", 404);
+
   const { minecraftUsername, email, newPassword, overrides } = ctx.body as any || {};
+  const callerIsTrueOwner = isTrueOwner(adminRes.role);
+  if (!callerIsTrueOwner && hasElevatedStaffRole(targetPlayer.role)) {
+    return error("Only owners can modify elevated staff player accounts.", 403);
+  }
+  if (overrides !== undefined && !callerIsTrueOwner) {
+    return error("Only owners can modify permission overrides.", 403);
+  }
+
   const updates: Record<string, unknown> = {};
   if (minecraftUsername !== undefined) updates.minecraftUsername = minecraftUsername;
   if (email !== undefined) updates.email = email || null;
@@ -2645,15 +2840,24 @@ route("PATCH", ["players", ":id"], async (ctx) => {
 });
 
 route("PATCH", ["players", ":id", "suspend"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_players");
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
+  if (!Number.isInteger(id) || id <= 0) return error("Invalid player ID", 400);
   const [current] = await ctx.db
-    .select({ suspended: schema.playersTable.suspended, username: schema.playersTable.username, minecraftUsername: schema.playersTable.minecraftUsername })
+    .select({
+      suspended: schema.playersTable.suspended,
+      role: schema.playersTable.role,
+      username: schema.playersTable.username,
+      minecraftUsername: schema.playersTable.minecraftUsername,
+    })
     .from(schema.playersTable)
     .where(eq(schema.playersTable.id, id))
     .limit(1);
   if (!current) return error("Player not found", 404);
+  if (!isTrueOwner(adminRes.role) && hasElevatedStaffRole(current.role)) {
+    return error("Only owners can suspend elevated staff accounts.", 403);
+  }
   const [updated] = await ctx.db
     .update(schema.playersTable)
     .set({
@@ -2676,9 +2880,19 @@ route("PATCH", ["players", ":id", "suspend"], async (ctx) => {
 });
 
 route("DELETE", ["players", ":id"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_players");
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
+  if (!Number.isInteger(id) || id <= 0) return error("Invalid player ID", 400);
+  const [current] = await ctx.db
+    .select({ id: schema.playersTable.id, role: schema.playersTable.role })
+    .from(schema.playersTable)
+    .where(eq(schema.playersTable.id, id))
+    .limit(1);
+  if (!current) return error("Player not found", 404);
+  if (!isTrueOwner(adminRes.role) && hasElevatedStaffRole(current.role)) {
+    return error("Only owners can delete elevated staff accounts.", 403);
+  }
   const [deleted] = await ctx.db
     .delete(schema.playersTable)
     .where(eq(schema.playersTable.id, id))
@@ -2809,8 +3023,27 @@ route("POST", ["orders", "payment-webhook"], async (ctx) => {
     return error("Unsupported payment status", 400);
   }
 
+  const ref = String(paymentReference).trim().slice(0, 120);
+  if (!ref) return error("Invalid paymentReference", 400);
+
   const [order] = await ctx.db.select().from(schema.ordersTable).where(eq(schema.ordersTable.id, id)).limit(1);
   if (!order) return error("Order not found", 404);
+
+  if (order.paymentVerified) {
+    if (order.paymentReference === ref) {
+      return json({ ok: true, duplicate: true, order });
+    }
+    return error("Order has already been paid with a different payment reference", 409);
+  }
+
+  const [existingRef] = await ctx.db
+    .select({ id: schema.ordersTable.id })
+    .from(schema.ordersTable)
+    .where(eq(schema.ordersTable.paymentReference, ref))
+    .limit(1);
+  if (existingRef && existingRef.id !== id) {
+    return error("Payment reference has already been used for another order", 409);
+  }
 
   const expectedCents = parsePriceToCents(order.price);
   const paidCents = parsePriceToCents(paidAmount);
@@ -2818,16 +3051,28 @@ route("POST", ["orders", "payment-webhook"], async (ctx) => {
     return error("Paid amount does not match order total", 400);
   }
 
-  const [updated] = await ctx.db
-    .update(schema.ordersTable)
-    .set({
-      paymentVerified: true,
-      paymentReference: String(paymentReference).trim().slice(0, 120),
-      status: "confirmed",
-      updatedAt: new Date(),
-    })
-    .where(eq(schema.ordersTable.id, id))
-    .returning();
+  let updated;
+  try {
+    [updated] = await ctx.db
+      .update(schema.ordersTable)
+      .set({
+        paymentVerified: true,
+        paymentReference: ref,
+        status: "confirmed",
+        updatedAt: new Date(),
+      })
+      .where(and(eq(schema.ordersTable.id, id), eq(schema.ordersTable.paymentVerified, false)))
+      .returning();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.toLowerCase().includes("unique")) {
+      return error("Payment reference has already been used", 409);
+    }
+    throw err;
+  }
+  if (!updated) {
+    return error("Order was already verified", 409);
+  }
   await writeAuditLog(ctx, "verify_order_payment", `Order #${id}`, { paymentReference: updated.paymentReference }, { username: "payment-webhook", role: "system" });
   return json({ ok: true, order: updated });
 });
@@ -3159,7 +3404,7 @@ route("GET", ["store-items"], async (ctx) => {
 });
 
 route("GET", ["store-items", "all"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_store");
   if (adminRes instanceof Response) return adminRes;
   const items = await ctx.db
     .select()
@@ -3169,7 +3414,7 @@ route("GET", ["store-items", "all"], async (ctx) => {
 });
 
 route("POST", ["store-items"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_store");
   if (adminRes instanceof Response) return adminRes;
   const body = ctx.body as any || {};
   const [item] = await ctx.db
@@ -3193,7 +3438,7 @@ route("POST", ["store-items"], async (ctx) => {
 });
 
 route("PATCH", ["store-items", ":id"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_store");
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
   const body = ctx.body as any || {};
@@ -3217,7 +3462,7 @@ route("PATCH", ["store-items", ":id"], async (ctx) => {
 });
 
 route("DELETE", ["store-items", ":id"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_store");
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
   await ctx.db.delete(schema.storeItemsTable).where(eq(schema.storeItemsTable.id, id));
@@ -3235,14 +3480,14 @@ route("GET", ["gamemodes"], async (ctx) => {
 });
 
 route("GET", ["gamemodes", "all"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_gamemodes");
   if (adminRes instanceof Response) return adminRes;
   const modes = await ctx.db.select().from(schema.gamemodesTable).orderBy(asc(schema.gamemodesTable.displayOrder));
   return json(modes);
 });
 
 route("POST", ["gamemodes"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_gamemodes");
   if (adminRes instanceof Response) return adminRes;
   const body = ctx.body as any || {};
   const [mode] = await ctx.db
@@ -3262,7 +3507,7 @@ route("POST", ["gamemodes"], async (ctx) => {
 });
 
 route("PATCH", ["gamemodes", ":id"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_gamemodes");
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
   const body = ctx.body as any || {};
@@ -3282,7 +3527,7 @@ route("PATCH", ["gamemodes", ":id"], async (ctx) => {
 });
 
 route("DELETE", ["gamemodes", ":id"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_gamemodes");
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
   await ctx.db.delete(schema.gamemodesTable).where(eq(schema.gamemodesTable.id, id));
@@ -3311,7 +3556,7 @@ route("GET", ["vote-sites"], async (ctx) => {
 });
 
 route("GET", ["vote-sites", "all"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requireOwnerOf(ctx);
   if (adminRes instanceof Response) return adminRes;
   const rows = await ctx.db.select().from(schema.voteSitesTable).orderBy(asc(schema.voteSitesTable.displayOrder));
   return json(rows);
@@ -3379,7 +3624,7 @@ route("GET", ["faq"], async (ctx) => {
 });
 
 route("GET", ["faq", "all"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requireOwnerOf(ctx);
   if (adminRes instanceof Response) return adminRes;
   const items = await ctx.db.select().from(schema.faqItemsTable).orderBy(asc(schema.faqItemsTable.displayOrder));
   return json(items);
@@ -4517,14 +4762,14 @@ route("GET", ["partners"], async (ctx) => {
 });
 
 route("GET", ["partners", "all"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_partners");
   if (adminRes instanceof Response) return adminRes;
   const rows = await ctx.db.select().from(schema.partnersTable).orderBy(asc(schema.partnersTable.displayOrder), asc(schema.partnersTable.id));
   return json(rows);
 });
 
 route("POST", ["partners"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_partners");
   if (adminRes instanceof Response) return adminRes;
   const body = ctx.body as any || {};
   if (!body.name) return error("name required", 400);
@@ -4544,7 +4789,7 @@ route("POST", ["partners"], async (ctx) => {
 });
 
 route("PATCH", ["partners", ":id"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_partners");
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
   const body = ctx.body as any || {};
@@ -4563,7 +4808,7 @@ route("PATCH", ["partners", ":id"], async (ctx) => {
 });
 
 route("DELETE", ["partners", ":id"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_partners");
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
   await ctx.db.delete(schema.partnersTable).where(eq(schema.partnersTable.id, id));
@@ -4631,14 +4876,14 @@ route("POST", ["partners", "applications"], async (ctx) => {
 });
 
 route("GET", ["partners", "applications"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_partners");
   if (adminRes instanceof Response) return adminRes;
   const rows = await ctx.db.select().from(schema.partnerApplicationsTable).orderBy(desc(schema.partnerApplicationsTable.submittedAt));
   return json(rows);
 });
 
 route("PATCH", ["partners", "applications", ":id"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_partners");
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
   const { status, adminNotes } = ctx.body as any || {};
@@ -4693,7 +4938,7 @@ route("GET", ["support", "stats"], async (ctx) => {
 
 // ── Developer Applications ──────────────────────────────────────────────────;
 route("POST", ["partners", "applications", "toggle"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requireOwnerOf(ctx);
   if (adminRes instanceof Response) return adminRes;
   const { open } = ctx.body as any || {};
   await ctx.db.update(schema.siteSettingsTable).set({ partnerAppsOpen: !!open });
@@ -4720,7 +4965,7 @@ route("GET", ["announcements"], async (ctx) => {
 });
 
 route("POST", ["announcements"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_content");
   if (adminRes instanceof Response) return adminRes;
   const { title, body, type, pinned, notifyEmail = true } = ctx.body as any || {};
   if (!title?.toString().trim() || !body?.toString().trim()) {
@@ -4789,7 +5034,7 @@ route("POST", ["announcements"], async (ctx) => {
 });
 
 route("POST", ["announcements", ":id", "broadcast"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requireOwnerOf(ctx);
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
   const [announcement] = await ctx.db
@@ -4845,7 +5090,7 @@ route("POST", ["announcements", ":id", "broadcast"], async (ctx) => {
 });
 
 route("PATCH", ["announcements", ":id"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_content");
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
   const body = ctx.body as any || {};
@@ -4861,7 +5106,7 @@ route("PATCH", ["announcements", ":id"], async (ctx) => {
 });
 
 route("DELETE", ["announcements", ":id"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_content");
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
   await ctx.db.delete(schema.announcementsTable).where(eq(schema.announcementsTable.id, id));
@@ -4875,7 +5120,7 @@ route("GET", ["tier-tests"], async (ctx) => {
 });
 
 route("POST", ["admin", "tier-tests"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_tier_tests");
   if (adminRes instanceof Response) return adminRes;
   const { ign, tester, tier, photo } = ctx.body as any || {};
   if (!ign || !tier) return error("ign and tier are required", 400);
@@ -4894,7 +5139,7 @@ route("POST", ["admin", "tier-tests"], async (ctx) => {
 });
 
 route("PUT", ["admin", "tier-tests", ":id"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_tier_tests");
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
   const { ign, tester, tier, photo } = ctx.body as any || {};
@@ -4911,7 +5156,7 @@ route("PUT", ["admin", "tier-tests", ":id"], async (ctx) => {
 });
 
 route("DELETE", ["admin", "tier-tests", ":id"], async (ctx) => {
-  const adminRes = await requireAdmin(ctx);
+  const adminRes = await requirePermission(ctx, "manage_tier_tests");
   if (adminRes instanceof Response) return adminRes;
   const id = Number(ctx.pathParams.id);
   const [row] = await ctx.db.delete(schema.tierTestsTable).where(eq(schema.tierTestsTable.id, id)).returning({ id: schema.tierTestsTable.id, ign: schema.tierTestsTable.ign });

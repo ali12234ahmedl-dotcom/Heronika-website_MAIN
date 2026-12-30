@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { pool } from "../../lib/db/src/index.js";
-import { requireAuth, requireOwner } from "../middlewares/auth.js";
+import { requireAuth, requireOwner, requirePermission } from "../middlewares/auth.js";
 import { optionalPlayer, requirePlayer } from "../middlewares/playerAuth.js";
 import type { Request } from "express";
 
@@ -204,7 +204,7 @@ router.post("/", optionalPlayer, async (req, res) => {
   } finally { client.release(); }
 });
 
-router.get("/", requireAuth, async (_req, res) => {
+router.get("/", requireAuth, requirePermission("manage_builder_apps"), async (_req, res) => {
   const client = await pool.connect();
   try {
     const { rows } = await client.query("SELECT * FROM builder_applications ORDER BY submitted_at DESC");
@@ -212,7 +212,7 @@ router.get("/", requireAuth, async (_req, res) => {
   } finally { client.release(); }
 });
 
-router.patch("/:id", requireAuth, async (req, res) => {
+router.patch("/:id", requireAuth, requirePermission("manage_builder_apps"), async (req, res) => {
   const client = await pool.connect();
   try {
     const { status, adminNotes } = req.body;
@@ -245,7 +245,7 @@ router.post("/toggle", requireAuth, requireOwner, async (req, res) => {
   } finally { client.release(); }
 });
 
-router.delete("/:id", requireAuth, async (req, res) => {
+router.delete("/:id", requireAuth, requirePermission("manage_builder_apps"), async (req, res) => {
   const client = await pool.connect();
   try {
     const { rows } = await client.query("DELETE FROM builder_applications WHERE id = $1 RETURNING *", [req.params.id]);

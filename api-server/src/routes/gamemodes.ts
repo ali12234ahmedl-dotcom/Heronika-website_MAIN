@@ -2,7 +2,7 @@ import { Router } from "express";
 import { db } from "../../lib/db/src/index.js";
 import { gamemodesTable } from "../../lib/db/src/schema/index.js";
 import { eq, asc } from "drizzle-orm";
-import { requireAuth } from "../middlewares/auth.js";
+import { requireAuth, requirePermission } from "../middlewares/auth.js";
 
 const router = Router();
 
@@ -20,7 +20,7 @@ router.get("/", async (_req, res) => {
   }
 });
 
-router.get("/all", requireAuth, async (_req, res) => {
+router.get("/all", requireAuth, requirePermission("manage_gamemodes"), async (_req, res) => {
   try {
     const modes = await db
       .select()
@@ -33,7 +33,7 @@ router.get("/all", requireAuth, async (_req, res) => {
   }
 });
 
-router.post("/", requireAuth, async (req, res) => {
+router.post("/", requireAuth, requirePermission("manage_gamemodes"), async (req, res) => {
   try {
     const { title, icon, status, players, description, features, colorTheme, displayOrder } = req.body;
     const [mode] = await db.insert(gamemodesTable).values({
@@ -53,7 +53,7 @@ router.post("/", requireAuth, async (req, res) => {
   }
 });
 
-router.patch("/:id", requireAuth, async (req, res) => {
+router.patch("/:id", requireAuth, requirePermission("manage_gamemodes"), async (req, res) => {
   try {
     const id = parseInt(req.params.id);
     const { title, icon, status, players, description, features, colorTheme, displayOrder, active } = req.body;
@@ -77,7 +77,7 @@ router.patch("/:id", requireAuth, async (req, res) => {
   }
 });
 
-router.delete("/:id", requireAuth, async (req, res) => {
+router.delete("/:id", requireAuth, requirePermission("manage_gamemodes"), async (req, res) => {
   try {
     const id = parseInt(req.params.id);
     await db.delete(gamemodesTable).where(eq(gamemodesTable.id, id));

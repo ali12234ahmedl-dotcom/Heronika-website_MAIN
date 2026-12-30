@@ -6,7 +6,13 @@ import { eq, desc, and, sql, gt, or } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import rateLimit from "express-rate-limit";
 import { signPlayerToken, requirePlayer } from "../middlewares/playerAuth.js";
-import { requireAuth, signToken } from "../middlewares/auth.js";
+import {
+  requireAuth,
+  requirePermission,
+  isTrueOwner,
+  hasElevatedStaffRole,
+  signToken,
+} from "../middlewares/auth.js";
 import type { Request } from "express";
 import type { PlayerPayload } from "../middlewares/playerAuth.js";
 
@@ -61,9 +67,9 @@ const playerLoginLimiter = rateLimit({
 
 router.post("/register", async (req, res) => {
   try {
-    const { username, password, minecraftUsername, email } = req.body;
-    if (!username || !password || !minecraftUsername) {
-      res.status(400).json({ error: "username, password and minecraftUsername are required" });
+    const { username, password, minecraftUsername, email, code } = req.body;
+    if (!username || !password || !minecraftUsername || !email || !code) {
+      res.status(400).json({ error: "username, password, minecraftUsername, email, and verification code are required" });
       return;
     }
     if (username.length < 3 || username.length > 50) {
@@ -75,10 +81,40 @@ router.post("/register", async (req, res) => {
       return;
     }
 
+    const em = String(email).trim().toLowerCase();
+    const [verification] = await db
+      .select()
+      .from(emailCodesTable)
+      .where(and(
+        sql`lower(${emailCodesTable.email}) = ${em}`,
+        eq(emailCodesTable.purpose, "register"),
+        eq(emailCodesTable.used, false),
+      ))
+      .orderBy(desc(emailCodesTable.createdAt))
+      .limit(1);
+
+    if (!verification || verification.expiresAt < Date.now()) {
+      res.status(400).json({ error: "Invalid or expired verification code" });
+      return;
+    }
+    if ((verification.attempts ?? 0) >= EMAIL_CODE_MAX_ATTEMPTS) {
+      await db.update(emailCodesTable).set({ used: true }).where(eq(emailCodesTable.id, verification.id));
+      res.status(429).json({ error: "Too many failed attempts. Please request a new code." });
+      return;
+    }
+    const expectedHash = hashCode(String(code), em, "register", null);
+    if (!timingSafeHexEqual(verification.code, expectedHash)) {
+      const nextAttempts = (verification.attempts ?? 0) + 1;
+      await db.update(emailCodesTable).set({ attempts: nextAttempts, used: nextAttempts >= EMAIL_CODE_MAX_ATTEMPTS }).where(eq(emailCodesTable.id, verification.id));
+      res.status(nextAttempts >= EMAIL_CODE_MAX_ATTEMPTS ? 429 : 400).json({ error: "Invalid or expired verification code" });
+      return;
+    }
+    await db.update(emailCodesTable).set({ used: true }).where(eq(emailCodesTable.id, verification.id));
+
     const hash = await bcrypt.hash(password, 12);
     const [created] = await db
       .insert(playersTable)
-      .values({ username, passwordHash: hash, minecraftUsername, email: email || null, tokenVersion: 0 })
+      .values({ username, passwordHash: hash, minecraftUsername, email: em, tokenVersion: 0 })
       .returning({
         id: playersTable.id,
         username: playersTable.username,
@@ -338,7 +374,7 @@ router.post("/claim-admin", requirePlayer, async (req: Request & { player?: Play
   }
 });
 
-router.get("/profile/:ign", requireAuth, async (req, res) => {
+router.get("/profile/:ign", requireAuth, requirePermission("manage_players"), async (req, res) => {
   try {
     const ign = String(req.params.ign || "").trim().toLowerCase();
     if (!ign) { res.status(400).json({ error: "IGN is required" }); return; }
@@ -380,7 +416,7 @@ router.get("/profile/:ign", requireAuth, async (req, res) => {
   }
 });
 
-router.get("/", requireAuth, async (_req, res) => {
+router.get("/", requireAuth, requirePermission("manage_players"), async (_req, res) => {
   try {
     const players = await db.select({
       id: playersTable.id,
@@ -396,7 +432,7 @@ router.get("/", requireAuth, async (_req, res) => {
   } catch (err) { console.error(err); res.status(500).json({ error: "Failed to fetch players" }); }
 });
 
-router.get("/:id", requireAuth, async (req, res) => {
+router.get("/:id", requireAuth, requirePermission("manage_players"), async (req, res) => {
   try {
     const id = Number(req.params.id);
     const [player] = await db.select({
@@ -414,9 +450,13 @@ router.get("/:id", requireAuth, async (req, res) => {
   } catch (err) { console.error(err); res.status(500).json({ error: "Failed to fetch player" }); }
 });
 
-router.patch("/:id/role", requireAuth, async (req, res) => {
+router.patch("/:id/role", requireAuth, requirePermission("manage_players"), async (req, res) => {
   try {
     const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: "Invalid player ID" }); return; }
+    const [targetPlayer] = await db.select({ id: playersTable.id, role: playersTable.role }).from(playersTable).where(eq(playersTable.id, id)).limit(1);
+    if (!targetPlayer) { res.status(404).json({ error: "Player not found" }); return; }
+
     const { role } = req.body;
     if (!role) {
       res.status(400).json({ error: "Role is required" });
@@ -438,6 +478,12 @@ router.patch("/:id/role", requireAuth, async (req, res) => {
     if (rolesArr.length === 0) rolesArr = ["player"];
     const normalizedRole = rolesArr.join(",");
 
+    const callerRole = (req as any).admin?.role;
+    if (!isTrueOwner(callerRole) && (hasElevatedStaffRole(targetPlayer.role) || hasElevatedStaffRole(normalizedRole))) {
+      res.status(403).json({ error: "Only owners can assign or modify elevated staff roles." });
+      return;
+    }
+
     const [updated] = await db.update(playersTable).set({
       role: normalizedRole,
       tokenVersion: sql`COALESCE(${playersTable.tokenVersion}, 0) + 1`,
@@ -450,10 +496,23 @@ router.patch("/:id/role", requireAuth, async (req, res) => {
   } catch (err) { console.error(err); res.status(500).json({ error: "Failed to update role" }); }
 });
 
-router.patch("/:id", requireAuth, async (req, res) => {
+router.patch("/:id", requireAuth, requirePermission("manage_players"), async (req, res) => {
   try {
     const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: "Invalid player ID" }); return; }
+    const [targetPlayer] = await db.select({ id: playersTable.id, role: playersTable.role }).from(playersTable).where(eq(playersTable.id, id)).limit(1);
+    if (!targetPlayer) { res.status(404).json({ error: "Player not found" }); return; }
+
     const { minecraftUsername, email, newPassword, overrides } = req.body;
+    const callerRole = (req as any).admin?.role;
+    if (!isTrueOwner(callerRole) && hasElevatedStaffRole(targetPlayer.role)) {
+      res.status(403).json({ error: "Only owners can modify elevated staff player accounts." });
+      return;
+    }
+    if (overrides !== undefined && !isTrueOwner(callerRole)) {
+      res.status(403).json({ error: "Only owners can modify permission overrides." });
+      return;
+    }
     const updates: Record<string, unknown> = {};
     if (minecraftUsername !== undefined) updates.minecraftUsername = minecraftUsername;
     if (email !== undefined) updates.email = email || null;
@@ -488,11 +547,16 @@ router.patch("/:id", requireAuth, async (req, res) => {
   } catch (err) { console.error(err); res.status(500).json({ error: "Failed to update player" }); }
 });
 
-router.patch("/:id/suspend", requireAuth, async (req, res) => {
+router.patch("/:id/suspend", requireAuth, requirePermission("manage_players"), async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const [current] = await db.select({ suspended: playersTable.suspended }).from(playersTable).where(eq(playersTable.id, id)).limit(1);
+    if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: "Invalid player ID" }); return; }
+    const [current] = await db.select({ suspended: playersTable.suspended, role: playersTable.role }).from(playersTable).where(eq(playersTable.id, id)).limit(1);
     if (!current) { res.status(404).json({ error: "Player not found" }); return; }
+    if (!isTrueOwner((req as any).admin?.role) && hasElevatedStaffRole(current.role)) {
+      res.status(403).json({ error: "Only owners can suspend elevated staff accounts." });
+      return;
+    }
     const [updated] = await db.update(playersTable).set({
       suspended: !current.suspended,
       tokenVersion: sql`COALESCE(${playersTable.tokenVersion}, 0) + 1`,
@@ -509,9 +573,16 @@ router.patch("/:id/suspend", requireAuth, async (req, res) => {
   } catch (err) { console.error(err); res.status(500).json({ error: "Failed to toggle suspend" }); }
 });
 
-router.delete("/:id", requireAuth, async (req, res) => {
+router.delete("/:id", requireAuth, requirePermission("manage_players"), async (req, res) => {
   try {
     const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: "Invalid player ID" }); return; }
+    const [current] = await db.select({ id: playersTable.id, role: playersTable.role }).from(playersTable).where(eq(playersTable.id, id)).limit(1);
+    if (!current) { res.status(404).json({ error: "Player not found" }); return; }
+    if (!isTrueOwner((req as any).admin?.role) && hasElevatedStaffRole(current.role)) {
+      res.status(403).json({ error: "Only owners can delete elevated staff accounts." });
+      return;
+    }
     const [deleted] = await db.delete(playersTable).where(eq(playersTable.id, id)).returning({ id: playersTable.id });
     if (!deleted) { res.status(404).json({ error: "Player not found" }); return; }
     res.json({ success: true });

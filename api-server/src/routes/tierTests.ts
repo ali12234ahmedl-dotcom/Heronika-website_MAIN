@@ -2,7 +2,7 @@ import { Router, type Response, type Request, type IRouter } from "express";
 import { eq, asc } from "drizzle-orm";
 import { db } from "../../lib/db/src/index.js";
 import { tierTestsTable } from "../../lib/db/src/schema/index.js";
-import { requireAuth, type AdminPayload } from "../middlewares/auth.js";
+import { requireAuth, requirePermission, type AdminPayload } from "../middlewares/auth.js";
 
 type AuthReq = Request & { admin?: AdminPayload };
 const router: IRouter = Router();
@@ -74,13 +74,13 @@ const handleDelete = async (req: AuthReq, res: Response) => {
   }
 };
 
-router.post("/", requireAuth, handleCreate);
-router.post("/admin", requireAuth, handleCreate);
+router.post("/", requireAuth, requirePermission("manage_tier_tests"), handleCreate);
+router.post("/admin", requireAuth, requirePermission("manage_tier_tests"), handleCreate);
 
-router.put("/:id", requireAuth, handleUpdate);
-router.put("/admin/:id", requireAuth, handleUpdate);
+router.put("/:id", requireAuth, requirePermission("manage_tier_tests"), handleUpdate);
+router.put("/admin/:id", requireAuth, requirePermission("manage_tier_tests"), handleUpdate);
 
-router.delete("/:id", requireAuth, handleDelete);
-router.delete("/admin/:id", requireAuth, handleDelete);
+router.delete("/:id", requireAuth, requirePermission("manage_tier_tests"), handleDelete);
+router.delete("/admin/:id", requireAuth, requirePermission("manage_tier_tests"), handleDelete);
 
 export default router;

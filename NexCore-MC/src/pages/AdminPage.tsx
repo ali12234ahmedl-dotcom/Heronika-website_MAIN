@@ -759,7 +759,7 @@ function ApplicantProfileCard({
     let cancelled = false;
     setLoading(true);
     fetch(`${BASE}/api/players/profile/${encodeURIComponent(ign.trim())}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: "same-origin",
     })
       .then(r => (r.ok ? r.json() : Promise.reject()))
       .then(res => {
@@ -1093,7 +1093,7 @@ function TierTestsSection({ token }: { token: string }) {
     try {
       const r = await fetch(`${BASE}/api/admin/tier-tests`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ign: ign.trim(), tester: tester.trim(), tier, photo }),
       });
       const d = await r.json();
@@ -1106,9 +1106,9 @@ function TierTestsSection({ token }: { token: string }) {
 
   const remove = async (id: number) => {
     try {
-      let r = await fetch(`${BASE}/api/admin/tier-tests/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      let r = await fetch(`${BASE}/api/admin/tier-tests/${id}`, { method: "DELETE", credentials: "same-origin" });
       if (!r.ok) {
-        r = await fetch(`${BASE}/api/tier-tests/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+        r = await fetch(`${BASE}/api/tier-tests/${id}`, { method: "DELETE", credentials: "same-origin" });
       }
       if (!r.ok) {
         const d = await r.json().catch(() => ({}));
@@ -1231,11 +1231,9 @@ function TierTestsSection({ token }: { token: string }) {
 }
 
 function AdminPage() {
-  const [token, setToken] = useState<string | null>(() => {
-    return localStorage.getItem("admin_token");
-  });
+  const [token, setToken] = useState<string | null>(null);
   const [admin, setAdmin] = useState<AdminUser | null>(null);
-  const [authChecking, setAuthChecking] = useState<boolean>(() => Boolean(localStorage.getItem("admin_token")));
+  const [authChecking, setAuthChecking] = useState<boolean>(true);
   const [loginForm, setLoginForm] = useState({ username: "", password: "" });
   const [loginError, setLoginError] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
@@ -1818,7 +1816,7 @@ function AdminPage() {
     if (!token) return;
     setStatsLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/stats`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/stats`, { credentials: "same-origin" });
       if (r.ok) setStats(await r.json());
     } finally { setStatsLoading(false); }
   }, [token]);
@@ -1829,7 +1827,7 @@ function AdminPage() {
     try {
       const params = new URLSearchParams({ limit: String(AUDIT_PAGE_SIZE), offset: String((page - 1) * AUDIT_PAGE_SIZE) });
       if (actionFilter) params.set("action", actionFilter);
-      const r = await fetch(`${BASE}/api/admin/audit-log?${params}`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/admin/audit-log?${params}`, { credentials: "same-origin" });
       if (r.status === 401) { logout(); return; }
       if (r.ok) {
         const data = await r.json();
@@ -1845,7 +1843,7 @@ function AdminPage() {
     if (!token) return;
     setOrdersLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/orders`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/orders`, { credentials: "same-origin" });
       if (r.ok) setOrders(await r.json());
     } finally { setOrdersLoading(false); }
   }, [token]);
@@ -1854,7 +1852,7 @@ function AdminPage() {
     if (!token) return;
     setPlayersLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/players`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/players`, { credentials: "same-origin" });
       if (r.ok) setPlayers(await r.json());
     } finally { setPlayersLoading(false); }
   }, [token]);
@@ -1865,7 +1863,7 @@ function AdminPage() {
     setChatError("");
     try {
       const url = `${BASE}/api/admin/public-chat${query ? `?query=${encodeURIComponent(query)}` : ""}`;
-      const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(url, { credentials: "same-origin" });
       if (!r.ok) {
         setChatError(await r.text());
         setChatMessages([]);
@@ -1907,9 +1905,9 @@ function AdminPage() {
     if (!token) return;
     setStaffLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/admin/users`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/admin/users`, { credentials: "same-origin" });
       if (r.ok) setStaffList(await r.json());
-      const rc = await fetch(`${BASE}/api/admin/role-colors`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+      const rc = await fetch(`${BASE}/api/admin/role-colors`, { credentials: "same-origin", cache: 'no-store' });
       if (rc.ok) {
         const data = await rc.json();
         const merged = buildRoleColorBaseline(data && typeof data === "object" ? data : {});
@@ -1923,7 +1921,7 @@ function AdminPage() {
     if (!token) return;
     setStoreLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/store-items/all`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/store-items/all`, { credentials: "same-origin" });
       if (r.ok) setStoreItems(await r.json());
     } finally { setStoreLoading(false); }
   }, [token]);
@@ -1932,7 +1930,7 @@ function AdminPage() {
     if (!token) return;
     setGmsLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/gamemodes/all`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/gamemodes/all`, { credentials: "same-origin" });
       if (r.ok) setGamemodesList(await r.json());
     } finally { setGmsLoading(false); }
   }, [token]);
@@ -1983,7 +1981,7 @@ function AdminPage() {
     try {
       const url = storeEditingId ? `${BASE}/api/store-items/${storeEditingId}` : `${BASE}/api/store-items`;
       const method = storeEditingId ? "PATCH" : "POST";
-      const r = await fetch(url, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
+      const r = await fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       if (!r.ok) throw new Error(await r.text());
       setStoreFormOpen(false);
       fetchStoreItems();
@@ -1994,7 +1992,7 @@ function AdminPage() {
 
   const deleteStoreItem = async (id: number) => {
     if (!token) return;
-    await fetch(`${BASE}/api/store-items/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`${BASE}/api/store-items/${id}`, { method: "DELETE", credentials: "same-origin" });
     setStoreDeleteConfirm(null);
     fetchStoreItems();
   };
@@ -2024,7 +2022,7 @@ function AdminPage() {
     try {
       const url = gmEditingId ? `${BASE}/api/gamemodes/${gmEditingId}` : `${BASE}/api/gamemodes`;
       const method = gmEditingId ? "PATCH" : "POST";
-      const r = await fetch(url, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
+      const r = await fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       if (!r.ok) throw new Error(await r.text());
       setGmFormOpen(false);
       fetchGamemodes();
@@ -2035,7 +2033,7 @@ function AdminPage() {
 
   const deleteGamemode = async (id: number) => {
     if (!token) return;
-    await fetch(`${BASE}/api/gamemodes/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`${BASE}/api/gamemodes/${id}`, { method: "DELETE", credentials: "same-origin" });
     setGmDeleteConfirm(null);
     fetchGamemodes();
   };
@@ -2043,12 +2041,9 @@ function AdminPage() {
   // ── Initial load & tab-switch triggers ──────────────────────────────
   useEffect(() => {
     fetchRoleColors();
-    if (!token) {
-      setAuthChecking(false);
-      return;
-    }
+    localStorage.removeItem("admin_token");
     setAuthChecking(true);
-    fetch(`${BASE}/api/admin/me`, { headers: { Authorization: `Bearer ${token}` } })
+    fetch(`${BASE}/api/admin/me`, { credentials: "same-origin" })
       .then(r => {
         if (!r.ok) throw new Error("Unauthorized");
         return r.json();
@@ -2057,6 +2052,7 @@ function AdminPage() {
         if (!d || !d.username || typeof d.username !== "string") {
           throw new Error("Invalid user payload");
         }
+        setToken("cookie");
         setAdmin({
           id: Number(d.id) || 0,
           username: String(d.username),
@@ -2070,12 +2066,11 @@ function AdminPage() {
         });
       })
       .catch(() => {
-        localStorage.removeItem("admin_token");
         setToken(null);
         setAdmin(null);
       })
       .finally(() => setAuthChecking(false));
-  }, [token, fetchRoleColors]);
+  }, [fetchRoleColors]);
 
   useEffect(() => {
     if (!token) return;
@@ -2115,6 +2110,7 @@ function AdminPage() {
     try {
       const r = await fetch(`${BASE}/api/admin/login`, {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(loginForm),
         signal: controller.signal,
@@ -2122,8 +2118,8 @@ function AdminPage() {
       clearTimeout(timeout);
       const d = await r.json();
       if (!r.ok) { setLoginError(d.error || "Login failed"); return; }
-      localStorage.setItem("admin_token", d.token);
-      setToken(d.token);
+      localStorage.removeItem("admin_token");
+      setToken("cookie");
       setAdmin({ id: d.id ?? 0, username: d.username, role: d.role, permissions: d.permissions, overrides: d.overrides, roleStartColor: d.roleStartColor, roleEndColor: d.roleEndColor, avatarUrl: d.avatarUrl, createdAt: "" });
     } catch (err: any) {
       clearTimeout(timeout);
@@ -2136,7 +2132,13 @@ function AdminPage() {
     finally { setLoginLoading(false); }
   };
 
-  const logout = () => { localStorage.removeItem("admin_token"); setToken(null); setAdmin(null); setAuthChecking(false); };
+  const logout = () => {
+    fetch(`${BASE}/api/admin/logout`, { method: "POST", credentials: "same-origin" }).catch(() => {});
+    localStorage.removeItem("admin_token");
+    setToken(null);
+    setAdmin(null);
+    setAuthChecking(false);
+  };
 
   const visibleTabs = TABS.filter(t => t.id === "dashboard" || t.id === "new-features" || (hasTabAccess(t.id) && (!t.ownerOnly || isOwner)));
 
@@ -2156,8 +2158,8 @@ function AdminPage() {
   // Authenticated fetch — auto-logout on 401
   const apiFetch = async (url: string, options: RequestInit = {}): Promise<Response> => {
     const headers: Record<string, string> = { ...(options.headers as Record<string, string> || {}) };
-    if (token) headers["Authorization"] = `Bearer ${token}`;
-    const res = await fetch(url, { ...options, headers });
+    // Cookie auth sent automatically via credentials: same-origin
+    const res = await fetch(url, { ...options, credentials: "same-origin", headers });
     if (res.status === 401) { logout(); }
     return res;
   };
@@ -2174,7 +2176,7 @@ function AdminPage() {
       const url = editing ? `${BASE}/api/announcements/${editing.id}` : `${BASE}/api/announcements`;
       const r = await fetch(url, {
         method: editing ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
       const d = await r.json();
@@ -2197,7 +2199,7 @@ function AdminPage() {
     try {
       const res = await fetch(`${BASE}/api/announcements/${id}/broadcast`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` }
+        credentials: "same-origin"
       });
       const d = await res.json();
       if (res.ok) {
@@ -2214,14 +2216,14 @@ function AdminPage() {
   };
 
   const deleteAnnouncement = async (id: number) => {
-    await fetch(`${BASE}/api/announcements/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`${BASE}/api/announcements/${id}`, { method: "DELETE", credentials: "same-origin" });
     setDeleteConfirm(null);
     refetch();
   };
 
   const togglePin = async (a: Announcement) => {
     await fetch(`${BASE}/api/announcements/${a.id}`, {
-      method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ pinned: !a.pinned }),
     });
     refetch();
@@ -2232,7 +2234,7 @@ function AdminPage() {
     const notes = orderNotes[id];
     const r = await fetch(`${BASE}/api/orders/${id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      credentials: "same-origin", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status, notes }),
     });
     if (r.ok) {
@@ -2256,13 +2258,13 @@ function AdminPage() {
   const deletePlayer = async () => {
     if (!selectedPlayer) return;
     setPlayerActionLoading(true);
-    const r = await fetch(`${BASE}/api/players/${selectedPlayer.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    const r = await fetch(`${BASE}/api/players/${selectedPlayer.id}`, { method: "DELETE", credentials: "same-origin" });
     setPlayerActionLoading(false);
     if (r.ok) { setPlayers(prev => prev.filter(p => p.id !== selectedPlayer.id)); closePlayerPanel(); }
   };
 
   const suspendPlayer = async (p: PlayerAccount) => {
-    const r = await fetch(`${BASE}/api/players/${p.id}/suspend`, { method: "PATCH", headers: { Authorization: `Bearer ${token}` } });
+    const r = await fetch(`${BASE}/api/players/${p.id}/suspend`, { method: "PATCH", credentials: "same-origin" });
     if (r.ok) {
       const updated = await r.json();
       setPlayers(prev => prev.map(pl => pl.id === p.id ? updated : pl));
@@ -2276,7 +2278,7 @@ function AdminPage() {
     setPlayerActionLoading(true); setPlayerActionError(""); setPlayerActionSuccess("");
     const r = await fetch(`${BASE}/api/players/${selectedPlayer.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      credentials: "same-origin", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(editPlayerForm),
     });
     const d = await r.json();
@@ -2296,7 +2298,7 @@ function AdminPage() {
     setPlayerActionLoading(true); setPlayerActionError(""); setPlayerActionSuccess("");
     const r = await fetch(`${BASE}/api/players/${selectedPlayer.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      credentials: "same-origin", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ newPassword: resetPwForm.newPassword }),
     });
     const d = await r.json();
@@ -2313,7 +2315,7 @@ function AdminPage() {
     const rolePayload = playerRolesDraft.length > 0 ? playerRolesDraft.join(",") : "player";
     const r = await fetch(`${BASE}/api/players/${selectedPlayer.id}/role`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      credentials: "same-origin", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ role: rolePayload }),
     });
     const d = await r.json();
@@ -2347,7 +2349,7 @@ function AdminPage() {
       
       const r = await fetch(endpoint, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ overrides: JSON.stringify(memberOverridesDraft) }),
       });
       if (r.ok) {
@@ -2393,7 +2395,7 @@ function AdminPage() {
       const autoPassword = `NexCore_${Math.random().toString(36).substring(2, 10)}!`;
       const r = await fetch(`${BASE}/api/admin/register`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           username: staffForm.username,
           password: autoPassword,
@@ -2430,7 +2432,7 @@ function AdminPage() {
       }
       const r = await fetch(`${BASE}/api/admin/users/${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyPayload),
       });
       if (r.ok) {
@@ -2454,7 +2456,7 @@ function AdminPage() {
     try {
       const r = await fetch(`${BASE}/api/admin/users/${member.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ hidden: nextHidden }),
       });
       if (r.ok) {
@@ -2469,7 +2471,7 @@ function AdminPage() {
   };
 
   const deleteStaff = async (id: number) => {
-    const r = await fetch(`${BASE}/api/admin/users/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    const r = await fetch(`${BASE}/api/admin/users/${id}`, { method: "DELETE", credentials: "same-origin" });
     if (r.ok) {
       setStaffList(prev => prev.filter(s => s.id !== id));
       setDeleteStaffConfirm(null);
@@ -2489,7 +2491,7 @@ function AdminPage() {
       const payload = normalizeRoleColorMap(roleColorsDraft);
       const r = await fetch(`${BASE}/api/admin/role-colors`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       if (r.ok) {
@@ -2563,7 +2565,7 @@ function AdminPage() {
     try {
       const r = await fetch(`${BASE}/api/admin/change-password`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ currentPassword: pwForm.current, newPassword: pwForm.newPw }),
       });
       const d = await r.json();
@@ -2576,7 +2578,7 @@ function AdminPage() {
 
   const loadSiteSettings = useCallback(async () => {
     try {
-      const r = await fetch(token ? `${BASE}/api/admin/settings` : `${BASE}/api/settings`, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined);
+      const r = await fetch(token ? `${BASE}/api/admin/settings` : `${BASE}/api/settings`, { credentials: "same-origin" });
       if (r.ok) {
         const d = await r.json();
         setSiteSecretsMeta({
@@ -2618,7 +2620,7 @@ function AdminPage() {
     if (!token) return;
     setFaqLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/faq/all`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/faq/all`, { credentials: "same-origin" });
       if (r.ok) setFaqList(await r.json());
     } finally { setFaqLoading(false); }
   }, [token]);
@@ -2642,7 +2644,7 @@ function AdminPage() {
     try {
       const url = faqEditingId ? `${BASE}/api/faq/${faqEditingId}` : `${BASE}/api/faq`;
       const method = faqEditingId ? "PATCH" : "POST";
-      const r = await fetch(url, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(faqForm) });
+      const r = await fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(faqForm) });
       const d = await r.json();
       if (!r.ok) { setFaqError(d.error || "Failed to save"); return; }
       setFaqFormOpen(false);
@@ -2653,7 +2655,7 @@ function AdminPage() {
 
   const deleteFaqItem = async (id: number) => {
     if (!token) return;
-    await fetch(`${BASE}/api/faq/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`${BASE}/api/faq/${id}`, { method: "DELETE", credentials: "same-origin" });
     setFaqDeleteConfirm(null);
     fetchFaqItems();
   };
@@ -2662,7 +2664,7 @@ function AdminPage() {
     if (!token) return;
     setCouponsLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/coupons`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/coupons`, { credentials: "same-origin" });
       if (r.ok) setCouponsList(await r.json());
     } finally { setCouponsLoading(false); }
   }, [token]);
@@ -2686,7 +2688,7 @@ function AdminPage() {
     try {
       const url = couponEditingId ? `${BASE}/api/coupons/${couponEditingId}` : `${BASE}/api/coupons`;
       const method = couponEditingId ? "PATCH" : "POST";
-      const r = await fetch(url, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(couponForm) });
+      const r = await fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(couponForm) });
       const d = await r.json();
       if (!r.ok) { setCouponError(d.error || "Failed to save"); return; }
       setCouponFormOpen(false);
@@ -2697,7 +2699,7 @@ function AdminPage() {
 
   const deleteCoupon = async (id: number) => {
     if (!token) return;
-    await fetch(`${BASE}/api/coupons/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`${BASE}/api/coupons/${id}`, { method: "DELETE", credentials: "same-origin" });
     setCouponDeleteConfirm(null);
     fetchCoupons();
   };
@@ -2710,7 +2712,7 @@ function AdminPage() {
     try {
       const r = await fetch(`${BASE}/api/settings`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ primaryColor: normalizedPrimary, secondaryColor: normalizedSecondary }),
       });
       if (r.ok) {
@@ -2734,7 +2736,7 @@ function AdminPage() {
     if (!token) return;
     setVsLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/vote-sites/all`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/vote-sites/all`, { credentials: "same-origin" });
       if (r.ok) setVoteSitesList(await r.json());
     } finally { setVsLoading(false); }
   }, [token]);
@@ -2758,7 +2760,7 @@ function AdminPage() {
     try {
       const url = vsEditingId ? `${BASE}/api/vote-sites/${vsEditingId}` : `${BASE}/api/vote-sites`;
       const method = vsEditingId ? "PATCH" : "POST";
-      const r = await fetch(url, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(vsForm) });
+      const r = await fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(vsForm) });
       const d = await r.json();
       if (!r.ok) { setVsError(d.error || "Failed to save"); return; }
       setVsFormOpen(false);
@@ -2769,7 +2771,7 @@ function AdminPage() {
 
   const deleteVoteSite = async (id: number) => {
     if (!token) return;
-    await fetch(`${BASE}/api/vote-sites/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`${BASE}/api/vote-sites/${id}`, { method: "DELETE", credentials: "same-origin" });
     setVsDeleteConfirm(null);
     fetchVoteSites();
   };
@@ -2780,7 +2782,7 @@ function AdminPage() {
     if (!token) return;
     setStaffAppsLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/staff-applications`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/staff-applications`, { credentials: "same-origin" });
       if (r.ok) setStaffApps(await r.json());
     } finally { setStaffAppsLoading(false); }
   }, [token]);
@@ -2797,7 +2799,7 @@ function AdminPage() {
     setStaffAppsToggling(true);
     try {
       const r = await fetch(`${BASE}/api/staff-applications/toggle`, {
-        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ open }),
       });
       if (r.ok) { setStaffAppsOpen(open); }
@@ -2811,7 +2813,7 @@ function AdminPage() {
     setAppSaving(true);
     try {
       await fetch(`${BASE}/api/staff-applications/${id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status, adminNotes: notes }),
       });
       setSelectedApp(null);
@@ -2824,7 +2826,7 @@ function AdminPage() {
     if (!token) return;
     setBuilderAppsLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/builder-applications`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/builder-applications`, { credentials: "same-origin" });
       if (r.ok) setBuilderApps(await r.json());
     } finally { setBuilderAppsLoading(false); }
   }, [token]);
@@ -2841,7 +2843,7 @@ function AdminPage() {
     setBuilderAppsToggling(true);
     try {
       const r = await fetch(`${BASE}/api/builder-applications/toggle`, {
-        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ open }),
       });
       if (r.ok) { setBuilderAppsOpen(open); }
@@ -2855,7 +2857,7 @@ function AdminPage() {
     setBuilderAppSaving(true);
     try {
       await fetch(`${BASE}/api/builder-applications/${id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status, adminNotes: notes }),
       });
       setSelectedBuilderApp(null);
@@ -2867,7 +2869,7 @@ function AdminPage() {
     if (!token) return;
     setDeveloperAppsLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/developer-applications`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/developer-applications`, { credentials: "same-origin" });
       if (r.ok) setDeveloperApps(await r.json());
     } finally { setDeveloperAppsLoading(false); }
   }, [token]);
@@ -2884,7 +2886,7 @@ function AdminPage() {
     setDeveloperAppsToggling(true);
     try {
       const r = await fetch(`${BASE}/api/developer-applications/toggle`, {
-        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ open }),
       });
       if (r.ok) { setDeveloperAppsOpen(open); }
@@ -2898,7 +2900,7 @@ function AdminPage() {
     setDeveloperAppSaving(true);
     try {
       await fetch(`${BASE}/api/developer-applications/${id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status, adminNotes: notes }),
       });
       setSelectedDeveloperApp(null);
@@ -2911,7 +2913,7 @@ function AdminPage() {
     if (!token) return;
     setBanAppealsLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/ban-appeals`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/ban-appeals`, { credentials: "same-origin" });
       if (r.ok) {
         const raw = await r.json();
         const list = Array.isArray(raw) ? raw : [];
@@ -2944,7 +2946,7 @@ function AdminPage() {
     setBanAppealsToggling(true);
     try {
       const r = await fetch(`${BASE}/api/ban-appeals/toggle`, {
-        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ open }),
       });
       if (r.ok) {
@@ -2963,7 +2965,7 @@ function AdminPage() {
     setAppealSaving(true);
     try {
       await fetch(`${BASE}/api/ban-appeals/${id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status, adminNotes: notes }),
       });
       setSelectedAppeal(null);
@@ -2973,28 +2975,28 @@ function AdminPage() {
 
   const deleteAppeal = async (id: number) => {
     if (!token) return;
-    await fetch(`${BASE}/api/ban-appeals/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`${BASE}/api/ban-appeals/${id}`, { method: "DELETE", credentials: "same-origin" });
     setDeleteAppealConfirm(null);
     fetchBanAppeals();
   };
 
   const deleteStaffApp = async (id: number) => {
     if (!token) return;
-    await fetch(`${BASE}/api/staff-applications/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`${BASE}/api/staff-applications/${id}`, { method: "DELETE", credentials: "same-origin" });
     setDeleteStaffAppConfirm(null);
     fetchStaffApps();
   };
 
   const deleteBuilderApp = async (id: number) => {
     if (!token) return;
-    await fetch(`${BASE}/api/builder-applications/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`${BASE}/api/builder-applications/${id}`, { method: "DELETE", credentials: "same-origin" });
     setDeleteBuilderAppConfirm(null);
     fetchBuilderApps();
   };
 
   const deleteDeveloperApp = async (id: number) => {
     if (!token) return;
-    await fetch(`${BASE}/api/developer-applications/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`${BASE}/api/developer-applications/${id}`, { method: "DELETE", credentials: "same-origin" });
     setDeleteDeveloperAppConfirm(null);
     fetchDeveloperApps();
   };
@@ -3015,14 +3017,14 @@ function AdminPage() {
     if (!token) return;
     setLinksLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/admin/links`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/admin/links`, { credentials: "same-origin" });
       if (r.ok) setLinks(await r.json());
     } finally { setLinksLoading(false); }
   }, [token]);
 
   const fetchLinkSettings = useCallback(async () => {
     if (!token) return;
-    const r = await fetch(`${BASE}/api/admin/link-settings`, { headers: { Authorization: `Bearer ${token}` } });
+    const r = await fetch(`${BASE}/api/admin/link-settings`, { credentials: "same-origin" });
     if (r.ok) setLinkSettings(await r.json());
   }, [token]);
 
@@ -3033,7 +3035,7 @@ function AdminPage() {
     try {
       const r = await fetch(`${BASE}/api/admin/link-settings`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(linkSettings),
       });
       if (r.ok) { setLinkSettings(await r.json()); setLinkSaved(true); }
@@ -3045,7 +3047,7 @@ function AdminPage() {
     if (!window.confirm(`Unlink ${name}? They will have to run /link in game again to appeal or apply.`)) return;
     const r = await fetch(`${BASE}/api/admin/links/${playerId}`, {
       method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
+      credentials: "same-origin",
     });
     if (r.ok) fetchLinks();
   };
@@ -3054,7 +3056,7 @@ function AdminPage() {
     if (!token) return;
     setMuteAppealsLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/mute-appeals`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/mute-appeals`, { credentials: "same-origin" });
       if (r.ok) setMuteAppeals(await r.json());
     } finally { setMuteAppealsLoading(false); }
   }, [token]);
@@ -3064,7 +3066,7 @@ function AdminPage() {
     setMuteAppealSaving(true);
     try {
       await fetch(`${BASE}/api/mute-appeals/${id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status, adminNotes: notes }),
       });
       setSelectedMuteAppeal(null);
@@ -3074,7 +3076,7 @@ function AdminPage() {
 
   const deleteMuteAppeal = async (id: number) => {
     if (!token) return;
-    await fetch(`${BASE}/api/mute-appeals/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`${BASE}/api/mute-appeals/${id}`, { method: "DELETE", credentials: "same-origin" });
     setDeleteMuteAppealConfirm(null);
     fetchMuteAppeals();
   };
@@ -3084,7 +3086,7 @@ function AdminPage() {
     if (!token) return;
     setReportsLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/reports`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/reports`, { credentials: "same-origin" });
       if (r.ok) setReports(await r.json());
     } finally { setReportsLoading(false); }
   }, [token]);
@@ -3094,7 +3096,7 @@ function AdminPage() {
     setReportSaving(true);
     try {
       await fetch(`${BASE}/api/reports/${id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status, adminNotes: notes }),
       });
       setSelectedReport(null);
@@ -3104,7 +3106,7 @@ function AdminPage() {
 
   const deleteReport = async (id: number) => {
     if (!token) return;
-    await fetch(`${BASE}/api/reports/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`${BASE}/api/reports/${id}`, { method: "DELETE", credentials: "same-origin" });
     setDeleteReportConfirm(null);
     fetchReports();
   };
@@ -3114,7 +3116,7 @@ function AdminPage() {
     if (!token) return;
     setSuggestionsLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/suggestions`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/suggestions`, { credentials: "same-origin" });
       if (r.ok) setSuggestions(await r.json());
     } finally { setSuggestionsLoading(false); }
   }, [token]);
@@ -3124,7 +3126,7 @@ function AdminPage() {
     setSuggestionSaving(true);
     try {
       await fetch(`${BASE}/api/suggestions/${id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status, adminNotes: notes }),
       });
       setSelectedSuggestion(null);
@@ -3134,7 +3136,7 @@ function AdminPage() {
 
   const deleteSuggestion = async (id: number) => {
     if (!token) return;
-    await fetch(`${BASE}/api/suggestions/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`${BASE}/api/suggestions/${id}`, { method: "DELETE", credentials: "same-origin" });
     setDeleteSuggestionConfirm(null);
     fetchSuggestions();
   };
@@ -3144,7 +3146,7 @@ function AdminPage() {
     if (!token) return;
     setFeedbackLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/feedback`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/feedback`, { credentials: "same-origin" });
       if (r.ok) setFeedbackList(await r.json());
     } finally { setFeedbackLoading(false); }
   }, [token]);
@@ -3154,7 +3156,7 @@ function AdminPage() {
     setFeedbackSaving(true);
     try {
       await fetch(`${BASE}/api/feedback/${id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status, adminNotes: notes }),
       });
       setSelectedFeedback(null);
@@ -3164,7 +3166,7 @@ function AdminPage() {
 
   const deleteFeedback = async (id: number) => {
     if (!token) return;
-    await fetch(`${BASE}/api/feedback/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`${BASE}/api/feedback/${id}`, { method: "DELETE", credentials: "same-origin" });
     setDeleteFeedbackConfirm(null);
     fetchFeedback();
   };
@@ -3174,7 +3176,7 @@ function AdminPage() {
     if (!token) return;
     setPartnersLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/partners/all`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/partners/all`, { credentials: "same-origin" });
       if (r.ok) setPartnersList(await r.json());
     } finally { setPartnersLoading(false); }
   }, [token]);
@@ -3183,7 +3185,7 @@ function AdminPage() {
     if (!token) return;
     setPartnerAppsLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/partners/applications`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/partners/applications`, { credentials: "same-origin" });
       if (r.ok) setPartnerApps(await r.json());
     } finally { setPartnerAppsLoading(false); }
   }, [token]);
@@ -3200,7 +3202,7 @@ function AdminPage() {
     setPartnerAppsToggling(true);
     try {
       await fetch(`${BASE}/api/partners/applications/toggle`, {
-        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ open }),
       });
       setPartnerAppsOpen(open);
@@ -3227,7 +3229,7 @@ function AdminPage() {
       const url = partnerEditingId ? `${BASE}/api/partners/${partnerEditingId}` : `${BASE}/api/partners`;
       const r = await fetch(url, {
         method: partnerEditingId ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(partnerForm),
       });
       if (!r.ok) throw new Error("Failed");
@@ -3238,14 +3240,14 @@ function AdminPage() {
 
   const deletePartner = async (id: number) => {
     if (!token) return;
-    await fetch(`${BASE}/api/partners/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`${BASE}/api/partners/${id}`, { method: "DELETE", credentials: "same-origin" });
     setPartnerDeleteConfirm(null); fetchPartners();
   };
 
   const togglePartnerActive = async (p: Partner) => {
     if (!token) return;
     await fetch(`${BASE}/api/partners/${p.id}`, {
-      method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ active: !p.active }),
     });
     fetchPartners();
@@ -3256,7 +3258,7 @@ function AdminPage() {
     setAppealSaving(true);
     try {
       await fetch(`${BASE}/api/partners/applications/${id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status, adminNotes: notes }),
       });
       setSelectedPartnerApp(null); fetchPartnerApps();
@@ -3328,7 +3330,7 @@ function AdminPage() {
     setFormSaveError("");
     try {
       const r = await fetch(`${BASE}/api/${formEndpoint(builderTarget)}/form`, {
-        method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(formDraft),
       });
       if (r.ok) {
@@ -3352,7 +3354,7 @@ function AdminPage() {
     if (!token) return;
     setRulesLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/rules/all`, { headers: { Authorization: `Bearer ${token}` } });
+      const r = await fetch(`${BASE}/api/rules/all`, { credentials: "same-origin" });
       if (r.ok) setRulesList(await r.json());
     } finally { setRulesLoading(false); }
   }, [token]);
@@ -3376,7 +3378,7 @@ function AdminPage() {
     try {
       const url = ruleEditingId ? `${BASE}/api/rules/${ruleEditingId}` : `${BASE}/api/rules`;
       const method = ruleEditingId ? "PATCH" : "POST";
-      const r = await fetch(url, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(ruleForm) });
+      const r = await fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ruleForm) });
       const d = await r.json();
       if (!r.ok) { setRuleError(d.error || "Failed"); return; }
       setRuleFormOpen(false);
@@ -3387,7 +3389,7 @@ function AdminPage() {
 
   const deleteRule = async (id: number) => {
     if (!token) return;
-    await fetch(`${BASE}/api/rules/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`${BASE}/api/rules/${id}`, { method: "DELETE", credentials: "same-origin" });
     setRuleDeleteConfirm(null);
     fetchRules();
   };
@@ -3395,7 +3397,7 @@ function AdminPage() {
   const toggleRuleActive = async (rule: RuleAdmin) => {
     if (!token) return;
     await fetch(`${BASE}/api/rules/${rule.id}`, {
-      method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ active: !rule.active }),
     });
     fetchRules();
@@ -3406,7 +3408,7 @@ function AdminPage() {
     setInfoCardsLoading(true);
     try {
       const [r, loadedSecs] = await Promise.all([
-        fetch(`${BASE}/api/info-cards/all`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${BASE}/api/info-cards/all`, { credentials: "same-origin" }),
         fetchTargetSections(token),
       ]);
       let cards: InfoCard[] = [];
@@ -3502,7 +3504,7 @@ function AdminPage() {
       const method = infoCardEditingId ? "PATCH" : "POST";
       const r = await fetch(url, {
         method,
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(infoCardForm),
       });
       const d = await r.json();
@@ -3518,7 +3520,7 @@ function AdminPage() {
 
   const deleteInfoCard = async (id: number) => {
     if (!token) return;
-    await fetch(`${BASE}/api/info-cards/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`${BASE}/api/info-cards/${id}`, { method: "DELETE", credentials: "same-origin" });
     setInfoCardDeleteConfirm(null);
     fetchInfoCards();
   };
@@ -3527,7 +3529,7 @@ function AdminPage() {
     if (!token) return;
     await fetch(`${BASE}/api/info-cards/${card.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      credentials: "same-origin", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ active: !card.active }),
     });
     fetchInfoCards();
@@ -3545,7 +3547,7 @@ function AdminPage() {
 
     await fetch(`${BASE}/api/info-cards/${card.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      credentials: "same-origin", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ displayOrder: newOrder }),
     });
     fetchInfoCards();
@@ -3568,7 +3570,7 @@ function AdminPage() {
       if (!siteForm.discordStaffRoleId.trim()) delete payload.discordStaffRoleId;
       const r = await fetch(`${BASE}/api/settings`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       const d = await r.json();
@@ -3591,7 +3593,7 @@ function AdminPage() {
     try {
       const r = await fetch(`${BASE}/api/admin/users/${admin?.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ avatarUrl: avatarForm.trim() || null }),
       });
       const d = await r.json();
@@ -3611,6 +3613,7 @@ function AdminPage() {
         <button
           type="button"
           onClick={() => {
+            fetch(`${BASE}/api/admin/logout`, { method: "POST", credentials: "same-origin" }).catch(() => {});
             localStorage.removeItem("admin_token");
             setToken(null);
             setAdmin(null);
@@ -5736,7 +5739,7 @@ className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-display font-bold
                                 setWebhookTestLoading(true);
                                 setWebhookTestResult(null);
                                 try {
-                                  const r = await fetch(`${BASE}/api/settings/test-webhook`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+                                  const r = await fetch(`${BASE}/api/settings/test-webhook`, { method: "POST", credentials: "same-origin" });
                                   const d = await r.json();
                                   setWebhookTestResult({ ok: r.ok, msg: d.message || d.error || "Unknown response" });
                                 } catch {
@@ -9940,6 +9943,7 @@ class AdminErrorBoundary extends Component<{ children: React.ReactNode }, { hasE
   }
 
   handleReset = () => {
+    fetch(`${BASE}/api/admin/logout`, { method: "POST", credentials: "same-origin" }).catch(() => {});
     localStorage.removeItem("admin_token");
     window.location.reload();
   };

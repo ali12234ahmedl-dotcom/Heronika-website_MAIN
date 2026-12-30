@@ -21,6 +21,146 @@ export const ADMIN_VALID_ROLES = [
   "staff",
 ];
 
+export const ADMIN_COOKIE_NAME = "hn_admin_session";
+export const PLAYER_COOKIE_NAME = "hn_player_session";
+
+export const TRUE_OWNER_ROLES = new Set(["owner", "co-owner", "apex"]);
+export const EXECUTIVE_ROLES = new Set(["owner", "co-owner", "apex", "administrator", "admin"]);
+export const ELEVATED_STAFF_ROLES = new Set(["owner", "co-owner", "apex", "administrator", "admin", "supervisor"]);
+
+export const PRIVILEGED_PERMISSIONS = new Set([
+  "*",
+  "manage_permissions",
+  "manage_roles",
+  "manage_staff",
+]);
+
+function splitRoles(role?: string | null): string[] {
+  if (!role || typeof role !== "string") return [];
+  return role.split(",").map((r) => r.trim().toLowerCase()).filter(Boolean);
+}
+
+export function isTrueOwner(role?: string | null): boolean {
+  return splitRoles(role).some((r) => TRUE_OWNER_ROLES.has(r));
+}
+
+export function hasExecutiveRole(role?: string | null): boolean {
+  return splitRoles(role).some((r) => EXECUTIVE_ROLES.has(r));
+}
+
+export function hasElevatedStaffRole(role?: string | null): boolean {
+  return splitRoles(role).some((r) => ELEVATED_STAFF_ROLES.has(r));
+}
+
+export function getRoleRank(role?: string | null): number {
+  const roles = splitRoles(role);
+  let best = 0;
+  for (const r of roles) {
+    if (r === "owner") best = Math.max(best, 100);
+    else if (r === "co-owner" || r === "apex") best = Math.max(best, 90);
+    else if (r === "administrator" || r === "admin") best = Math.max(best, 70);
+    else if (r === "supervisor") best = Math.max(best, 50);
+    else if (ADMIN_VALID_ROLES.includes(r)) best = Math.max(best, 20);
+  }
+  return best;
+}
+
+export function containsPrivilegedPermission(raw: unknown): boolean {
+  if (!raw) return false;
+  if (Array.isArray(raw)) {
+    return raw.some((p) => PRIVILEGED_PERMISSIONS.has(String(p).trim().toLowerCase()));
+  }
+  if (typeof raw === "string") {
+    try {
+      return containsPrivilegedPermission(JSON.parse(raw));
+    } catch {
+      return PRIVILEGED_PERMISSIONS.has(raw.trim().toLowerCase());
+    }
+  }
+  if (typeof raw === "object") {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (v === true && PRIVILEGED_PERMISSIONS.has(k.trim().toLowerCase())) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function parseCookie(cookieHeader: string | null, name: string): string | null {
+  if (!cookieHeader) return null;
+  const parts = cookieHeader.split(";");
+  for (const part of parts) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    if (key === name) {
+      const value = part.slice(idx + 1).trim();
+      try {
+        return decodeURIComponent(value);
+      } catch {
+        return value;
+      }
+    }
+  }
+  return null;
+}
+
+function shouldUseSecureCookie(request: Request): boolean {
+  try {
+    const url = new URL(request.url);
+    if (url.protocol === "https:") return true;
+    const host = url.hostname.toLowerCase();
+    return host !== "localhost" && host !== "127.0.0.1";
+  } catch {
+    return true;
+  }
+}
+
+export function buildSessionCookie(name: string, value: string, maxAgeSec: number, request: Request): string {
+  const secure = shouldUseSecureCookie(request) ? "; Secure" : "";
+  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure}`;
+}
+
+export function clearSessionCookie(name: string, request: Request): string {
+  const secure = shouldUseSecureCookie(request) ? "; Secure" : "";
+  return `${name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
+}
+
+export function isAllowedMutationOrigin(request: Request, configuredOrigins?: string): boolean {
+  const requestOrigin = (() => {
+    try {
+      return new URL(request.url).origin;
+    } catch {
+      return "";
+    }
+  })();
+
+  const allowed = new Set(DEFAULT_ALLOWED_ORIGINS);
+  if (requestOrigin) allowed.add(requestOrigin);
+  if (configuredOrigins) {
+    for (const o of configuredOrigins.split(",")) {
+      const clean = o.trim();
+      if (clean && clean !== "*") allowed.add(clean);
+    }
+  }
+
+  const origin = request.headers.get("origin");
+  if (origin) return allowed.has(origin);
+
+  const referer = request.headers.get("referer");
+  if (referer) {
+    try {
+      return allowed.has(new URL(referer).origin);
+    } catch {
+      return false;
+    }
+  }
+
+  // Require Origin or Referer on cookie-authenticated state changes
+  return false;
+}
+
 export function hasStaffRole(role?: string | null): boolean {
   if (!role || typeof role !== "string") return false;
   const roles = role.split(",").map((r) => r.trim().toLowerCase()).filter(Boolean);

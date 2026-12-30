@@ -113,8 +113,8 @@ export default function BanAppealPage() {
     Promise.all([
       fetch(`${BASE}/api/ban-appeals/status`).then(r => r.json()).catch(() => ({ open: false })),
       fetch(`${BASE}/api/ban-appeals/form`).then(r => r.json()).catch(() => null),
-      currentUserIgn && player?.token
-        ? fetch(`${BASE}/api/ban-appeals/check`, { headers: { Authorization: `Bearer ${player.token}` } }).then(r => r.json()).catch(() => null)
+      currentUserIgn && player
+        ? fetch(`${BASE}/api/ban-appeals/check`, { credentials: "same-origin" }).then(r => r.json()).catch(() => null)
         : Promise.resolve(null),
     ]).then(([status, config, checkData]) => {
       if (config?.fields) setFormConfig(config);
@@ -146,9 +146,9 @@ export default function BanAppealPage() {
       // to go with it - without this the API answers "Login required".
       const r = await fetch(`${BASE}/api/ban-appeals`, {
         method: "POST",
+        credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
-          ...(player?.token ? { Authorization: `Bearer ${player.token}` } : {}),
         },
         body: JSON.stringify(payload),
       });

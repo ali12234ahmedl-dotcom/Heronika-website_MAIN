@@ -5,7 +5,7 @@
 # ─────────────────────────────────────────────────────────
 
 export DATABASE_URL="${DATABASE_URL:?DATABASE_URL env var is required}"
-export JWT_SECRET="${JWT_SECRET:-change-me-in-production}"
+export JWT_SECRET="${JWT_SECRET:?JWT_SECRET env var is required}"
 export PORT="${PORT:-3000}"
 export NODE_ENV="production"
 

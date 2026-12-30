@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { pool } from "../../lib/db/src/index.js";
-import { requireAuth, requireOwner } from "../middlewares/auth.js";
+import { requireAuth, requireOwner, requirePermission } from "../middlewares/auth.js";
 
 const router = Router();
 
@@ -16,7 +16,7 @@ router.get("/", async (_req, res) => {
 });
 
 
-router.get("/all", requireAuth, async (_req, res) => {
+router.get("/all", requireAuth, requirePermission("manage_partners"), async (_req, res) => {
   try {
     const { rows } = await pool.query(`SELECT * FROM partners ORDER BY display_order ASC, id ASC`);
     res.json(rows);
@@ -24,7 +24,7 @@ router.get("/all", requireAuth, async (_req, res) => {
 });
 
 
-router.post("/", requireAuth, async (req, res) => {
+router.post("/", requireAuth, requirePermission("manage_partners"), async (req, res) => {
   try {
     const { name, platform, channelUrl, subscriberCount, avatarUrl, description, displayOrder } = req.body;
     if (!name) { res.status(400).json({ error: "name required" }); return; }
@@ -38,7 +38,7 @@ router.post("/", requireAuth, async (req, res) => {
 });
 
 
-router.patch("/:id", requireAuth, async (req, res) => {
+router.patch("/:id", requireAuth, requirePermission("manage_partners"), async (req, res) => {
   try {
     const { name, platform, channelUrl, subscriberCount, avatarUrl, description, displayOrder, active } = req.body;
     const { rows } = await pool.query(
@@ -56,7 +56,7 @@ router.patch("/:id", requireAuth, async (req, res) => {
 });
 
 
-router.delete("/:id", requireAuth, async (req, res) => {
+router.delete("/:id", requireAuth, requirePermission("manage_partners"), async (req, res) => {
   try {
     await pool.query(`DELETE FROM partners WHERE id = $1`, [req.params.id]);
     res.json({ success: true });
@@ -126,7 +126,7 @@ router.post("/applications", async (req, res) => {
 });
 
 
-router.get("/applications", requireAuth, async (_req, res) => {
+router.get("/applications", requireAuth, requirePermission("manage_partners"), async (_req, res) => {
   try {
     const { rows } = await pool.query(`SELECT * FROM partner_applications ORDER BY submitted_at DESC`);
     res.json(rows);
@@ -134,7 +134,7 @@ router.get("/applications", requireAuth, async (_req, res) => {
 });
 
 
-router.patch("/applications/:id", requireAuth, async (req, res) => {
+router.patch("/applications/:id", requireAuth, requirePermission("manage_partners"), async (req, res) => {
   try {
     const { status, adminNotes } = req.body;
     const { rows } = await pool.query(
@@ -147,7 +147,7 @@ router.patch("/applications/:id", requireAuth, async (req, res) => {
 });
 
 
-router.post("/applications/toggle", requireAuth, async (req, res) => {
+router.post("/applications/toggle", requireAuth, requireOwner, async (req, res) => {
   try {
     const { open } = req.body;
     await pool.query(`UPDATE site_settings SET partner_apps_open = $1`, [open]);

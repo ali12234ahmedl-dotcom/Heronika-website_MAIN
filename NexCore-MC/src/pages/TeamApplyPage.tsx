@@ -179,7 +179,6 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
   const [pageReady, setPageReady] = useState(false);
 
   const currentUserIgn = player?.minecraftUsername || player?.username || null;
-  const currentUserToken = player?.token || null;
 
   useEffect(() => {
     if (currentUserIgn) {
@@ -190,7 +189,7 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
       fetch(`${BASE}/api/${meta.endpoint}/status`).then(r => r.json()).catch(() => ({ open: false })),
       fetch(`${BASE}/api/${meta.endpoint}/form`).then(r => r.json()).catch(() => null),
       currentUserIgn
-        ? fetch(`${BASE}/api/${meta.endpoint}/check?username=${encodeURIComponent(currentUserIgn)}`, currentUserToken ? { headers: { Authorization: `Bearer ${currentUserToken}` } } : undefined).then(r => r.json()).catch(() => null)
+        ? fetch(`${BASE}/api/${meta.endpoint}/check?username=${encodeURIComponent(currentUserIgn)}`, { credentials: "same-origin" }).then(r => r.json()).catch(() => null)
         : Promise.resolve(null),
     ]).then(([status, config, checkData]) => {
       if (config?.fields) setFormConfig(config);
@@ -204,7 +203,7 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
       }
       setPageReady(true);
     });
-  }, [meta.endpoint, currentUserIgn, currentUserToken]);
+  }, [meta.endpoint, currentUserIgn]);
 
   const set = (id: string, v: string) => setAnswers(a => ({ ...a, [id]: v }));
 
@@ -224,7 +223,6 @@ export default function TeamApplyPage({ kind }: { kind: TeamKind }) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(currentUserToken ? { Authorization: `Bearer ${currentUserToken}` } : {}),
         },
         body: JSON.stringify(payload),
       });

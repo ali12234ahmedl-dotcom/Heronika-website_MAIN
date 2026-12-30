@@ -50,9 +50,8 @@ export default function LinkPage() {
   const authHeaders = useCallback(
     () => ({
       "Content-Type": "application/json",
-      ...(player?.token ? { Authorization: `Bearer ${player.token}` } : {}),
     }),
-    [player],
+    [],
   );
 
   const refresh = useCallback(async () => {

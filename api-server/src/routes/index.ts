@@ -17,6 +17,7 @@ import developerApplicationsRouter from "./developerApplications.js";
 import rulesRouter from "./rules.js";
 import banAppealsRouter from "./banAppeals.js";
 import partnersRouter from "./partners.js";
+import publicChatRouter from "./publicChat.js";
 import tierTestsRouter from "./tierTests.js";
 import applicationsRouter from "./applications.js";
 import infoCardsRouter from "./infoCards.js";

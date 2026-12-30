@@ -4,7 +4,15 @@ import { adminUsersTable, playersTable } from "../../lib/db/src/schema/index.js"
 import { eq, ne, or, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import rateLimit from "express-rate-limit";
-import { signToken, requireAuth, requireOwner } from "../middlewares/auth.js";
+import {
+  signToken,
+  requireAuth,
+  requireOwner,
+  isTrueOwner,
+  hasElevatedStaffRole,
+  getRoleRank,
+  containsPrivilegedPermission,
+} from "../middlewares/auth.js";
 import type { Request } from "express";
 import type { AdminPayload } from "../middlewares/auth.js";
 
@@ -144,6 +152,18 @@ router.post("/register", requireAuth, requireOwner, async (req: AuthReq, res) =>
     if (!username || !password) { res.status(400).json({ error: "username and password required" }); return; }
     if (typeof username !== "string" || typeof password !== "string") { res.status(400).json({ error: "Invalid request format" }); return; }
     if (password.length < 12) { res.status(400).json({ error: "Password must be at least 12 characters" }); return; }
+
+    const callerIsTrueOwner = isTrueOwner(req.admin?.role);
+    const callerRank = getRoleRank(req.admin?.role);
+    const targetRank = getRoleRank(String(role));
+    if (!callerIsTrueOwner && (hasElevatedStaffRole(String(role)) || targetRank >= callerRank)) {
+      res.status(403).json({ error: "Only owners can create owner, admin, or supervisor accounts." });
+      return;
+    }
+    if (!callerIsTrueOwner && (containsPrivilegedPermission(permissions) || containsPrivilegedPermission(overrides))) {
+      res.status(403).json({ error: "Only owners can grant privileged permissions." });
+      return;
+    }
     
     const permsStr = Array.isArray(permissions) ? JSON.stringify(permissions) : null;
     const overridesStr = overrides ? (typeof overrides === "string" ? overrides : JSON.stringify(overrides)) : null;
@@ -282,19 +302,33 @@ router.get("/users", requireAuth, requireOwner, async (_req, res) => {
 router.patch("/users/:id", requireAuth, async (req: AuthReq, res) => {
   try {
     const id = Number(req.params.id);
-    const isSelf = req.admin?.id === id;
-    const isOwnerUser = req.admin?.role && ["apex", "administrator", "admin", "owner", "co-owner"].includes(req.admin.role.toLowerCase());
-    
-    if (!isSelf && !isOwnerUser) {
-      res.status(403).json({ error: "Access denied. Requires Owner permissions or modifying your own account." });
+    if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: "Invalid user ID" }); return; }
+    const [targetUser] = await db.select().from(adminUsersTable).where(eq(adminUsersTable.id, id)).limit(1);
+    if (!targetUser) { res.status(404).json({ error: "User not found" }); return; }
+
+    const isSelf = !req.admin?.isPlayer && req.admin?.id === id;
+    const callerIsTrueOwner = isTrueOwner(req.admin?.role);
+    const callerRank = getRoleRank(req.admin?.role);
+    const targetRank = getRoleRank(targetUser.role);
+    const canManageStaff = callerIsTrueOwner || (!isSelf && callerRank > targetRank && isExecutiveRoleCheck(req.admin?.role));
+
+    if (!isSelf && !canManageStaff) {
+      res.status(403).json({ error: "Access denied. Cannot modify an account with an equal or higher role." });
       return;
     }
 
     const { role, password, username, permissions, overrides, hidden } = req.body;
 
     const updates: Record<string, unknown> = {};
-    if (role && isOwnerUser) updates.role = role.trim();
-    if (username && (isSelf || isOwnerUser)) {
+    if (role !== undefined && !isSelf) {
+      const roleClean = String(role).trim();
+      if (!callerIsTrueOwner && (hasElevatedStaffRole(roleClean) || getRoleRank(roleClean) >= callerRank)) {
+        res.status(403).json({ error: "Only owners can assign owner, admin, or supervisor roles." });
+        return;
+      }
+      updates.role = roleClean;
+    }
+    if (username) {
       if (typeof username !== "string" || username.trim().length < 2) { res.status(400).json({ error: "Username too short" }); return; }
       updates.username = username.trim();
     }
@@ -303,13 +337,21 @@ router.patch("/users/:id", requireAuth, async (req: AuthReq, res) => {
       updates.passwordHash = await bcrypt.hash(password, 12);
     }
     if ("avatarUrl" in req.body) updates.avatarUrl = req.body.avatarUrl || null;
-    if ("hidden" in req.body && isOwnerUser) {
+    if ("hidden" in req.body && canManageStaff) {
       updates.hidden = hidden ? 1 : 0;
     }
-    if ("permissions" in req.body && isOwnerUser) {
+    if ("permissions" in req.body && canManageStaff) {
+      if (!callerIsTrueOwner && containsPrivilegedPermission(permissions)) {
+        res.status(403).json({ error: "Only owners can grant privileged permissions." });
+        return;
+      }
       updates.permissions = Array.isArray(permissions) ? JSON.stringify(permissions) : (permissions || null);
     }
-    if ("overrides" in req.body && isOwnerUser) {
+    if ("overrides" in req.body && canManageStaff) {
+      if (!callerIsTrueOwner && containsPrivilegedPermission(overrides)) {
+        res.status(403).json({ error: "Only owners can grant privileged permission overrides." });
+        return;
+      }
       updates.overrides = typeof overrides === "string" ? overrides : (overrides ? JSON.stringify(overrides) : null);
     }
     if (updates.role || updates.passwordHash || "permissions" in updates || "overrides" in updates) {
@@ -324,9 +366,32 @@ router.patch("/users/:id", requireAuth, async (req: AuthReq, res) => {
   } catch (err) { console.error(err); res.status(500).json({ error: "Failed to update user" }); }
 });
 
+function isExecutiveRoleCheck(role?: string): boolean {
+  if (!role) return false;
+  return role.split(",").map((r) => r.trim().toLowerCase()).some((r) => ["apex", "administrator", "admin", "owner", "co-owner"].includes(r));
+}
+
 router.delete("/users/:id", requireAuth, requireOwner, async (req: AuthReq, res) => {
   try {
     const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: "Invalid user ID" }); return; }
+    if (!req.admin?.isPlayer && req.admin?.id === id) {
+      res.status(400).json({ error: "You cannot delete your own admin account." });
+      return;
+    }
+    const [targetUser] = await db.select({ id: adminUsersTable.id, role: adminUsersTable.role }).from(adminUsersTable).where(eq(adminUsersTable.id, id)).limit(1);
+    if (!targetUser) { res.status(404).json({ error: "User not found" }); return; }
+    if (!isTrueOwner(req.admin?.role) && (isTrueOwner(targetUser.role) || getRoleRank(targetUser.role) >= getRoleRank(req.admin?.role))) {
+      res.status(403).json({ error: "Cannot delete an account with an equal or higher role." });
+      return;
+    }
+    if (isTrueOwner(targetUser.role)) {
+      const allAdmins = await db.select({ id: adminUsersTable.id, role: adminUsersTable.role }).from(adminUsersTable);
+      if (allAdmins.filter((a) => a.id !== id && isTrueOwner(a.role)).length === 0) {
+        res.status(400).json({ error: "Cannot delete the last owner account." });
+        return;
+      }
+    }
     const [deleted] = await db.delete(adminUsersTable).where(eq(adminUsersTable.id, id)).returning({ id: adminUsersTable.id });
     if (!deleted) { res.status(404).json({ error: "User not found" }); return; }
     res.json({ success: true });

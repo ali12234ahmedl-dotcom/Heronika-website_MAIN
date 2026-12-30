@@ -4,13 +4,19 @@ import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
 
 async function seedAdmins() {
+  const seedPassword = (process.env.SEED_ADMIN_PASSWORD || "").trim();
+  if (seedPassword.length < 12) {
+    console.error("Set SEED_ADMIN_PASSWORD (min 12 chars) before running seed-admin.");
+    process.exit(1);
+  }
+
   const owners = [
-    { username: "SIKKA", password: "nexcore2025", role: "owner" },
-    { username: "NOTzBB", password: "nexcore2025", role: "owner" },
-    { username: "GAMINGTHAMI", password: "nexcore2025", role: "owner" },
-    { username: "NEXTLEVEL", password: "nexcore2025", role: "owner" },
-    { username: "Maleesha", password: "nexcore2025", role: "owner" },
-    { username: "MRNAVI", password: "nexcore2025", role: "admin" },
+    { username: "SIKKA", role: "owner" },
+    { username: "NOTzBB", role: "owner" },
+    { username: "GAMINGTHAMI", role: "owner" },
+    { username: "NEXTLEVEL", role: "owner" },
+    { username: "Maleesha", role: "owner" },
+    { username: "MRNAVI", role: "admin" },
   ];
 
   for (const owner of owners) {
@@ -25,7 +31,7 @@ async function seedAdmins() {
       continue;
     }
 
-    const hash = await bcrypt.hash(owner.password, 10);
+    const hash = await bcrypt.hash(seedPassword, 12);
     await db.insert(adminUsersTable).values({
       username: owner.username,
       passwordHash: hash,
@@ -34,7 +40,7 @@ async function seedAdmins() {
     console.log(`Created ${owner.role}: ${owner.username}`);
   }
 
-  console.log("Done. Default password is: nexcore2025");
+  console.log("Done seeding accounts from SEED_ADMIN_PASSWORD. Rotate passwords after first login.");
   process.exit(0);
 }
 

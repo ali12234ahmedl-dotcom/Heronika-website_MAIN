@@ -120,9 +120,9 @@ export function SupportActionPage({
     try {
       const response = await fetch(`${BASE}/api/${endpoint}`, {
         method: "POST",
+        credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${player.token}`,
         },
         body: JSON.stringify(form),
       });

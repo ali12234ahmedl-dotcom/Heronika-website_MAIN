@@ -70,6 +70,7 @@ const DDL: string[] = [
     created_at INTEGER,
     updated_at INTEGER
   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS orders_payment_reference_idx ON orders (payment_reference) WHERE payment_reference IS NOT NULL`,
   `CREATE TABLE IF NOT EXISTS site_settings (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     server_name TEXT NOT NULL DEFAULT 'HERONIKA NETWORK',
@@ -553,7 +554,7 @@ const DEFAULT_INFO_CARDS = [
   }
 ];
 
-export async function initDb(client: Client, db: Db): Promise<void> {
+export async function initDb(client: Client, db: Db, options?: { adminBootstrapPassword?: string }): Promise<void> {
   // The whole schema in one request rather than one per statement.
   //
   // Every client.execute() is a separate HTTP call to Turso, and Cloudflare
@@ -778,6 +779,9 @@ export async function initDb(client: Client, db: Db): Promise<void> {
   if (!orderNames.includes("payment_reference")) {
     try { await client.execute(`ALTER TABLE orders ADD COLUMN payment_reference TEXT`); } catch {}
   }
+  try {
+    await client.execute(`CREATE UNIQUE INDEX IF NOT EXISTS orders_payment_reference_idx ON orders (payment_reference) WHERE payment_reference IS NOT NULL`);
+  } catch {}
 
   if (!banCols.rows.some((r: any) => r.name === "account_id")) {
     try { await client.execute(`ALTER TABLE ban_appeals ADD COLUMN account_id INTEGER`); } catch {}
@@ -826,10 +830,17 @@ export async function initDb(client: Client, db: Db): Promise<void> {
     .from(adminUsersTable)
     .where(eq(adminUsersTable.username, "admin"));
   if (admins.length === 0) {
-    const hash = await hashPassword("B7nQ2cR4xV9mK3pL6tW8zF1jH5sD7uG0aE4yI6oP9qM2rT1vC5bN8wX0dZ4gJ7kL3hS6");
-    await db
-      .insert(adminUsersTable)
-      .values({ username: "admin", passwordHash: hash, role: "owner" });
+    const bootstrapPassword = options?.adminBootstrapPassword?.trim() || "";
+    if (bootstrapPassword.length >= 12) {
+      const hash = await hashPassword(bootstrapPassword);
+      await db
+        .insert(adminUsersTable)
+        .values({ username: "admin", passwordHash: hash, role: "owner" });
+    } else {
+      console.warn(
+        "No default admin account exists yet. Set ADMIN_BOOTSTRAP_PASSWORD (min 12 chars) in environment variables to create the initial owner account."
+      );
+    }
   }
 }
 

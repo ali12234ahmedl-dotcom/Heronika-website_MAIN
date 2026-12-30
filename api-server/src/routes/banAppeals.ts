@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { pool } from "../../lib/db/src/index.js";
-import { requireAuth, requireOwner, isExecutiveStaff } from "../middlewares/auth.js";
+import { requireAuth, requireOwner, requirePermission, isExecutiveStaff } from "../middlewares/auth.js";
 import { requirePlayer } from "../middlewares/playerAuth.js";
 
 const router = Router();
@@ -69,7 +69,8 @@ router.get("/check", requirePlayer, async (req, res) => {
   finally { client.release(); }
 });
 
-router.post("/", async (req, res) => {
+router.post("/", requirePlayer, async (req, res) => {
+  const player = (req as any).player as { id: number; minecraftUsername: string };
   const client = await pool.connect();
   try {
     const { rows: cfg } = await client.query("SELECT ban_appeals_open FROM site_settings LIMIT 1");
@@ -80,6 +81,12 @@ router.post("/", async (req, res) => {
     if (!discordUsername?.trim()) return res.status(400).json({ error: "Discord username is required." });
     if (!banReason?.trim()) return res.status(400).json({ error: "Please describe what you were banned for." });
     if (!appealReason?.trim()) return res.status(400).json({ error: "Please explain why you should be unbanned." });
+
+    const { rows: acct } = await client.query("SELECT minecraft_username FROM players WHERE id = $1 LIMIT 1", [player.id]);
+    if (!acct[0]) return res.status(401).json({ error: "Account not found." });
+    if (String(acct[0].minecraft_username).trim().toLowerCase() !== minecraftUsername.trim().toLowerCase()) {
+      return res.status(403).json({ error: `You can only appeal for your own Minecraft account (${acct[0].minecraft_username}).` });
+    }
 
     const { rows: existing } = await client.query(
       "SELECT status FROM ban_appeals WHERE LOWER(minecraft_username) = LOWER($1) ORDER BY submitted_at DESC LIMIT 1",
@@ -93,9 +100,10 @@ router.post("/", async (req, res) => {
     }
 
     await client.query(
-      `INSERT INTO ban_appeals (minecraft_username, discord_username, ban_reason, appeal_reason, additional_info)
-       VALUES ($1, $2, $3, $4, $5)`,
+      `INSERT INTO ban_appeals (account_id, minecraft_username, discord_username, ban_reason, appeal_reason, additional_info)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
       [
+        player.id,
         minecraftUsername.trim(),
         discordUsername.trim(),
         banReason.trim(),
@@ -141,7 +149,7 @@ router.post("/", async (req, res) => {
   } finally { client.release(); }
 });
 
-router.get("/", requireAuth, async (_req, res) => {
+router.get("/", requireAuth, requirePermission("manage_ban_appeals"), async (_req, res) => {
   const client = await pool.connect();
   try {
     const { rows } = await client.query("SELECT * FROM ban_appeals ORDER BY submitted_at DESC");
@@ -149,7 +157,7 @@ router.get("/", requireAuth, async (_req, res) => {
   } finally { client.release(); }
 });
 
-router.patch("/:id", requireAuth, async (req, res) => {
+router.patch("/:id", requireAuth, requirePermission("manage_ban_appeals"), async (req, res) => {
   const client = await pool.connect();
   try {
     const { status, adminNotes } = req.body;
@@ -222,7 +230,7 @@ router.post("/toggle", requireAuth, (req, res, next) => {
   } finally { client.release(); }
 });
 
-router.delete("/:id", requireAuth, async (req, res) => {
+router.delete("/:id", requireAuth, requirePermission("manage_ban_appeals"), async (req, res) => {
   const client = await pool.connect();
   try {
     const { rows } = await client.query("DELETE FROM ban_appeals WHERE id = $1 RETURNING *", [req.params.id]);

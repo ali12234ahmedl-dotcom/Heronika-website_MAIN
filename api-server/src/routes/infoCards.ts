@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { pool } from "../../lib/db/src/index.js";
-import { requireAuth, requireAdmin } from "../middlewares/auth.js";
+import { requireAuth, requirePermission } from "../middlewares/auth.js";
 
 const router = Router();
 
@@ -22,7 +22,7 @@ router.get("/", async (req, res) => {
   } finally { client.release(); }
 });
 
-router.get("/all", requireAuth, async (req, res) => {
+router.get("/all", requireAuth, requirePermission("manage_rules"), async (req, res) => {
   const client = await pool.connect();
   try {
     const { section } = req.query;
@@ -40,7 +40,7 @@ router.get("/all", requireAuth, async (req, res) => {
   } finally { client.release(); }
 });
 
-router.post("/", requireAuth, async (req, res) => {
+router.post("/", requireAuth, requirePermission("manage_rules"), async (req, res) => {
   const client = await pool.connect();
   try {
     const { section, category, title, subtitle, content, icon, displayOrder, active } = req.body;
@@ -66,7 +66,7 @@ router.post("/", requireAuth, async (req, res) => {
   } finally { client.release(); }
 });
 
-router.patch("/:id", requireAuth, async (req, res) => {
+router.patch("/:id", requireAuth, requirePermission("manage_rules"), async (req, res) => {
   const client = await pool.connect();
   try {
     const { section, category, title, subtitle, content, icon, displayOrder, active } = req.body;
@@ -101,7 +101,7 @@ router.patch("/:id", requireAuth, async (req, res) => {
   } finally { client.release(); }
 });
 
-router.delete("/:id", requireAuth, async (req, res) => {
+router.delete("/:id", requireAuth, requirePermission("manage_rules"), async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query("DELETE FROM info_cards WHERE id = $1", [req.params.id]);
@@ -130,7 +130,7 @@ router.get("/sections", async (_req, res) => {
   } finally { client.release(); }
 });
 
-router.put("/sections", requireAuth, async (req, res) => {
+router.put("/sections", requireAuth, requirePermission("manage_rules"), async (req, res) => {
   const client = await pool.connect();
   try {
     try {

@@ -118,12 +118,10 @@ export function setLocalTargetSections(sections: TargetSection[]): void {
   } catch {}
 }
 
-export async function fetchTargetSections(token?: string): Promise<TargetSection[]> {
+export async function fetchTargetSections(_token?: string): Promise<TargetSection[]> {
   const local = getLocalTargetSections();
   try {
-    const headers: Record<string, string> = {};
-    if (token) headers["Authorization"] = `Bearer ${token}`;
-    const res = await fetch(`${BASE}/api/info-cards/sections`, { headers });
+    const res = await fetch(`${BASE}/api/info-cards/sections`, { credentials: "same-origin" });
     if (res.ok) {
       const serverSections = await res.json();
       if (Array.isArray(serverSections) && serverSections.length > 0) {
@@ -163,9 +161,9 @@ export async function saveTargetSections(
     try {
       await fetch(`${BASE}/api/info-cards/sections`, {
         method: "PUT",
+        credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(sections),
       });

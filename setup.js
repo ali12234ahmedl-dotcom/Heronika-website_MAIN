@@ -1,4 +1,5 @@
 const { execSync, spawn } = require("child_process");
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const readline = require("readline");
@@ -40,7 +41,7 @@ function saveConfig(config) {
 function startServer(config) {
   console.log("\n── Starting server ───────────────────────────────────────────\n");
   console.log(`  URL:  http://localhost:${config.port}`);
-  console.log(`  ADMIN: http://localhost:${config.port}/admin  (admin / admin123)\n`);
+  console.log(`  ADMIN: http://localhost:${config.port}/admin  (use ADMIN_BOOTSTRAP_PASSWORD)\n`);
 
   const child = spawn("npm", ["run", "dev"], {
     cwd: path.join(__dirname, "api-server"),
@@ -94,7 +95,7 @@ async function main() {
     console.log("── Database & Server Config ─────────────────────────────────\n");
     const dbUrl = await ask("  PostgreSQL DATABASE_URL\n  (e.g. postgresql://user:pass@localhost:5432/nexcore)\n  → ");
     const jwtSecret = await ask("\n  JWT Secret (press Enter for a random one)\n  → ");
-    const secret = jwtSecret.trim() || Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+    const secret = jwtSecret.trim() || crypto.randomBytes(32).toString("hex");
     const port = await ask("\n  Server port (press Enter for 3000)\n  → ") || "3000";
 
     rl.close();

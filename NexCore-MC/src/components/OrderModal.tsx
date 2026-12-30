@@ -71,9 +71,9 @@ export function OrderModal({ item, onClose, onLoginRequired }: OrderModalProps) 
 
       const res = await fetch(`${BASE}/api/orders`, {
         method: "POST",
+        credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${player.token}`,
         },
         body: JSON.stringify({
           itemId: item.id,

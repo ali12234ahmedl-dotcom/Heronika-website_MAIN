@@ -35,14 +35,11 @@ export function Navbar() {
 
   useEffect(() => {
     const validate = async () => {
-      const t = localStorage.getItem("admin_token");
-      if (!t) { setIsAdmin(false); return; }
       try {
         const r = await fetch(`${BASE}/api/admin/me`, {
-          headers: { Authorization: `Bearer ${t}` },
+          credentials: "same-origin",
         });
-        if (r.ok) { setIsAdmin(true); }
-        else { localStorage.removeItem("admin_token"); setIsAdmin(false); }
+        setIsAdmin(r.ok);
       } catch { setIsAdmin(false); }
     };
     validate();

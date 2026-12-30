@@ -6,7 +6,7 @@ interface PlayerUser {
   minecraftUsername: string;
   email?: string | null;
   role: string;
-  token: string;
+  token?: string;
 }
 
 interface PlayerAuthContextType {
@@ -35,17 +35,15 @@ const STAFF_ROLES = [
   "developer", "developer+", "builder", "owner", "co-owner", "staff"
 ];
 
-async function maybeClaimAdminToken(playerToken: string, role: string) {
+async function maybeClaimAdminToken(role: string) {
   const roles = String(role || "").split(",").map(r => r.trim().toLowerCase());
   if (!roles.some(r => STAFF_ROLES.includes(r))) return;
   try {
     const r = await fetch(`${BASE}/api/players/claim-admin`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${playerToken}` },
+      credentials: "same-origin",
     });
     if (r.ok) {
-      const d = await r.json();
-      localStorage.setItem("admin_token", d.token);
       window.dispatchEvent(new Event("storage"));
     }
   } catch {}
@@ -55,7 +53,14 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
   const [player, setPlayer] = useState<PlayerUser | null>(() => {
     try {
       const stored = localStorage.getItem("server_player");
-      return stored ? JSON.parse(stored) : null;
+      if (!stored) return null;
+      const parsed = JSON.parse(stored);
+      // Strip any legacy token previously cached in localStorage
+      if (parsed && typeof parsed === "object" && "token" in parsed) {
+        delete parsed.token;
+        localStorage.setItem("server_player", JSON.stringify(parsed));
+      }
+      return parsed;
     } catch {
       return null;
     }
@@ -63,9 +68,17 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(false);
 
   const persist = (user: PlayerUser) => {
-    setPlayer(user);
-    localStorage.setItem("server_player", JSON.stringify(user));
-    return user;
+    const safeUser: PlayerUser = {
+      id: user.id,
+      username: user.username,
+      minecraftUsername: user.minecraftUsername,
+      email: user.email ?? null,
+      role: user.role,
+    };
+    setPlayer(safeUser);
+    localStorage.setItem("server_player", JSON.stringify(safeUser));
+    localStorage.removeItem("admin_token");
+    return safeUser;
   };
 
   const login = useCallback(async (usernameOrEmail: string, password: string, turnstile?: string) => {
@@ -84,15 +97,10 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
         minecraftUsername: data.minecraftUsername,
         email: data.email ?? null,
         role: data.role ?? "player",
-        token: data.token,
       });
-      await maybeClaimAdminToken(data.token, data.role ?? "player");
-      // Revoke any existing admin_token if the player no longer has a staff role
-      const roles = String(data.role ?? "").split(",").map((r: string) => r.trim().toLowerCase());
-      if (!roles.some((r: string) => STAFF_ROLES.includes(r))) {
-        localStorage.removeItem("admin_token");
-        window.dispatchEvent(new Event("storage"));
-      }
+      await maybeClaimAdminToken(data.role ?? "player");
+      localStorage.removeItem("admin_token");
+      window.dispatchEvent(new Event("storage"));
     } finally {
       setIsLoading(false);
     }
@@ -114,9 +122,8 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
         minecraftUsername: data.minecraftUsername,
         email: data.email ?? null,
         role: data.role ?? "player",
-        token: data.token,
       });
-      await maybeClaimAdminToken(data.token, data.role ?? "player");
+      await maybeClaimAdminToken(data.role ?? "player");
     } finally {
       setIsLoading(false);
     }
@@ -169,15 +176,15 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
         minecraftUsername: data.minecraftUsername,
         email: data.email ?? null,
         role: data.role ?? "player",
-        token: data.token,
       });
-      await maybeClaimAdminToken(data.token, data.role ?? "player");
+      await maybeClaimAdminToken(data.role ?? "player");
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   const logout = useCallback(() => {
+    fetch(`${BASE}/api/players/logout`, { method: "POST", credentials: "same-origin" }).catch(() => {});
     setPlayer(null);
     localStorage.removeItem("server_player");
     localStorage.removeItem("admin_token");
@@ -185,23 +192,21 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshProfile = useCallback(async () => {
-    if (!player?.token) return;
     try {
       const res = await fetch(`${BASE}/api/players/me`, {
-        headers: { Authorization: `Bearer ${player.token}` },
+        credentials: "same-origin",
       });
       if (res.status === 401) {
-        logout();
+        if (player) logout();
         return;
       }
       if (!res.ok) return;
       const d = await res.json();
       const updatedRole = d.role ?? "player";
-      persist({ ...player, username: d.username, minecraftUsername: d.minecraftUsername, email: d.email ?? null, role: updatedRole });
-      // Refresh or revoke admin token based on current role
+      persist({ id: d.id, username: d.username, minecraftUsername: d.minecraftUsername, email: d.email ?? null, role: updatedRole });
       const hasStaffRole = String(updatedRole).split(",").map(r => r.trim().toLowerCase()).some(r => STAFF_ROLES.includes(r));
       if (hasStaffRole) {
-        await maybeClaimAdminToken(player.token, updatedRole);
+        await maybeClaimAdminToken(updatedRole);
       } else {
         localStorage.removeItem("admin_token");
         window.dispatchEvent(new Event("storage"));
@@ -210,18 +215,19 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
   }, [player, logout]);
 
   useEffect(() => {
-    if (player?.token) {
+    if (player) {
       refreshProfile();
     }
   }, []);
 
   const updateProfile = useCallback(async (data: { username?: string; minecraftUsername?: string; email?: string; code?: string }) => {
-    if (!player?.token) throw new Error("Not signed in");
+    if (!player) throw new Error("Not signed in");
     setIsLoading(true);
     try {
       const res = await fetch(`${BASE}/api/players/me`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${player.token}` },
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
       if (res.status === 401) {
@@ -230,19 +236,20 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
       }
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "Update failed");
-      persist({ ...player, id: d.id ?? player.id, username: d.username, minecraftUsername: d.minecraftUsername, email: d.email ?? null, role: d.role ?? "player", token: d.token });
+      persist({ id: d.id ?? player.id, username: d.username, minecraftUsername: d.minecraftUsername, email: d.email ?? null, role: d.role ?? "player" });
     } finally {
       setIsLoading(false);
     }
   }, [player, logout]);
 
   const changePassword = useCallback(async (args: { via: "current" | "code"; currentPassword?: string; email?: string; code?: string; newPassword: string }) => {
-    if (!player?.token) throw new Error("Not signed in");
+    if (!player) throw new Error("Not signed in");
     setIsLoading(true);
     try {
       const res = await fetch(`${BASE}/api/players/change-password`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${player.token}` },
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(args),
       });
       if (res.status === 401) {
@@ -251,23 +258,19 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
       }
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "Password change failed");
-      if (d?.token) {
-        const updated = { ...player, token: d.token };
-        setPlayer(updated);
-        localStorage.setItem("server_player", JSON.stringify(updated));
-      }
     } finally {
       setIsLoading(false);
     }
   }, [player, logout]);
 
   const sendAccountCode = useCallback(async (turnstile?: string) => {
-    if (!player?.token) throw new Error("Not signed in");
+    if (!player) throw new Error("Not signed in");
     setIsLoading(true);
     try {
       const res = await fetch(`${BASE}/api/players/send-code`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${player.token}` },
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode: "reset", turnstile }),
       });
       if (res.status === 401) {
@@ -282,12 +285,12 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
   }, [player, logout]);
 
   const deleteAccount = useCallback(async () => {
-    if (!player?.token) throw new Error("Not signed in");
+    if (!player) throw new Error("Not signed in");
     setIsLoading(true);
     try {
       const res = await fetch(`${BASE}/api/players/me`, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${player.token}` },
+        credentials: "same-origin",
       });
       if (res.status === 401) {
         logout();

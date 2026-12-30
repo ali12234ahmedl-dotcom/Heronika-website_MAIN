@@ -37,7 +37,7 @@ export function OrderHistoryModal({ onClose }: OrderHistoryModalProps) {
   useEffect(() => {
     if (!player) return;
     fetch(`${BASE}/api/orders/my`, {
-      headers: { Authorization: `Bearer ${player.token}` },
+      credentials: "same-origin",
     })
       .then(r => r.json())
       .then(data => { setOrders(Array.isArray(data) ? data : []); })

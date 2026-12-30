@@ -16,13 +16,23 @@ import {
   verifyToken,
 } from "../functions/lib/jwt.ts";
 import {
+  ADMIN_COOKIE_NAME,
+  PLAYER_COOKIE_NAME,
+  buildSessionCookie,
+  clearSessionCookie,
   constantTimeEqual,
+  containsPrivilegedPermission,
   formatCents,
   generateSecureCode,
+  getRoleRank,
   hasAnyStaffPrivilege,
+  hasElevatedStaffRole,
   hasStaffRole,
   hashVerificationCode,
   isAllowedLogoMime,
+  isAllowedMutationOrigin,
+  isTrueOwner,
+  parseCookie,
   parsePriceToCents,
   pickPublicSettings,
   resolveCorsHeaders,
@@ -219,4 +229,92 @@ test("source regression guards across Cloudflare Worker and Express API", () => 
   assert.equal(fs.readFileSync(path.join(root, "api-server/src/routes/staffApplications.ts"), "utf8").includes("reviewNote:"), false);
   assert.equal(fs.readFileSync(path.join(root, "api-server/src/routes/builderApplications.ts"), "utf8").includes("reviewNote:"), false);
   assert.equal(fs.readFileSync(path.join(root, "api-server/src/routes/developerApplications.ts"), "utf8").includes("reviewNote:"), false);
+});
+
+test("strict owner, role hierarchy, and privileged permission guards", () => {
+  assert.equal(isTrueOwner("owner"), true);
+  assert.equal(isTrueOwner("co-owner"), true);
+  assert.equal(isTrueOwner("apex"), true);
+  assert.equal(isTrueOwner("supervisor"), false);
+  assert.equal(isTrueOwner("admin"), false);
+  assert.equal(isTrueOwner("builder"), false);
+
+  assert.equal(hasElevatedStaffRole("supervisor"), true);
+  assert.equal(hasElevatedStaffRole("admin"), true);
+  assert.equal(hasElevatedStaffRole("builder"), false);
+
+  assert.ok(getRoleRank("owner") > getRoleRank("co-owner"));
+  assert.ok(getRoleRank("co-owner") > getRoleRank("admin"));
+  assert.ok(getRoleRank("admin") > getRoleRank("supervisor"));
+  assert.ok(getRoleRank("supervisor") > getRoleRank("builder"));
+  assert.equal(getRoleRank("player"), 0);
+
+  assert.equal(containsPrivilegedPermission(["manage_rules"]), false);
+  assert.equal(containsPrivilegedPermission(["*"]), true);
+  assert.equal(containsPrivilegedPermission(["manage_permissions"]), true);
+  assert.equal(containsPrivilegedPermission({ manage_staff: true }), true);
+  assert.equal(containsPrivilegedPermission({ manage_staff: false }), false);
+});
+
+test("HttpOnly cookie helpers and CSRF mutation origin checks", () => {
+  const httpsReq = new Request("https://heronika.net/api/admin/login", {
+    method: "POST",
+    headers: { Origin: "https://heronika.net" },
+  });
+  const setCookie = buildSessionCookie(ADMIN_COOKIE_NAME, "abc.def.ghi", 3600, httpsReq);
+  assert.match(setCookie, /^hn_admin_session=abc\.def\.ghi;/);
+  assert.match(setCookie, /HttpOnly/);
+  assert.match(setCookie, /SameSite=Lax/);
+  assert.match(setCookie, /Secure/);
+  assert.match(setCookie, /Max-Age=3600/);
+
+  const cleared = clearSessionCookie(PLAYER_COOKIE_NAME, httpsReq);
+  assert.match(cleared, /Max-Age=0/);
+  assert.match(cleared, /HttpOnly/);
+
+  assert.equal(parseCookie("foo=1; hn_admin_session=tok123; bar=2", ADMIN_COOKIE_NAME), "tok123");
+  assert.equal(parseCookie("foo=1", ADMIN_COOKIE_NAME), null);
+
+  assert.equal(isAllowedMutationOrigin(httpsReq), true);
+  const evilOriginReq = new Request("https://heronika.net/api/orders", {
+    method: "POST",
+    headers: { Origin: "https://evil.example" },
+  });
+  assert.equal(isAllowedMutationOrigin(evilOriginReq), false);
+  const noOriginReq = new Request("https://heronika.net/api/orders", { method: "POST" });
+  assert.equal(isAllowedMutationOrigin(noOriginReq), false);
+});
+
+test("no hardcoded default passwords, webhook replay guards, and no localStorage JWT writes", () => {
+  const root = path.resolve(import.meta.dirname, "..");
+  const cfInit = fs.readFileSync(path.join(root, "functions/lib/init.ts"), "utf8");
+  const expressInit = fs.readFileSync(path.join(root, "api-server/src/initDb.ts"), "utf8");
+  const seedAdmin = fs.readFileSync(path.join(root, "api-server/src/seed-admin.ts"), "utf8");
+  const startSh = fs.readFileSync(path.join(root, "api-server/start.sh"), "utf8");
+  const cfApi = fs.readFileSync(path.join(root, "functions/api/[[path]].ts"), "utf8");
+  const expressOrders = fs.readFileSync(path.join(root, "api-server/src/routes/orders.ts"), "utf8");
+  const expressIndex = fs.readFileSync(path.join(root, "api-server/src/routes/index.ts"), "utf8");
+  const playerAuthCtx = fs.readFileSync(path.join(root, "NexCore-MC/src/contexts/PlayerAuthContext.tsx"), "utf8");
+  const adminPage = fs.readFileSync(path.join(root, "NexCore-MC/src/pages/AdminPage.tsx"), "utf8");
+
+  // Hardcoded passwords removed
+  assert.equal(cfInit.includes("B7nQ2cR4xV9mK3pL6tW8zF1jH5sD7uG0"), false);
+  assert.equal(expressInit.includes("admin123"), false);
+  assert.equal(seedAdmin.includes("nexcore2025"), false);
+  assert.equal(startSh.includes("change-me-in-production"), false);
+
+  // Payment webhook replay/idempotency protection in both runtimes
+  assert.match(cfInit, /orders_payment_reference_idx/);
+  assert.match(cfApi, /Payment reference has already been used/);
+  assert.match(cfApi, /eq\(schema\.ordersTable\.paymentVerified,\s*false\)/);
+  assert.match(expressOrders, /Payment reference has already been used/);
+
+  // Legacy Express index imports publicChatRouter
+  assert.match(expressIndex, /import publicChatRouter from "\.\/publicChat\.js"/);
+
+  // Frontend no longer writes JWTs to localStorage
+  assert.equal(playerAuthCtx.includes('localStorage.setItem("admin_token"'), false);
+  assert.equal(adminPage.includes('localStorage.setItem("admin_token"'), false);
+  assert.equal(adminPage.includes("Bearer ${"), false);
+  assert.equal(playerAuthCtx.includes("token: data.token"), false);
 });

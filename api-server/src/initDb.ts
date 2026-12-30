@@ -414,14 +414,30 @@ export async function initDb() {
       console.log("Seeded gamemodes");
     }
 
+    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS orders_payment_reference_idx ON orders (payment_reference) WHERE payment_reference IS NOT NULL`);
+    await client.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS item_id INTEGER`);
+    await client.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS coupon_code VARCHAR(50)`);
+    await client.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount_amount VARCHAR(30)`);
+    await client.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_verified BOOLEAN NOT NULL DEFAULT false`);
+    await client.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_reference VARCHAR(120)`);
+    await client.query(`ALTER TABLE players ADD COLUMN IF NOT EXISTS overrides TEXT`);
+    await client.query(`ALTER TABLE players ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0`);
+    await client.query(`ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS overrides TEXT`);
+    await client.query(`ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS hidden INTEGER NOT NULL DEFAULT 0`);
+    await client.query(`ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0`);
     const { rows: adminCheck } = await client.query("SELECT COUNT(*) FROM admin_users WHERE username = 'admin'");
     if (parseInt(adminCheck[0].count) === 0) {
-      const hash = await bcrypt.hash("admin123", 10);
-      await client.query(
-        "INSERT INTO admin_users (username, password_hash, role) VALUES ($1, $2, $3) ON CONFLICT (username) DO NOTHING",
-        ["admin", hash, "owner"]
-      );
-      console.log("Seeded default admin account — username: admin, password: admin123");
+      const bootstrapPassword = (process.env.ADMIN_BOOTSTRAP_PASSWORD || "").trim();
+      if (bootstrapPassword.length >= 12) {
+        const hash = await bcrypt.hash(bootstrapPassword, 12);
+        await client.query(
+          "INSERT INTO admin_users (username, password_hash, role) VALUES ($1, $2, $3) ON CONFLICT (username) DO NOTHING",
+          ["admin", hash, "owner"]
+        );
+        console.log("Seeded initial owner account 'admin' from ADMIN_BOOTSTRAP_PASSWORD.");
+      } else {
+        console.warn("No default admin account exists. Set ADMIN_BOOTSTRAP_PASSWORD (min 12 chars) to bootstrap an owner account.");
+      }
     }
 
     await client.query(`

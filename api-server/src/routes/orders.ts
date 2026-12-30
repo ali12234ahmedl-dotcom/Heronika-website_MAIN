@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import { db } from "../../lib/db/src/index.js";
 import { ordersTable, storeItemsTable, couponsTable } from "../../lib/db/src/schema/index.js";
 import { eq, desc, and, or, isNull, sql } from "drizzle-orm";
-import { requireAuth } from "../middlewares/auth.js";
+import { requireAuth, requirePermission } from "../middlewares/auth.js";
 import { requirePlayer } from "../middlewares/playerAuth.js";
 import type { Request } from "express";
 import type { AdminPayload } from "../middlewares/auth.js";
@@ -167,9 +167,32 @@ router.post("/payment-webhook", async (req, res) => {
       return;
     }
 
+    const ref = String(paymentReference).trim().slice(0, 120);
+    if (!ref) {
+      res.status(400).json({ error: "Invalid paymentReference" });
+      return;
+    }
+
     const [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, id)).limit(1);
     if (!order) {
       res.status(404).json({ error: "Order not found" });
+      return;
+    }
+    if (order.paymentVerified) {
+      if (order.paymentReference === ref) {
+        res.json({ ok: true, duplicate: true, order });
+        return;
+      }
+      res.status(409).json({ error: "Order has already been paid with a different reference" });
+      return;
+    }
+    const [existingRef] = await db
+      .select({ id: ordersTable.id })
+      .from(ordersTable)
+      .where(eq(ordersTable.paymentReference, ref))
+      .limit(1);
+    if (existingRef && existingRef.id !== id) {
+      res.status(409).json({ error: "Payment reference has already been used for another order" });
       return;
     }
     const expectedCents = parsePriceToCents(order.price);
@@ -183,15 +206,24 @@ router.post("/payment-webhook", async (req, res) => {
       .update(ordersTable)
       .set({
         paymentVerified: true,
-        paymentReference: String(paymentReference).trim().slice(0, 120),
+        paymentReference: ref,
         status: "confirmed",
         updatedAt: new Date(),
       })
-      .where(eq(ordersTable.id, id))
+      .where(and(eq(ordersTable.id, id), eq(ordersTable.paymentVerified, false)))
       .returning();
+    if (!updated) {
+      res.status(409).json({ error: "Order was already verified" });
+      return;
+    }
 
     res.json({ ok: true, order: updated });
   } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.toLowerCase().includes("unique")) {
+      res.status(409).json({ error: "Payment reference has already been used" });
+      return;
+    }
     console.error(err);
     res.status(500).json({ error: "Failed to process payment webhook" });
   }
@@ -212,7 +244,7 @@ router.get("/my", requirePlayer, async (req: AuthReq, res) => {
   }
 });
 
-router.get("/", requireAuth, async (_req, res) => {
+router.get("/", requireAuth, requirePermission("manage_store"), async (_req, res) => {
   try {
     const orders = await db
       .select()
@@ -225,7 +257,7 @@ router.get("/", requireAuth, async (_req, res) => {
   }
 });
 
-router.patch("/:id", requireAuth, async (req: AuthReq, res) => {
+router.patch("/:id", requireAuth, requirePermission("manage_store"), async (req: AuthReq, res) => {
   try {
     const id = Number(req.params.id);
     const { status, notes } = req.body;

@@ -343,20 +343,13 @@ export function PublicChat() {
   const isScrolledNearBottom = useRef(true);
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  const isStaff =
-    (player && parseRoles(player.role).some(r => STAFF_ROLES.includes(r))) ||
-    Boolean(typeof window !== "undefined" && window.localStorage.getItem("admin_token"));
+  const isStaff = Boolean(player && parseRoles(player.role).some(r => STAFF_ROLES.includes(r)));
 
   const currentUsername = player?.minecraftUsername || player?.username || "Guest";
 
   const getActiveAuthToken = useCallback(() => {
-    if (player?.token) return player.token;
-    try {
-      const adminToken = window.localStorage.getItem("admin_token");
-      if (adminToken) return adminToken;
-    } catch {}
     return null;
-  }, [player]);
+  }, []);
 
   const showNotification = (msg: string) => {
     setErrorMessage(msg);
@@ -497,7 +490,7 @@ export function PublicChat() {
     try {
       const authToken = getActiveAuthToken();
       const response = await fetch(getApiUrl("public-chat?limit=50"), {
-        headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+        credentials: "same-origin",
       });
       if (response.ok) {
         setIsOnline(true);
@@ -554,7 +547,7 @@ export function PublicChat() {
     try {
       const authToken = getActiveAuthToken();
       const res = await fetch(getApiUrl(`public-chat?limit=50&before=${oldestServerMsg.time}`), {
-        headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+        credentials: "same-origin",
       });
       if (res.ok) {
         const data = await res.json();
@@ -658,7 +651,7 @@ export function PublicChat() {
             method: "PATCH",
             headers: {
               "Content-Type": "application/json",
-              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+              
             },
             body: JSON.stringify({ text: trimmed }),
           });
@@ -714,7 +707,7 @@ export function PublicChat() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          
         },
         body: JSON.stringify({
           author: localMessage.author,
@@ -754,7 +747,7 @@ export function PublicChat() {
       try {
         await fetch(getApiUrl(`public-chat/${numericPart}`), {
           method: "DELETE",
-          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          credentials: "same-origin",
         });
       } catch {}
     }
@@ -784,7 +777,7 @@ export function PublicChat() {
             method: "PATCH",
             headers: {
               "Content-Type": "application/json",
-              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+              
             },
             body: JSON.stringify({ reactions: currentReactions }),
           }).catch(() => {});
@@ -811,7 +804,7 @@ export function PublicChat() {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            
           },
           body: JSON.stringify({ pinned: nextPinned ? 1 : 0 }),
         });

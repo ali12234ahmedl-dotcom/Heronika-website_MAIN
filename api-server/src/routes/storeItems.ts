@@ -2,7 +2,7 @@ import { Router } from "express";
 import { db } from "../../lib/db/src/index.js";
 import { storeItemsTable } from "../../lib/db/src/schema/index.js";
 import { eq, asc } from "drizzle-orm";
-import { requireAuth } from "../middlewares/auth.js";
+import { requireAuth, requirePermission } from "../middlewares/auth.js";
 
 const router = Router();
 
@@ -20,7 +20,7 @@ router.get("/", async (_req, res) => {
   }
 });
 
-router.get("/all", requireAuth, async (_req, res) => {
+router.get("/all", requireAuth, requirePermission("manage_store"), async (_req, res) => {
   try {
     const items = await db
       .select()
@@ -33,7 +33,7 @@ router.get("/all", requireAuth, async (_req, res) => {
   }
 });
 
-router.post("/", requireAuth, async (req, res) => {
+router.post("/", requireAuth, requirePermission("manage_store"), async (req, res) => {
   try {
     const { category, name, price, salePrice, icon, badge, featured, featuredLabel, features, colorTheme, meta, displayOrder } = req.body;
     const [item] = await db.insert(storeItemsTable).values({
@@ -55,7 +55,7 @@ router.post("/", requireAuth, async (req, res) => {
   }
 });
 
-router.patch("/:id", requireAuth, async (req, res) => {
+router.patch("/:id", requireAuth, requirePermission("manage_store"), async (req, res) => {
   try {
     const id = parseInt(req.params.id);
     const { category, name, price, salePrice, icon, badge, featured, featuredLabel, features, colorTheme, meta, displayOrder, active } = req.body;
@@ -83,7 +83,7 @@ router.patch("/:id", requireAuth, async (req, res) => {
   }
 });
 
-router.delete("/:id", requireAuth, async (req, res) => {
+router.delete("/:id", requireAuth, requirePermission("manage_store"), async (req, res) => {
   try {
     const id = parseInt(req.params.id);
     await db.delete(storeItemsTable).where(eq(storeItemsTable.id, id));
